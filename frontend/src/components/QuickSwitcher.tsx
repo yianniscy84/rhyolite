@@ -1,0 +1,203 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FilePlus, FileText, Network, Search } from 'lucide-react';
+import type { NoteSummary } from '../types';
+
+interface QuickSwitcherProps {
+  open: boolean;
+  notes: NoteSummary[];
+  onClose: () => void;
+  onSelectNote: (path: string) => void;
+  onCreateNote: (name: string) => void;
+  onOpenGraph: () => void;
+}
+
+interface SwitcherItem {
+  id: string;
+  label: string;
+  detail: string;
+  kind: 'note' | 'create' | 'graph';
+  path?: string;
+}
+
+export function QuickSwitcher({
+  open,
+  notes,
+  onClose,
+  onSelectNote,
+  onCreateNote,
+  onOpenGraph,
+}: QuickSwitcherProps) {
+  const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      setActiveIndex(0);
+      setTimeout(() => inputRef.current?.focus(), 0);
+    }
+  }, [open]);
+
+  const items = useMemo<SwitcherItem[]>(() => {
+    const q = query.trim().toLowerCase();
+    const matched = notes
+      .filter(
+        (n) =>
+          !q ||
+          n.title.toLowerCase().includes(q) ||
+          n.path.toLowerCase().includes(q) ||
+          n.tags.some((t) => t.toLowerCase().includes(q)),
+      )
+      .slice(0, 12)
+      .map((n) => ({
+        id: `note:${n.path}`,
+        label: n.title,
+        detail: n.folder || 'root',
+        kind: 'note' as const,
+        path: n.path,
+      }));
+
+    const out: SwitcherItem[] = [...matched];
+    if (query.trim()) {
+      const exactExists = notes.some(
+        (n) =>
+          n.title.toLowerCase() === q ||
+          n.path.toLowerCase() === q ||
+          n.path.toLowerCase() === `${q}.md`,
+      );
+      if (!exactExists) {
+        out.push({
+          id: `create:${query.trim()}`,
+          label: `Create "${query.trim()}"`,
+          detail: 'New note',
+          kind: 'create',
+        });
+      }
+    } else {
+      out.push({
+        id: 'action:graph',
+        label: 'Open Graph View',
+        detail: 'Visualize vault connections',
+        kind: 'graph',
+      });
+    }
+    return out;
+  }, [notes, query]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query]);
+
+  if (!open) return null;
+
+  const activate = (item: SwitcherItem | undefined) => {
+    if (!item) return;
+    if (item.kind === 'note' && item.path) {
+      onSelectNote(item.path);
+    } else if (item.kind === 'create') {
+      onCreateNote(query.trim());
+    } else if (item.kind === 'graph') {
+      onOpenGraph();
+    }
+    onClose();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % Math.max(items.length, 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev - 1 + Math.max(items.length, 1)) % Math.max(items.length, 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      activate(items[activeIndex]);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-[14vh] backdrop-blur-[2px]"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg overflow-hidden rounded-xl border"
+        style={{
+          background: 'var(--bg-sidebar)',
+          borderColor: 'var(--border)',
+          boxShadow: 'var(--shadow-modal)',
+        }}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={handleKeyDown}
+      >
+        <div
+          className="flex items-center gap-2.5 border-b px-4 py-3"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <Search size={16} style={{ color: 'var(--text-muted)' }} />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Find or create a note..."
+            className="w-full bg-transparent text-sm outline-none"
+            style={{ color: 'var(--text-primary)' }}
+          />
+          <kbd
+            className="rounded border px-1.5 py-0.5 text-[10px]"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+          >
+            ESC
+          </kbd>
+        </div>
+
+        <div className="max-h-80 overflow-y-auto p-1.5">
+          {items.length === 0 ? (
+            <div className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              No matching notes.
+            </div>
+          ) : (
+            items.map((item, idx) => {
+              const selected = idx === activeIndex;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onClick={() => activate(item)}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors"
+                  style={{
+                    background: selected ? 'var(--bg-active)' : undefined,
+                    color: selected ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {item.kind === 'note' && (
+                    <FileText
+                      size={15}
+                      style={{ color: selected ? 'var(--accent)' : 'var(--text-muted)' }}
+                    />
+                  )}
+                  {item.kind === 'create' && (
+                    <FilePlus size={15} style={{ color: 'var(--accent)' }} />
+                  )}
+                  {item.kind === 'graph' && (
+                    <Network size={15} style={{ color: 'var(--accent)' }} />
+                  )}
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  <span className="shrink-0 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    {item.detail}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,13 @@
+services:
+  rhyolite:
+    build: .
+    container_name: rhyolite
+    ports:
+      - "8090:8090"
+    environment:
+      - VAULT_DIR=/data/vault
+      - AUTH_USERNAME=admin
+      - AUTH_PASSWORD=rhyolite
+    volumes:
+      - ./sample_vault:/data/vault
+    restart: unless-stopped

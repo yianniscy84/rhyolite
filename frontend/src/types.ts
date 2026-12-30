@@ -1,0 +1,96 @@
+export interface TreeNode {
+  type: 'folder' | 'note';
+  name: string;
+  path: string;
+  children?: TreeNode[];
+  tags?: string[];
+  mtime?: number;
+}
+
+export interface NoteSummary {
+  path: string;
+  title: string;
+  folder: string;
+  tags: string[];
+  mtime: number;
+}
+
+export interface BacklinkItem {
+  source: string;
+  title: string;
+  snippet: string;
+}
+
+export interface OutgoingLinkItem {
+  target: string;
+  path: string | null;
+  exists: boolean;
+}
+
+export interface NoteDetail {
+  path: string;
+  title: string;
+  folder: string;
+  content: string;
+  frontmatter: Record<string, unknown>;
+  tags: string[];
+  backlinks: BacklinkItem[];
+  outgoing: OutgoingLinkItem[];
+  mtime: number;
+  size: number;
+}
+
+export interface TagItem {
+  tag: string;
+  count: number;
+  notes: string[];
+}
+
+export interface SearchResult {
+  path: string;
+  title: string;
+  folder: string;
+  tags: string[];
+  snippet: string;
+  score: number;
+}
+
+export interface GraphNode {
+  id: string;
+  title: string;
+  folder: string;
+  tags: string[];
+  degree: number;
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+}
+
+export interface GraphData {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+export interface HealthInfo {
+  status: string;
+  vault_dir?: string;
+  note_count?: number;
+  last_indexed?: number;
+}
+
+export interface AuthStatus {
+  enabled: boolean;
+  authenticated: boolean;
+  username: string | null;
+  read_only?: boolean;
+}
+
+export interface TemplateItem {
+  path: string;
+  title: string;
+}
+
+export type ViewMode = 'edit' | 'split' | 'preview';
+export type SidebarTab = 'explorer' | 'search' | 'tags';

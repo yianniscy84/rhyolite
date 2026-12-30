@@ -1,0 +1,428 @@
+"""Rhyolite FastAPI server: plain Markdown vault API + static SPA host."""
+
+from __future__ import annotations
+
+import mimetypes
+import os
+import re
+import shutil
+import threading
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from app.auth import AuthManager
+from app.indexer import VaultIndex, normalize_rel
+
+DEFAULT_VAULT = Path(__file__).resolve().parents[2] / "sample_vault"
+VAULT_DIR = Path(os.environ.get("VAULT_DIR", str(DEFAULT_VAULT))).resolve()
+STATIC_DIR = Path(
+    os.environ.get("STATIC_DIR", str(Path(__file__).resolve().parents[2] / "frontend" / "dist"))
+).resolve()
+
+vault_index = VaultIndex(VAULT_DIR)
+auth = AuthManager()
+READ_ONLY = os.environ.get("READ_ONLY", "").lower() in {"1", "true", "yes"}
+
+PUBLIC_API_PATHS = {
+    "/api/health",
+    "/api/auth/status",
+    "/api/auth/login",
+    "/api/auth/logout",
+}
+
+WRITE_API_PATHS = {
+    "/api/note",
+    "/api/folder",
+    "/api/rename",
+    "/api/upload",
+}
+
+
+def _start_watcher() -> Any | None:
+    """Best-effort filesystem watcher to reindex on external edits."""
+    try:
+        from watchdog.events import FileSystemEventHandler
+        from watchdog.observers import Observer
+
+        class _DebouncedHandler(FileSystemEventHandler):
+            def __init__(self) -> None:
+                self._timer: threading.Timer | None = None
+                self._lock = threading.Lock()
+
+            def _trigger(self) -> None:
+                with self._lock:
+                    if self._timer is not None:
+                        self._timer.cancel()
+                    self._timer = threading.Timer(0.4, vault_index.reindex)
+                    self._timer.daemon = True
+                    self._timer.start()
+
+            def on_any_event(self, event: Any) -> None:
+                src = str(getattr(event, "src_path", ""))
+                if "/." in src or "\\." in src:
+                    return
+                if getattr(event, "is_directory", False) or src.lower().endswith(".md"):
+                    self._trigger()
+
+        observer = Observer()
+        observer.schedule(_DebouncedHandler(), str(VAULT_DIR), recursive=True)
+        observer.daemon = True
+        observer.start()
+        return observer
+    except Exception:
+        return None
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    VAULT_DIR.mkdir(parents=True, exist_ok=True)
+    vault_index.reindex()
+    observer = _start_watcher()
+    try:
+        yield
+    finally:
+        if observer is not None:
+            observer.stop()
+            observer.join(timeout=2)
+
+
+app = FastAPI(title="Rhyolite", version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.middleware("http")
+async def require_auth_middleware(request: Request, call_next):
+    path = request.url.path
+    if (
+        auth.enabled
+        and path.startswith("/api/")
+        and path not in PUBLIC_API_PATHS
+        and request.method != "OPTIONS"
+    ):
+        if not auth.is_authenticated(request):
+            return JSONResponse({"detail": "Authentication required"}, status_code=401)
+    if (
+        READ_ONLY
+        and path in WRITE_API_PATHS
+        and request.method in {"POST", "PUT", "DELETE", "PATCH"}
+    ):
+        return JSONResponse({"detail": "Vault is in read-only mode"}, status_code=403)
+    return await call_next(request)
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+    remember: bool = False
+
+
+class NoteWriteRequest(BaseModel):
+    path: str
+    content: str = ""
+
+
+class RenameRequest(BaseModel):
+    old_path: str
+    new_path: str
+
+
+class FolderRequest(BaseModel):
+    path: str
+
+
+def _ensure_md_path(rel_path: str) -> str:
+    norm = normalize_rel(rel_path)
+    if not norm:
+        raise HTTPException(status_code=400, detail="Path is required")
+    if not norm.lower().endswith(".md"):
+        norm = f"{norm}.md"
+    return norm
+
+
+@app.get("/api/auth/status")
+def auth_status(request: Request) -> dict[str, Any]:
+    if not auth.enabled:
+        return {
+            "enabled": False,
+            "authenticated": True,
+            "username": None,
+            "read_only": READ_ONLY,
+        }
+    user = auth.current_user(request)
+    return {
+        "enabled": True,
+        "authenticated": user is not None,
+        "username": user,
+        "read_only": READ_ONLY,
+    }
+
+
+@app.post("/api/auth/login")
+def auth_login(body: LoginRequest, response: Response) -> dict[str, Any]:
+    if not auth.enabled:
+        return {"authenticated": True, "username": None}
+    if not auth.verify_credentials(body.username, body.password):
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    auth.set_session_cookie(response, auth.username, remember=body.remember)
+    return {"authenticated": True, "username": auth.username}
+
+
+@app.post("/api/auth/logout")
+def auth_logout(response: Response) -> dict[str, Any]:
+    auth.clear_session_cookie(response)
+    return {"authenticated": False}
+
+
+@app.get("/api/health")
+def health(request: Request) -> dict[str, Any]:
+    if auth.enabled and not auth.is_authenticated(request):
+        return {"status": "ok"}
+    return {
+        "status": "ok",
+        "vault_dir": str(VAULT_DIR),
+        "note_count": len(vault_index.notes),
+        "last_indexed": vault_index.last_indexed,
+    }
+
+
+@app.get("/api/tree")
+def get_tree() -> dict[str, Any]:
+    return {"tree": vault_index.build_tree(), "note_count": len(vault_index.notes)}
+
+
+@app.get("/api/notes")
+def list_notes() -> dict[str, Any]:
+    return {"notes": vault_index.list_notes()}
+
+
+@app.get("/api/note")
+def read_note(path: str = Query(..., description="Relative path or note title")) -> dict[str, Any]:
+    note = vault_index.get_note(path)
+    if not note:
+        raise HTTPException(status_code=404, detail="Note not found")
+    return note
+
+
+@app.post("/api/note")
+def create_note(body: NoteWriteRequest) -> dict[str, Any]:
+    norm = _ensure_md_path(body.path)
+    try:
+        full = vault_index.safe_path(norm)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if full.exists():
+        raise HTTPException(status_code=409, detail="Note already exists")
+    full.parent.mkdir(parents=True, exist_ok=True)
+    full.write_text(body.content, encoding="utf-8")
+    vault_index.reindex()
+    note = vault_index.get_note(norm)
+    return note or {"path": norm, "content": body.content}
+
+
+@app.put("/api/note")
+def save_note(body: NoteWriteRequest) -> dict[str, Any]:
+    norm = _ensure_md_path(body.path)
+    try:
+        full = vault_index.safe_path(norm)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    full.parent.mkdir(parents=True, exist_ok=True)
+    tmp = full.with_suffix(full.suffix + ".rhyolite-tmp")
+    tmp.write_text(body.content, encoding="utf-8")
+    os.replace(tmp, full)
+    vault_index.reindex()
+    note = vault_index.get_note(norm)
+    return note or {"path": norm, "content": body.content}
+
+
+@app.delete("/api/note")
+def delete_note(path: str = Query(...)) -> dict[str, Any]:
+    norm = _ensure_md_path(path)
+    try:
+        full = vault_index.safe_path(norm)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not full.is_file():
+        raise HTTPException(status_code=404, detail="Note not found")
+    full.unlink()
+    vault_index.reindex()
+    return {"deleted": norm}
+
+
+@app.post("/api/folder")
+def create_folder(body: FolderRequest) -> dict[str, Any]:
+    norm = normalize_rel(body.path)
+    try:
+        full = vault_index.safe_path(norm)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    full.mkdir(parents=True, exist_ok=True)
+    vault_index.reindex()
+    return {"path": norm}
+
+
+@app.delete("/api/folder")
+def delete_folder(path: str = Query(...)) -> dict[str, Any]:
+    norm = normalize_rel(path)
+    try:
+        full = vault_index.safe_path(norm)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not full.is_dir():
+        raise HTTPException(status_code=404, detail="Folder not found")
+    shutil.rmtree(full)
+    vault_index.reindex()
+    return {"deleted": norm}
+
+
+@app.post("/api/rename")
+def rename_item(body: RenameRequest) -> dict[str, Any]:
+    try:
+        old_full = vault_index.safe_path(body.old_path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not old_full.exists():
+        raise HTTPException(status_code=404, detail="Source path not found")
+
+    new_rel = normalize_rel(body.new_path)
+    if old_full.is_file() and old_full.suffix.lower() == ".md" and not new_rel.lower().endswith(".md"):
+        new_rel = f"{new_rel}.md"
+    try:
+        new_full = vault_index.safe_path(new_rel)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if new_full.exists():
+        raise HTTPException(status_code=409, detail="Target already exists")
+
+    is_md_file = old_full.is_file() and old_full.suffix.lower() == ".md"
+    old_rel = normalize_rel(body.old_path)
+
+    new_full.parent.mkdir(parents=True, exist_ok=True)
+    old_full.rename(new_full)
+    updated_links = 0
+    if is_md_file:
+        updated_links = vault_index.rewrite_wikilinks(old_rel, new_rel)
+    vault_index.reindex()
+    return {
+        "old_path": old_rel,
+        "new_path": new_rel,
+        "updated_links": updated_links,
+    }
+
+
+@app.get("/api/templates")
+def get_templates() -> dict[str, Any]:
+    return {"templates": vault_index.list_templates()}
+
+
+def _sanitize_filename(raw: str) -> str:
+    name = Path(raw.replace("\\", "/")).name
+    name = re.sub(r"[^A-Za-z0-9._ -]", "_", name).strip(" .")
+    return name or "attachment"
+
+
+@app.post("/api/upload")
+async def upload_attachment(
+    file: UploadFile = File(...),
+    folder: str = Form("Attachments"),
+) -> dict[str, Any]:
+    clean_name = _sanitize_filename(file.filename or "image.png")
+    norm_folder = normalize_rel(folder) if folder else ""
+    rel_path = f"{norm_folder}/{clean_name}" if norm_folder else clean_name
+    try:
+        target = vault_index.safe_path(rel_path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        stem = target.stem
+        suffix = target.suffix
+        stamp = int(time.time())
+        clean_name = f"{stem}-{stamp}{suffix}"
+        rel_path = f"{norm_folder}/{clean_name}" if norm_folder else clean_name
+        target = vault_index.safe_path(rel_path)
+
+    data = await file.read()
+    max_bytes = 25 * 1024 * 1024
+    if len(data) > max_bytes:
+        raise HTTPException(status_code=413, detail="File exceeds 25 MB limit")
+
+    target.write_bytes(data)
+    return {
+        "path": rel_path,
+        "filename": clean_name,
+        "size": len(data),
+    }
+
+
+@app.get("/api/tags")
+def get_tags() -> dict[str, Any]:
+    return {
+        "tags": [
+            {"tag": tag, "count": len(paths), "notes": paths}
+            for tag, paths in vault_index.tags.items()
+        ]
+    }
+
+
+@app.get("/api/search")
+def search(q: str = Query("", min_length=0)) -> dict[str, Any]:
+    return {"query": q, "results": vault_index.search(q)}
+
+
+@app.get("/api/graph")
+def get_graph(
+    center: str | None = Query(None),
+    depth: int = Query(1, ge=1, le=3),
+) -> dict[str, Any]:
+    return vault_index.graph(center=center, depth=depth)
+
+
+@app.get("/api/attachment")
+def get_attachment(path: str = Query(...)) -> FileResponse:
+    found = vault_index.find_attachment(path)
+    if not found:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    media_type, _ = mimetypes.guess_type(str(found))
+    return FileResponse(found, media_type=media_type or "application/octet-stream")
+
+
+@app.post("/api/reindex")
+def reindex() -> dict[str, Any]:
+    vault_index.reindex()
+    return {
+        "status": "ok",
+        "note_count": len(vault_index.notes),
+        "last_indexed": vault_index.last_indexed,
+    }
+
+
+# Serve static frontend bundle if present
+if STATIC_DIR.is_dir():
+    assets_dir = STATIC_DIR / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+    @app.get("/{full_path:path}")
+    def serve_spa(full_path: str):
+        if full_path.startswith("api/"):
+            return JSONResponse({"detail": "Not found"}, status_code=404)
+        candidate = (STATIC_DIR / full_path).resolve()
+        if candidate.is_file() and STATIC_DIR in candidate.parents:
+            return FileResponse(candidate)
+        return FileResponse(STATIC_DIR / "index.html")

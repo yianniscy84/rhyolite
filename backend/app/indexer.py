@@ -1,0 +1,570 @@
+"""In-memory Obsidian-compatible Markdown vault indexer."""
+
+from __future__ import annotations
+
+import os
+import re
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+# Matches [[Target]], [[Target|Alias]], [[Target#Heading|Alias]]
+WIKILINK_RE = re.compile(r"(?<!!)\[\[([^\[\]\n]+)\]\]")
+# Matches ![[image.png]] or ![[image.png|400]]
+EMBED_RE = re.compile(r"!\[\[([^\[\]\n]+)\]\]")
+# Matches inline #tags (not inside URLs/headings)
+TAG_RE = re.compile(r"(?:^|[\s(])#([A-Za-z][A-Za-z0-9_/-]*)")
+# Fenced code blocks to strip before extracting links/tags
+FENCE_RE = re.compile(r"```[\s\S]*?```|~~~[\s\S]*?~~~")
+# Inline code spans to strip before extracting links/tags
+INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+# YAML frontmatter at top of file
+FRONTMATTER_RE = re.compile(r"\A---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|\Z)")
+
+IGNORED_DIRS = {".obsidian", ".git", ".trash", ".rhyolite", "node_modules", "__pycache__"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif"}
+
+
+def normalize_rel(rel_path: str) -> str:
+    """Normalize relative vault path to forward slashes without leading slash."""
+    return rel_path.replace("\\", "/").strip("/")
+
+
+def strip_code(text: str) -> str:
+    """Remove fenced and inline code so links/tags inside code are ignored."""
+    text = FENCE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    text = INLINE_CODE_RE.sub(" ", text)
+    return text
+
+
+def parse_frontmatter(content: str) -> tuple[dict[str, Any], str]:
+    """Parse optional YAML frontmatter and return (metadata_dict, body)."""
+    m = FRONTMATTER_RE.match(content)
+    if not m:
+        return {}, content
+    raw = m.group(1)
+    try:
+        parsed = yaml.safe_load(raw)
+        meta = parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        meta = {}
+    return meta, content[m.end() :]
+
+
+def parse_wikilink_target(raw_inner: str) -> tuple[str, str]:
+    """Return (target_without_heading, display_alias)."""
+    parts = raw_inner.split("|", 1)
+    target = parts[0].strip()
+    alias = parts[1].strip() if len(parts) > 1 else ""
+    if "#" in target:
+        target = target.split("#", 1)[0].strip()
+    return target, alias
+
+
+@dataclass
+class NoteRecord:
+    path: str  # relative posix path, e.g. "Projects/Rhyolite.md"
+    title: str  # filename without .md
+    folder: str  # parent relative folder or ""
+    content: str
+    frontmatter: dict[str, Any] = field(default_factory=dict)
+    tags: list[str] = field(default_factory=list)
+    raw_links: list[str] = field(default_factory=list)
+    resolved_links: list[str] = field(default_factory=list)
+    mtime: float = 0.0
+    size: int = 0
+
+
+class VaultIndex:
+    """Thread-safe index over a plain folder of Markdown files."""
+
+    def __init__(self, vault_dir: Path) -> None:
+        self.vault_dir = vault_dir.resolve()
+        self._lock = threading.RLock()
+        self.notes: dict[str, NoteRecord] = {}
+        self.by_stem: dict[str, list[str]] = {}
+        self.by_path_no_ext: dict[str, str] = {}
+        self.backlinks: dict[str, list[dict[str, str]]] = {}
+        self.tags: dict[str, list[str]] = {}
+        self.last_indexed: float = 0.0
+        self.reindex()
+
+    def safe_path(self, rel_path: str) -> Path:
+        """Resolve a user-supplied relative path safely inside vault_dir."""
+        cleaned = normalize_rel(rel_path)
+        if not cleaned or ".." in Path(cleaned).parts:
+            raise ValueError(f"Invalid path: {rel_path}")
+        full = (self.vault_dir / cleaned).resolve()
+        if full != self.vault_dir and self.vault_dir not in full.parents:
+            raise ValueError(f"Path escapes vault: {rel_path}")
+        return full
+
+    def _is_ignored(self, rel: Path) -> bool:
+        return any(part in IGNORED_DIRS or part.startswith(".") for part in rel.parts)
+
+    def reindex(self) -> None:
+        with self._lock:
+            self.vault_dir.mkdir(parents=True, exist_ok=True)
+            notes: dict[str, NoteRecord] = {}
+            by_stem: dict[str, list[str]] = {}
+            by_path_no_ext: dict[str, str] = {}
+
+            for root, dirs, files in os.walk(self.vault_dir):
+                # Prune hidden / ignored directories in-place
+                dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not d.startswith("."))
+                root_path = Path(root)
+                for fname in sorted(files):
+                    if not fname.lower().endswith(".md") or fname.startswith("."):
+                        continue
+                    full = root_path / fname
+                    rel = full.relative_to(self.vault_dir)
+                    if self._is_ignored(rel):
+                        continue
+                    rel_str = rel.as_posix()
+                    try:
+                        content = full.read_text(encoding="utf-8", errors="replace")
+                        stat = full.stat()
+                    except OSError:
+                        continue
+
+                    meta, body = parse_frontmatter(content)
+                    clean_body = strip_code(body)
+
+                    # Extract tags (frontmatter + inline)
+                    tag_set: list[str] = []
+                    seen_tags: set[str] = set()
+                    fm_tags = meta.get("tags")
+                    if isinstance(fm_tags, str):
+                        fm_items = [t.strip().lstrip("#") for t in re.split(r"[,\s]+", fm_tags) if t.strip()]
+                    elif isinstance(fm_tags, list):
+                        fm_items = [str(t).strip().lstrip("#") for t in fm_tags if str(t).strip()]
+                    else:
+                        fm_items = []
+                    for t in fm_items:
+                        tl = t.lower()
+                        if tl not in seen_tags:
+                            seen_tags.add(tl)
+                            tag_set.append(t)
+                    for m in TAG_RE.finditer(clean_body):
+                        t = m.group(1).strip()
+                        tl = t.lower()
+                        if t and tl not in seen_tags:
+                            seen_tags.add(tl)
+                            tag_set.append(t)
+
+                    # Extract wikilinks
+                    raw_links: list[str] = []
+                    seen_links: set[str] = set()
+                    for m in WIKILINK_RE.finditer(clean_body):
+                        target, _ = parse_wikilink_target(m.group(1))
+                        if target and target not in seen_links:
+                            seen_links.add(target)
+                            raw_links.append(target)
+
+                    stem = full.stem
+                    folder = rel.parent.as_posix() if rel.parent != Path(".") else ""
+                    no_ext = rel_str[:-3] if rel_str.lower().endswith(".md") else rel_str
+
+                    rec = NoteRecord(
+                        path=rel_str,
+                        title=stem,
+                        folder=folder,
+                        content=content,
+                        frontmatter=meta,
+                        tags=tag_set,
+                        raw_links=raw_links,
+                        mtime=stat.st_mtime,
+                        size=stat.st_size,
+                    )
+                    notes[rel_str] = rec
+                    by_stem.setdefault(stem.lower(), []).append(rel_str)
+                    by_path_no_ext[no_ext.lower()] = rel_str
+
+            # Resolve wikilinks & build backlinks
+            backlinks: dict[str, list[dict[str, str]]] = {p: [] for p in notes}
+            tags_map: dict[str, list[str]] = {}
+
+            self.notes = notes
+            self.by_stem = by_stem
+            self.by_path_no_ext = by_path_no_ext
+
+            for src_path, rec in notes.items():
+                for tag in rec.tags:
+                    tags_map.setdefault(tag, []).append(src_path)
+
+                resolved: list[str] = []
+                lines = rec.content.splitlines()
+                for target in rec.raw_links:
+                    dst = self.resolve_link(target)
+                    if dst and dst != src_path:
+                        if dst not in resolved:
+                            resolved.append(dst)
+                        snippet = self._find_snippet(lines, target)
+                        backlinks.setdefault(dst, []).append(
+                            {
+                                "source": src_path,
+                                "title": rec.title,
+                                "snippet": snippet,
+                            }
+                        )
+                rec.resolved_links = resolved
+
+            self.backlinks = backlinks
+            self.tags = {k: sorted(v) for k, v in sorted(tags_map.items(), key=lambda x: x[0].lower())}
+            self.last_indexed = time.time()
+
+    def _find_snippet(self, lines: list[str], target: str) -> str:
+        t_low = target.lower()
+        for line in lines:
+            if f"[[{t_low}" in line.lower() or t_low in line.lower():
+                stripped = line.strip()
+                if len(stripped) > 180:
+                    return stripped[:177] + "..."
+                return stripped
+        return ""
+
+    def resolve_link(self, target: str) -> str | None:
+        cleaned = normalize_rel(target)
+        if not cleaned:
+            return None
+        no_ext = cleaned[:-3] if cleaned.lower().endswith(".md") else cleaned
+        low = no_ext.lower()
+        if low in self.by_path_no_ext:
+            return self.by_path_no_ext[low]
+        stem = Path(no_ext).name.lower()
+        candidates = self.by_stem.get(stem)
+        if candidates:
+            return candidates[0]
+        return None
+
+    def build_tree(self) -> list[dict[str, Any]]:
+        """Return nested folder/note tree sorted folders-first, case-insensitive."""
+        with self._lock:
+            root_node: dict[str, Any] = {"children": {}}
+
+            def ensure_dir(parts: tuple[str, ...]) -> dict[str, Any]:
+                cur = root_node
+                acc: list[str] = []
+                for p in parts:
+                    acc.append(p)
+                    if p not in cur["children"]:
+                        cur["children"][p] = {
+                            "type": "folder",
+                            "name": p,
+                            "path": "/".join(acc),
+                            "children": {},
+                        }
+                    cur = cur["children"][p]
+                return cur
+
+            # Include empty folders on disk too
+            for root, dirs, _files in os.walk(self.vault_dir):
+                dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not d.startswith("."))
+                root_path = Path(root)
+                if root_path != self.vault_dir:
+                    rel = root_path.relative_to(self.vault_dir)
+                    if not self._is_ignored(rel):
+                        ensure_dir(rel.parts)
+
+            for rel_str, rec in self.notes.items():
+                parts = Path(rel_str).parts
+                parent = ensure_dir(parts[:-1]) if len(parts) > 1 else root_node
+                parent["children"][parts[-1]] = {
+                    "type": "note",
+                    "name": rec.title,
+                    "path": rel_str,
+                    "tags": rec.tags,
+                    "mtime": rec.mtime,
+                }
+
+            def to_list(node: dict[str, Any]) -> list[dict[str, Any]]:
+                items = list(node["children"].values())
+                folders = sorted(
+                    (i for i in items if i["type"] == "folder"),
+                    key=lambda x: x["name"].lower(),
+                )
+                files = sorted(
+                    (i for i in items if i["type"] == "note"),
+                    key=lambda x: x["name"].lower(),
+                )
+                out: list[dict[str, Any]] = []
+                for f in folders:
+                    out.append(
+                        {
+                            "type": "folder",
+                            "name": f["name"],
+                            "path": f["path"],
+                            "children": to_list(f),
+                        }
+                    )
+                out.extend(files)
+                return out
+
+            return to_list(root_node)
+
+    def list_notes(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return [
+                {
+                    "path": r.path,
+                    "title": r.title,
+                    "folder": r.folder,
+                    "tags": r.tags,
+                    "mtime": r.mtime,
+                }
+                for r in sorted(self.notes.values(), key=lambda x: x.path.lower())
+            ]
+
+    def get_note(self, rel_path: str) -> dict[str, Any] | None:
+        with self._lock:
+            norm = normalize_rel(rel_path)
+            if not norm.lower().endswith(".md"):
+                resolved = self.resolve_link(norm)
+                norm = resolved if resolved else f"{norm}.md"
+            rec = self.notes.get(norm)
+            if not rec:
+                return None
+            outgoing = []
+            for raw in rec.raw_links:
+                dst = self.resolve_link(raw)
+                outgoing.append(
+                    {
+                        "target": raw,
+                        "path": dst,
+                        "exists": dst is not None,
+                    }
+                )
+            return {
+                "path": rec.path,
+                "title": rec.title,
+                "folder": rec.folder,
+                "content": rec.content,
+                "frontmatter": rec.frontmatter,
+                "tags": rec.tags,
+                "backlinks": self.backlinks.get(rec.path, []),
+                "outgoing": outgoing,
+                "mtime": rec.mtime,
+                "size": rec.size,
+            }
+
+    def search(self, query: str) -> list[dict[str, Any]]:
+        q = query.strip().lower()
+        if not q:
+            return []
+        with self._lock:
+            results: list[dict[str, Any]] = []
+            for rec in self.notes.values():
+                score = 0
+                if q == rec.title.lower():
+                    score += 100
+                elif q in rec.title.lower():
+                    score += 40
+                if q in rec.path.lower():
+                    score += 15
+                if any(q in t.lower() for t in rec.tags):
+                    score += 20
+                snippet = ""
+                idx = rec.content.lower().find(q)
+                if idx != -1:
+                    score += 10 + min(rec.content.lower().count(q), 10)
+                    start = max(0, idx - 50)
+                    end = min(len(rec.content), idx + len(q) + 90)
+                    snippet = rec.content[start:end].replace("\n", " ").strip()
+                    if start > 0:
+                        snippet = "..." + snippet
+                    if end < len(rec.content):
+                        snippet = snippet + "..."
+                if score > 0:
+                    results.append(
+                        {
+                            "path": rec.path,
+                            "title": rec.title,
+                            "folder": rec.folder,
+                            "tags": rec.tags,
+                            "snippet": snippet,
+                            "score": score,
+                        }
+                    )
+            results.sort(key=lambda r: (-r["score"], r["title"].lower()))
+            return results[:50]
+
+    def graph(self, center: str | None = None, depth: int = 1) -> dict[str, Any]:
+        with self._lock:
+            edges_set: set[tuple[str, str]] = set()
+            degree: dict[str, int] = {p: 0 for p in self.notes}
+            for src, rec in self.notes.items():
+                for dst in rec.resolved_links:
+                    if dst in self.notes and dst != src:
+                        edges_set.add((src, dst))
+                        degree[src] = degree.get(src, 0) + 1
+                        degree[dst] = degree.get(dst, 0) + 1
+
+            included: set[str]
+            if center:
+                norm = normalize_rel(center)
+                if not norm.lower().endswith(".md"):
+                    norm = self.resolve_link(norm) or f"{norm}.md"
+                if norm not in self.notes:
+                    return {"nodes": [], "edges": []}
+                included = {norm}
+                frontier = {norm}
+                for _ in range(max(1, min(depth, 3))):
+                    nxt: set[str] = set()
+                    for s, d in edges_set:
+                        if s in frontier and d not in included:
+                            nxt.add(d)
+                        if d in frontier and s not in included:
+                            nxt.add(s)
+                    included.update(nxt)
+                    frontier = nxt
+            else:
+                included = set(self.notes.keys())
+
+            nodes = [
+                {
+                    "id": p,
+                    "title": self.notes[p].title,
+                    "folder": self.notes[p].folder,
+                    "tags": self.notes[p].tags,
+                    "degree": degree.get(p, 0),
+                }
+                for p in sorted(included)
+            ]
+            edges = [
+                {"source": s, "target": d}
+                for s, d in sorted(edges_set)
+                if s in included and d in included
+            ]
+            return {"nodes": nodes, "edges": edges}
+
+    def rewrite_wikilinks(self, old_rel: str, new_rel: str) -> int:
+        """Rewrite [[old]] wikilinks across vault notes when a note is renamed.
+
+        Preserves aliases (|alias) and headings (#heading), and skips fenced/inline code.
+        Returns the number of notes updated.
+        """
+        old_no_ext = old_rel[:-3] if old_rel.lower().endswith(".md") else old_rel
+        new_no_ext = new_rel[:-3] if new_rel.lower().endswith(".md") else new_rel
+        old_stem = Path(old_no_ext).name
+        new_stem = Path(new_no_ext).name
+
+        old_no_ext_low = old_no_ext.lower()
+        old_stem_low = old_stem.lower()
+        same_stem = old_stem_low == new_stem.lower()
+
+        # Check whether the old stem was unique across the vault
+        is_unique_stem = len(self.by_stem.get(old_stem_low, [])) <= 1
+
+        def replace_in_segment(segment: str) -> tuple[str, bool]:
+            changed = False
+
+            def _sub(match: re.Match[str]) -> str:
+                nonlocal changed
+                inner = match.group(1)
+                prefix = "!" if match.group(0).startswith("![[") else ""
+                parts = inner.split("|", 1)
+                raw_target = parts[0].strip()
+                alias_part = f"|{parts[1]}" if len(parts) > 1 else ""
+
+                if "#" in raw_target:
+                    target_path, heading = raw_target.split("#", 1)
+                    target_path = target_path.strip()
+                    heading_part = f"#{heading}"
+                else:
+                    target_path = raw_target
+                    heading_part = ""
+
+                norm_t = normalize_rel(target_path)
+                t_no_ext = norm_t[:-3] if norm_t.lower().endswith(".md") else norm_t
+                t_low = t_no_ext.lower()
+
+                matched = False
+                replacement_target = target_path
+                if t_low == old_no_ext_low:
+                    matched = True
+                    # Preserve short form if old target had no folder and new stem is unambiguous
+                    if "/" not in t_no_ext and "/" in new_no_ext:
+                        replacement_target = new_no_ext
+                    elif "/" not in t_no_ext:
+                        replacement_target = new_stem
+                    else:
+                        replacement_target = new_no_ext
+                elif is_unique_stem and t_low == old_stem_low and not same_stem:
+                    matched = True
+                    replacement_target = new_stem if "/" not in new_no_ext else new_no_ext
+
+                if not matched:
+                    return match.group(0)
+                changed = True
+                return f"{prefix}[[{replacement_target}{heading_part}{alias_part}]]"
+
+            link_or_embed_re = re.compile(r"!?\[\[([^\[\]\n]+)\]\]")
+            updated = link_or_embed_re.sub(_sub, segment)
+            return updated, changed
+
+        def rewrite_content(content: str) -> tuple[str, bool]:
+            # Split around fenced code blocks and inline code so code stays untouched
+            code_re = re.compile(r"(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)")
+            parts = code_re.split(content)
+            any_changed = False
+            for i in range(0, len(parts), 2):
+                parts[i], ch = replace_in_segment(parts[i])
+                if ch:
+                    any_changed = True
+            return "".join(parts), any_changed
+
+        updated_count = 0
+        with self._lock:
+            for rel_str, rec in list(self.notes.items()):
+                if rel_str == old_rel or rel_str == new_rel:
+                    continue
+                new_content, changed = rewrite_content(rec.content)
+                if not changed:
+                    continue
+                full = (self.vault_dir / rel_str).resolve()
+                if not full.is_file() or self.vault_dir not in full.parents:
+                    continue
+                tmp = full.with_suffix(full.suffix + ".rhyolite-tmp")
+                tmp.write_text(new_content, encoding="utf-8")
+                os.replace(tmp, full)
+                updated_count += 1
+        return updated_count
+
+    def list_templates(self) -> list[dict[str, str]]:
+        """List Markdown template notes under Templates/ (if folder exists)."""
+        with self._lock:
+            items: list[dict[str, str]] = []
+            for rel_str, rec in sorted(self.notes.items(), key=lambda x: x[0].lower()):
+                if rel_str.lower().startswith("templates/"):
+                    items.append({"path": rel_str, "title": rec.title})
+            return items
+
+    def list_attachments(self) -> list[str]:
+        items: list[str] = []
+        for root, dirs, files in os.walk(self.vault_dir):
+            dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not d.startswith("."))
+            root_path = Path(root)
+            for fname in sorted(files):
+                if fname.startswith(".") or fname.lower().endswith(".md"):
+                    continue
+                full = root_path / fname
+                items.append(full.relative_to(self.vault_dir).as_posix())
+        return items
+
+    def find_attachment(self, name_or_path: str) -> Path | None:
+        cleaned = normalize_rel(name_or_path)
+        try:
+            direct = self.safe_path(cleaned)
+            if direct.is_file():
+                return direct
+        except ValueError:
+            pass
+        target_low = Path(cleaned).name.lower()
+        for rel in self.list_attachments():
+            if Path(rel).name.lower() == target_low:
+                return (self.vault_dir / rel).resolve()
+        return None
