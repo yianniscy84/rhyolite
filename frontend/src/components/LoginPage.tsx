@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, Moon, Sun, User } from 'lucide-react';
 import { api } from '../api';
+import { AuthBrandPanel } from './AuthBrandPanel';
 
 interface LoginPageProps {
   theme: 'dark' | 'light';
@@ -38,149 +39,152 @@ export function LoginPage({ theme, onToggleTheme, onSuccess }: LoginPageProps) {
 
   return (
     <div
-      className="relative flex min-h-screen w-screen flex-col items-center justify-center p-6"
+      className="relative grid min-h-screen w-screen lg:grid-cols-2"
       style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}
     >
-      <button
-        type="button"
-        title="Toggle theme"
-        onClick={onToggleTheme}
-        className="absolute right-5 top-5 rounded-lg border p-2 transition-colors hover:bg-[var(--bg-hover)]"
-        style={{
-          borderColor: 'var(--border)',
-          color: 'var(--text-secondary)',
-        }}
-      >
-        {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-      </button>
+      <AuthBrandPanel />
 
-      <div
-        className="w-full max-w-sm rounded-2xl border p-8"
-        style={{
-          background: 'var(--bg-sidebar)',
-          borderColor: 'var(--border)',
-          boxShadow: 'var(--shadow-modal)',
-        }}
-      >
-        <div className="mb-7 flex flex-col items-center text-center">
+      <div className="relative flex flex-col items-center justify-center p-6 sm:p-10">
+        <button
+          type="button"
+          title="Toggle theme"
+          onClick={onToggleTheme}
+          className="absolute right-5 top-5 rounded-[10px] border p-2 transition-colors hover:bg-[var(--bg-hover)]"
+          style={{
+            background: 'var(--bg-sidebar)',
+            borderColor: 'var(--border)',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
+
+        {/* Compact mobile brand header */}
+        <div className="mb-8 flex items-center gap-2.5 lg:hidden">
           <div
-            className="mb-3.5 flex h-12 w-12 items-center justify-center rounded-xl border"
+            className="flex h-9 w-9 items-center justify-center rounded-[10px] border"
             style={{
-              background: 'var(--bg-elevated)',
+              background: 'var(--bg-sidebar)',
               borderColor: 'var(--border)',
             }}
           >
-            <img src="/favicon.svg" alt="Rhyolite" className="h-7 w-7" />
+            <img src="/favicon.svg" alt="Rhyolite" className="h-5 w-5" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight">Sign in to Rhyolite</h1>
-          <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-            Access your self-hosted Markdown vault
-          </p>
+          <span className="text-lg font-bold tracking-tight">Rhyolite</span>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          <div>
-            <label
-              htmlFor="rhyolite-username"
-              className="mb-1.5 block text-xs font-medium"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              Username
-            </label>
-            <div
-              className="flex items-center gap-2 rounded-lg border px-3 py-2 focus-within:border-[var(--accent)]"
-              style={{
-                background: 'var(--bg-base)',
-                borderColor: 'var(--border)',
-              }}
-            >
-              <User size={15} style={{ color: 'var(--text-muted)' }} />
-              <input
-                id="rhyolite-username"
-                name="username"
-                type="text"
-                autoComplete="username"
-                autoFocus
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin"
-                className="w-full bg-transparent text-sm outline-none"
-                style={{ color: 'var(--text-primary)' }}
-              />
-            </div>
+        <div className="w-full max-w-sm">
+          <div className="mb-7">
+            <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+            <p className="mt-1.5 text-sm" style={{ color: 'var(--text-muted)' }}>
+              Enter your credentials to open your vault.
+            </p>
           </div>
 
-          <div>
-            <label
-              htmlFor="rhyolite-password"
-              className="mb-1.5 block text-xs font-medium"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              Password
-            </label>
-            <div
-              className="flex items-center gap-2 rounded-lg border px-3 py-2 focus-within:border-[var(--accent)]"
-              style={{
-                background: 'var(--bg-base)',
-                borderColor: 'var(--border)',
-              }}
-            >
-              <Lock size={15} style={{ color: 'var(--text-muted)' }} />
-              <input
-                id="rhyolite-password"
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                className="w-full bg-transparent text-sm outline-none"
-                style={{ color: 'var(--text-primary)' }}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="rounded p-0.5 transition-colors hover:text-[var(--text-primary)]"
-                style={{ color: 'var(--text-muted)' }}
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+            <div>
+              <label
+                htmlFor="rhyolite-username"
+                className="mb-1.5 block text-xs font-medium"
+                style={{ color: 'var(--text-secondary)' }}
               >
-                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-              </button>
+                Username
+              </label>
+              <div
+                className="flex items-center gap-2.5 rounded-[10px] border px-3 py-2.5 transition-colors focus-within:border-[var(--accent)]"
+                style={{
+                  background: 'var(--bg-sidebar)',
+                  borderColor: 'var(--border)',
+                }}
+              >
+                <User size={15} style={{ color: 'var(--text-muted)' }} />
+                <input
+                  id="rhyolite-username"
+                  name="username"
+                  type="text"
+                  autoComplete="username"
+                  autoFocus
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="admin"
+                  className="w-full bg-transparent text-sm outline-none"
+                  style={{ color: 'var(--text-primary)' }}
+                />
+              </div>
             </div>
-          </div>
 
-          <label className="flex cursor-pointer items-center gap-2 text-xs select-none">
-            <input
-              type="checkbox"
-              checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
-              className="h-3.5 w-3.5 rounded accent-[var(--accent)]"
-            />
-            <span style={{ color: 'var(--text-secondary)' }}>Keep me signed in</span>
-          </label>
+            <div>
+              <label
+                htmlFor="rhyolite-password"
+                className="mb-1.5 block text-xs font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Password
+              </label>
+              <div
+                className="flex items-center gap-2.5 rounded-[10px] border px-3 py-2.5 transition-colors focus-within:border-[var(--accent)]"
+                style={{
+                  background: 'var(--bg-sidebar)',
+                  borderColor: 'var(--border)',
+                }}
+              >
+                <Lock size={15} style={{ color: 'var(--text-muted)' }} />
+                <input
+                  id="rhyolite-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full bg-transparent text-sm outline-none"
+                  style={{ color: 'var(--text-primary)' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="rounded p-0.5 transition-colors hover:text-[var(--text-primary)]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+            </div>
 
-          {error && (
-            <div
-              className="rounded-lg border px-3 py-2 text-xs"
-              style={{
-                background: 'rgba(239, 100, 100, 0.1)',
-                borderColor: 'rgba(239, 100, 100, 0.3)',
-                color: 'var(--danger)',
-              }}
+            <label className="flex cursor-pointer items-center gap-2 text-xs select-none">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+                className="h-3.5 w-3.5 rounded accent-[var(--accent)]"
+              />
+              <span style={{ color: 'var(--text-secondary)' }}>Keep me signed in</span>
+            </label>
+
+            {error && (
+              <div
+                className="rounded-[10px] border px-3 py-2 text-xs"
+                style={{
+                  background: 'rgba(244, 63, 94, 0.1)',
+                  borderColor: 'rgba(244, 63, 94, 0.3)',
+                  color: 'var(--danger)',
+                }}
+              >
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full rounded-[10px] py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+              style={{ background: 'var(--accent)' }}
             >
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{ background: 'var(--accent)' }}
-          >
-            {submitting ? 'Signing in...' : 'Sign in'}
-          </button>
-        </form>
+              {submitting ? 'Signing in...' : 'Sign in'}
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );

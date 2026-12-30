@@ -23,11 +23,17 @@ from app.indexer import VaultIndex, normalize_rel
 
 DEFAULT_VAULT = Path(__file__).resolve().parents[2] / "sample_vault"
 VAULT_DIR = Path(os.environ.get("VAULT_DIR", str(DEFAULT_VAULT))).resolve()
+VAULTS_DIR_ENV = os.environ.get("VAULTS_DIR", "").strip()
+VAULTS_DIR: Path | None = Path(VAULTS_DIR_ENV).resolve() if VAULTS_DIR_ENV else None
 STATIC_DIR = Path(
     os.environ.get("STATIC_DIR", str(Path(__file__).resolve().parents[2] / "frontend" / "dist"))
 ).resolve()
 
+ACTIVE_VAULT_FILE_NAME = ".rhyolite-active-vault"
 vault_index = VaultIndex(VAULT_DIR)
+_observer: Any | None = None
+_observer_lock = threading.Lock()
+_vault_switch_lock = threading.Lock()
 auth = AuthManager()
 READ_ONLY = os.environ.get("READ_ONLY", "").lower() in {"1", "true", "yes"}
 
@@ -43,10 +49,63 @@ WRITE_API_PATHS = {
     "/api/folder",
     "/api/rename",
     "/api/upload",
+    "/api/settings",
+    "/api/vaults",
+    "/api/tasks/toggle",
 }
 
+SETTINGS_FILE_REL = ".rhyolite/settings.json"
 
-def _start_watcher() -> Any | None:
+
+def _sanitize_vault_name(raw: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._ -]", "", raw).strip(" .")
+    if not cleaned or cleaned in {".", ".."} or cleaned.startswith("."):
+        raise ValueError("Invalid vault name")
+    return cleaned
+
+
+def _discover_vaults() -> list[Path]:
+    """Return list of available vault directories."""
+    if VAULTS_DIR is None:
+        return [vault_index.vault_dir]
+    VAULTS_DIR.mkdir(parents=True, exist_ok=True)
+    dirs = [
+        p.resolve()
+        for p in sorted(VAULTS_DIR.iterdir(), key=lambda x: x.name.lower())
+        if p.is_dir() and not p.name.startswith(".")
+    ]
+    if not dirs:
+        fallback = (VAULTS_DIR / "Default").resolve()
+        fallback.mkdir(parents=True, exist_ok=True)
+        return [fallback]
+    return dirs
+
+
+def _count_md_files(directory: Path) -> int:
+    ignored = {".obsidian", ".git", ".trash", ".rhyolite", "node_modules", "__pycache__"}
+    count = 0
+    for _root, dirs, files in os.walk(directory):
+        dirs[:] = [d for d in dirs if d not in ignored and not d.startswith(".")]
+        count += sum(1 for f in files if f.lower().endswith(".md") and not f.startswith("."))
+    return count
+
+
+def _switch_active_vault(target_dir: Path) -> None:
+    global VAULT_DIR, vault_index
+    resolved = target_dir.resolve()
+    resolved.mkdir(parents=True, exist_ok=True)
+    with _vault_switch_lock:
+        VAULT_DIR = resolved
+        vault_index = VaultIndex(resolved)
+        if VAULTS_DIR is not None:
+            try:
+                (VAULTS_DIR / ACTIVE_VAULT_FILE_NAME).write_text(resolved.name, encoding="utf-8")
+            except OSError:
+                pass
+    _restart_watcher(resolved)
+
+
+def _start_watcher(target_dir: Path) -> Any | None:
     """Best-effort filesystem watcher to reindex on external edits."""
     try:
         from watchdog.events import FileSystemEventHandler
@@ -73,7 +132,7 @@ def _start_watcher() -> Any | None:
                     self._trigger()
 
         observer = Observer()
-        observer.schedule(_DebouncedHandler(), str(VAULT_DIR), recursive=True)
+        observer.schedule(_DebouncedHandler(), str(target_dir), recursive=True)
         observer.daemon = True
         observer.start()
         return observer
@@ -81,17 +140,42 @@ def _start_watcher() -> Any | None:
         return None
 
 
+def _restart_watcher(target_dir: Path) -> None:
+    global _observer
+    with _observer_lock:
+        if _observer is not None:
+            try:
+                _observer.stop()
+                _observer.join(timeout=2)
+            except Exception:
+                pass
+        _observer = _start_watcher(target_dir)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    VAULT_DIR.mkdir(parents=True, exist_ok=True)
-    vault_index.reindex()
-    observer = _start_watcher()
+    if VAULTS_DIR is not None:
+        vaults = _discover_vaults()
+        saved_name = ""
+        marker = VAULTS_DIR / ACTIVE_VAULT_FILE_NAME
+        if marker.is_file():
+            try:
+                saved_name = marker.read_text(encoding="utf-8").strip()
+            except OSError:
+                pass
+        initial = next((v for v in vaults if v.name == saved_name), vaults[0])
+        _switch_active_vault(initial)
+    else:
+        VAULT_DIR.mkdir(parents=True, exist_ok=True)
+        vault_index.reindex()
+        _restart_watcher(VAULT_DIR)
     try:
         yield
     finally:
-        if observer is not None:
-            observer.stop()
-            observer.join(timeout=2)
+        with _observer_lock:
+            if _observer is not None:
+                _observer.stop()
+                _observer.join(timeout=2)
 
 
 app = FastAPI(title="Rhyolite", version="0.1.0", lifespan=lifespan)
@@ -133,6 +217,12 @@ class LoginRequest(BaseModel):
 class NoteWriteRequest(BaseModel):
     path: str
     content: str = ""
+    expected_mtime: float | None = None
+
+
+class TaskToggleRequest(BaseModel):
+    path: str
+    line: int
 
 
 class RenameRequest(BaseModel):
@@ -142,6 +232,14 @@ class RenameRequest(BaseModel):
 
 class FolderRequest(BaseModel):
     path: str
+
+
+class VaultCreateRequest(BaseModel):
+    name: str
+
+
+class VaultSelectRequest(BaseModel):
+    name: str
 
 
 def _ensure_md_path(rel_path: str) -> str:
@@ -228,7 +326,7 @@ def create_note(body: NoteWriteRequest) -> dict[str, Any]:
         raise HTTPException(status_code=409, detail="Note already exists")
     full.parent.mkdir(parents=True, exist_ok=True)
     full.write_text(body.content, encoding="utf-8")
-    vault_index.reindex()
+    vault_index.upsert_note(norm)
     note = vault_index.get_note(norm)
     return note or {"path": norm, "content": body.content}
 
@@ -240,11 +338,23 @@ def save_note(body: NoteWriteRequest) -> dict[str, Any]:
         full = vault_index.safe_path(norm)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # External-edit conflict check
+    if body.expected_mtime is not None and full.is_file():
+        current_mtime = full.stat().st_mtime
+        if abs(current_mtime - body.expected_mtime) > 0.5:
+            return JSONResponse(
+                {
+                    "detail": "This note was modified externally on disk.",
+                    "current_mtime": current_mtime,
+                    "current_content": full.read_text(encoding="utf-8", errors="replace"),
+                },
+                status_code=409,
+            )
     full.parent.mkdir(parents=True, exist_ok=True)
     tmp = full.with_suffix(full.suffix + ".rhyolite-tmp")
     tmp.write_text(body.content, encoding="utf-8")
     os.replace(tmp, full)
-    vault_index.reindex()
+    vault_index.upsert_note(norm)
     note = vault_index.get_note(norm)
     return note or {"path": norm, "content": body.content}
 
@@ -259,7 +369,7 @@ def delete_note(path: str = Query(...)) -> dict[str, Any]:
     if not full.is_file():
         raise HTTPException(status_code=404, detail="Note not found")
     full.unlink()
-    vault_index.reindex()
+    vault_index.remove_note(norm)
     return {"deleted": norm}
 
 
@@ -322,6 +432,19 @@ def rename_item(body: RenameRequest) -> dict[str, Any]:
         "new_path": new_rel,
         "updated_links": updated_links,
     }
+
+
+@app.get("/api/tasks")
+def get_tasks(include_completed: bool = Query(False)) -> dict[str, Any]:
+    return {"tasks": vault_index.list_tasks(include_completed=include_completed)}
+
+
+@app.post("/api/tasks/toggle")
+def toggle_task(body: TaskToggleRequest) -> dict[str, Any]:
+    ok = vault_index.toggle_task_line(body.path, body.line)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"ok": True}
 
 
 @app.get("/api/templates")
@@ -400,6 +523,91 @@ def get_attachment(path: str = Query(...)) -> FileResponse:
         raise HTTPException(status_code=404, detail="Attachment not found")
     media_type, _ = mimetypes.guess_type(str(found))
     return FileResponse(found, media_type=media_type or "application/octet-stream")
+
+
+@app.get("/api/settings")
+def get_settings() -> dict[str, Any]:
+    path = VAULT_DIR / SETTINGS_FILE_REL
+    if not path.is_file():
+        return {"settings": {}}
+    try:
+        import json
+
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return {"settings": data if isinstance(data, dict) else {}}
+    except Exception:
+        return {"settings": {}}
+
+
+@app.put("/api/settings")
+def save_settings(body: dict[str, Any]) -> dict[str, Any]:
+    import json
+
+    settings_obj = body.get("settings", body)
+    if not isinstance(settings_obj, dict):
+        raise HTTPException(status_code=400, detail="settings must be a JSON object")
+    target = VAULT_DIR / SETTINGS_FILE_REL
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(settings_obj, indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, target)
+    return {"settings": settings_obj}
+
+
+@app.get("/api/vaults")
+def list_vaults() -> dict[str, Any]:
+    dirs = _discover_vaults()
+    items = []
+    for d in dirs:
+        is_active = d.resolve() == vault_index.vault_dir.resolve()
+        items.append(
+            {
+                "name": d.name,
+                "active": is_active,
+                "note_count": len(vault_index.notes) if is_active else _count_md_files(d),
+            }
+        )
+    return {
+        "multi_vault": VAULTS_DIR is not None,
+        "active": vault_index.vault_dir.name,
+        "vaults": items,
+    }
+
+
+@app.post("/api/vaults")
+def create_vault(body: VaultCreateRequest) -> dict[str, Any]:
+    if VAULTS_DIR is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Multiple vaults require VAULTS_DIR to be configured.",
+        )
+    try:
+        name = _sanitize_vault_name(body.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    target = (VAULTS_DIR / name).resolve()
+    if VAULTS_DIR not in target.parents:
+        raise HTTPException(status_code=400, detail="Invalid vault path")
+    if target.exists():
+        raise HTTPException(status_code=409, detail="Vault already exists")
+    target.mkdir(parents=True, exist_ok=True)
+    welcome = target / "Welcome.md"
+    welcome.write_text(
+        f"# Welcome to {name}\n\nYour new Rhyolite vault is ready.\n",
+        encoding="utf-8",
+    )
+    _switch_active_vault(target)
+    return list_vaults()
+
+
+@app.post("/api/vaults/select")
+def select_vault(body: VaultSelectRequest) -> dict[str, Any]:
+    dirs = _discover_vaults()
+    match = next((d for d in dirs if d.name == body.name), None)
+    if match is None:
+        raise HTTPException(status_code=404, detail="Vault not found")
+    _switch_active_vault(match)
+    return list_vaults()
 
 
 @app.post("/api/reindex")

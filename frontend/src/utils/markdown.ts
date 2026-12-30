@@ -160,6 +160,16 @@ export function renderMarkdown(rawContent: string, notes: NoteSummary[]): string
     cb.setAttribute('data-task-index', String(index));
   });
 
+  // Wrap tables in a horizontally scrollable container
+  for (const table of Array.from(doc.querySelectorAll('table'))) {
+    const parent = table.parentElement;
+    if (parent && parent.classList.contains('table-wrap')) continue;
+    const wrap = doc.createElement('div');
+    wrap.className = 'table-wrap';
+    table.replaceWith(wrap);
+    wrap.appendChild(table);
+  }
+
   // Open external links in new tab
   for (const a of Array.from(doc.querySelectorAll('a'))) {
     const href = a.getAttribute('href') ?? '';

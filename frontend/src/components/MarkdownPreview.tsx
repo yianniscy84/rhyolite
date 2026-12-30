@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import type { NoteSummary } from '../types';
 import { renderMarkdown } from '../utils/markdown';
 
@@ -11,12 +12,54 @@ interface MarkdownPreviewProps {
   onOpenWikilink: (target: string, resolvedPath?: string) => void;
   onSelectTag: (tag: string) => void;
   onToggleTask: (taskIndex: number) => void;
+  scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
-function formatFrontmatterValue(value: unknown): string {
-  if (Array.isArray(value)) return value.map(String).join(', ');
+function renderPropertyValue(value: unknown, onSelectTag: (tag: string) => void) {
+  if (typeof value === 'string' && /^https?:\/\//i.test(value.trim())) {
+    return (
+      <a
+        href={value.trim()}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="break-all hover:underline"
+        style={{ color: 'var(--accent)' }}
+      >
+        {value.trim()}
+      </a>
+    );
+  }
+  if (Array.isArray(value)) {
+    return (
+      <div className="flex flex-wrap gap-1">
+        {value.map((item, i) => (
+          <span
+            key={i}
+            className="rounded-md px-1.5 py-0.5 text-[11px]"
+            style={{ background: 'var(--accent-surface)', color: 'var(--accent-fg)' }}
+          >
+            {String(item)}
+          </span>
+        ))}
+      </div>
+    );
+  }
+  if (typeof value === 'boolean') {
+    return (
+      <span
+        className="rounded-md px-1.5 py-0.5 text-[11px] font-medium"
+        style={{
+          background: value ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-elevated)',
+          color: value ? 'var(--success)' : 'var(--text-muted)',
+        }}
+      >
+        {String(value)}
+      </span>
+    );
+  }
+  void onSelectTag;
   if (value && typeof value === 'object') return JSON.stringify(value);
-  return String(value ?? '');
+  return <span className="break-words">{String(value ?? '')}</span>;
 }
 
 export function MarkdownPreview({
@@ -28,8 +71,10 @@ export function MarkdownPreview({
   onOpenWikilink,
   onSelectTag,
   onToggleTask,
+  scrollContainerRef,
 }: MarkdownPreviewProps) {
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const [propsOpen, setPropsOpen] = useState(false);
   const html = useMemo(() => renderMarkdown(content, notes), [content, notes]);
   const fmEntries = Object.entries(frontmatter ?? {});
 
@@ -80,13 +125,9 @@ export function MarkdownPreview({
 
     const rawText = root.textContent ?? '';
     if (rawText.includes('$')) {
-      Promise.all([
-        import('katex'),
-        import('katex/dist/katex.min.css'),
-      ])
+      Promise.all([import('katex'), import('katex/dist/katex.min.css')])
         .then(([{ default: katex }]) => {
           if (cancelled) return;
-          // Walk text nodes outside code/pre/script/style
           const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
           const targets: Text[] = [];
           let current = walker.nextNode();
@@ -180,28 +221,66 @@ export function MarkdownPreview({
   };
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div ref={scrollContainerRef} className="h-full overflow-y-auto">
       <div className="markdown-preview" onClick={handleClick}>
         {fmEntries.length > 0 && (
-          <div
-            className="mb-6 flex flex-wrap gap-2 rounded-lg border px-3.5 py-2.5 text-xs"
-            style={{
-              background: 'var(--bg-elevated)',
-              borderColor: 'var(--border)',
-            }}
-          >
-            {fmEntries.map(([key, value]) => (
-              <span
-                key={key}
-                className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5"
-                style={{ background: 'var(--bg-base)' }}
-              >
-                <span style={{ color: 'var(--text-muted)' }}>{key}:</span>
-                <span style={{ color: 'var(--text-primary)' }}>
-                  {formatFrontmatterValue(value)}
-                </span>
+          <div className="mb-5">
+            <button
+              type="button"
+              onClick={() => setPropsOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
+              style={{ color: 'var(--text-muted)' }}
+              aria-expanded={propsOpen}
+            >
+              {propsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              <SlidersHorizontal size={11} />
+              <span>
+                {fmEntries.length} propert{fmEntries.length === 1 ? 'y' : 'ies'}
               </span>
-            ))}
+            </button>
+
+            {propsOpen && (
+              <div
+                className="mt-2 divide-y overflow-hidden rounded-[10px] border text-xs"
+                style={{
+                  background: 'var(--bg-sidebar)',
+                  borderColor: 'var(--border)',
+                }}
+              >
+                {fmEntries.map(([key, value]) => (
+                  <div key={key} className="grid grid-cols-[140px_1fr] items-start gap-3 px-3.5 py-2">
+                    <span className="truncate font-medium" style={{ color: 'var(--text-muted)' }}>
+                      {key}
+                    </span>
+                    <div className="min-w-0" style={{ color: 'var(--text-primary)' }}>
+                      {key.toLowerCase() === 'tags' && Array.isArray(value) ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {value.map((tag, idx) => {
+                            const t = String(tag).replace(/^#/, '');
+                            return (
+                              <button
+                                key={`${t}-${idx}`}
+                                type="button"
+                                onClick={() => onSelectTag(t)}
+                                className="rounded-full px-2 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-80"
+                                style={{
+                                  background: 'var(--accent-surface)',
+                                  color: 'var(--accent-fg)',
+                                }}
+                              >
+                                #{t}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        renderPropertyValue(value, onSelectTag)
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {/* eslint-disable-next-line react/no-danger */}

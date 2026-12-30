@@ -106,12 +106,131 @@ class VaultIndex:
     def _is_ignored(self, rel: Path) -> bool:
         return any(part in IGNORED_DIRS or part.startswith(".") for part in rel.parts)
 
+    def _parse_file(self, full: Path) -> NoteRecord | None:
+        rel = full.relative_to(self.vault_dir)
+        rel_str = rel.as_posix()
+        try:
+            content = full.read_text(encoding="utf-8", errors="replace")
+            stat = full.stat()
+        except OSError:
+            return None
+
+        meta, body = parse_frontmatter(content)
+        clean_body = strip_code(body)
+
+        # Extract tags (frontmatter + inline)
+        tag_set: list[str] = []
+        seen_tags: set[str] = set()
+        fm_tags = meta.get("tags")
+        if isinstance(fm_tags, str):
+            fm_items = [t.strip().lstrip("#") for t in re.split(r"[,\s]+", fm_tags) if t.strip()]
+        elif isinstance(fm_tags, list):
+            fm_items = [str(t).strip().lstrip("#") for t in fm_tags if str(t).strip()]
+        else:
+            fm_items = []
+        for t in fm_items:
+            tl = t.lower()
+            if tl not in seen_tags:
+                seen_tags.add(tl)
+                tag_set.append(t)
+        for m in TAG_RE.finditer(clean_body):
+            t = m.group(1).strip()
+            tl = t.lower()
+            if t and tl not in seen_tags:
+                seen_tags.add(tl)
+                tag_set.append(t)
+
+        # Extract wikilinks
+        raw_links: list[str] = []
+        seen_links: set[str] = set()
+        for m in WIKILINK_RE.finditer(clean_body):
+            target, _ = parse_wikilink_target(m.group(1))
+            if target and target not in seen_links:
+                seen_links.add(target)
+                raw_links.append(target)
+
+        stem = full.stem
+        folder = rel.parent.as_posix() if rel.parent != Path(".") else ""
+        return NoteRecord(
+            path=rel_str,
+            title=stem,
+            folder=folder,
+            content=content,
+            frontmatter=meta,
+            tags=tag_set,
+            raw_links=raw_links,
+            mtime=stat.st_mtime,
+            size=stat.st_size,
+        )
+
+    def _rebuild_relations(self) -> None:
+        """Rebuild lookup maps, backlinks, and tag catalog from in-memory notes."""
+        by_stem: dict[str, list[str]] = {}
+        by_path_no_ext: dict[str, str] = {}
+        for rel_str, rec in self.notes.items():
+            no_ext = rel_str[:-3] if rel_str.lower().endswith(".md") else rel_str
+            by_stem.setdefault(rec.title.lower(), []).append(rel_str)
+            by_path_no_ext[no_ext.lower()] = rel_str
+
+        self.by_stem = by_stem
+        self.by_path_no_ext = by_path_no_ext
+
+        backlinks: dict[str, list[dict[str, str]]] = {p: [] for p in self.notes}
+        tags_map: dict[str, list[str]] = {}
+
+        for src_path, rec in self.notes.items():
+            for tag in rec.tags:
+                tags_map.setdefault(tag, []).append(src_path)
+
+            resolved: list[str] = []
+            lines = rec.content.splitlines()
+            for target in rec.raw_links:
+                dst = self.resolve_link(target)
+                if dst and dst != src_path:
+                    if dst not in resolved:
+                        resolved.append(dst)
+                    snippet = self._find_snippet(lines, target)
+                    backlinks.setdefault(dst, []).append(
+                        {
+                            "source": src_path,
+                            "title": rec.title,
+                            "snippet": snippet,
+                        }
+                    )
+            rec.resolved_links = resolved
+
+        self.backlinks = backlinks
+        self.tags = {k: sorted(v) for k, v in sorted(tags_map.items(), key=lambda x: x[0].lower())}
+        self.last_indexed = time.time()
+
+    def upsert_note(self, rel_path: str) -> None:
+        """Incrementally reindex a single note without walking the vault."""
+        norm = normalize_rel(rel_path)
+        with self._lock:
+            try:
+                full = self.safe_path(norm)
+            except ValueError:
+                return
+            if not full.is_file() or not full.name.lower().endswith(".md"):
+                return
+            rec = self._parse_file(full)
+            if rec is None:
+                return
+            self.notes[rec.path] = rec
+            self._rebuild_relations()
+
+    def remove_note(self, rel_path: str) -> None:
+        """Incrementally remove a deleted note from the index without walking the vault."""
+        norm = normalize_rel(rel_path)
+        with self._lock:
+            if norm in self.notes:
+                del self.notes[norm]
+                self._rebuild_relations()
+
     def reindex(self) -> None:
         with self._lock:
             self.vault_dir.mkdir(parents=True, exist_ok=True)
             notes: dict[str, NoteRecord] = {}
-            by_stem: dict[str, list[str]] = {}
-            by_path_no_ext: dict[str, str] = {}
 
             for root, dirs, files in os.walk(self.vault_dir):
                 # Prune hidden / ignored directories in-place
@@ -124,98 +243,12 @@ class VaultIndex:
                     rel = full.relative_to(self.vault_dir)
                     if self._is_ignored(rel):
                         continue
-                    rel_str = rel.as_posix()
-                    try:
-                        content = full.read_text(encoding="utf-8", errors="replace")
-                        stat = full.stat()
-                    except OSError:
-                        continue
-
-                    meta, body = parse_frontmatter(content)
-                    clean_body = strip_code(body)
-
-                    # Extract tags (frontmatter + inline)
-                    tag_set: list[str] = []
-                    seen_tags: set[str] = set()
-                    fm_tags = meta.get("tags")
-                    if isinstance(fm_tags, str):
-                        fm_items = [t.strip().lstrip("#") for t in re.split(r"[,\s]+", fm_tags) if t.strip()]
-                    elif isinstance(fm_tags, list):
-                        fm_items = [str(t).strip().lstrip("#") for t in fm_tags if str(t).strip()]
-                    else:
-                        fm_items = []
-                    for t in fm_items:
-                        tl = t.lower()
-                        if tl not in seen_tags:
-                            seen_tags.add(tl)
-                            tag_set.append(t)
-                    for m in TAG_RE.finditer(clean_body):
-                        t = m.group(1).strip()
-                        tl = t.lower()
-                        if t and tl not in seen_tags:
-                            seen_tags.add(tl)
-                            tag_set.append(t)
-
-                    # Extract wikilinks
-                    raw_links: list[str] = []
-                    seen_links: set[str] = set()
-                    for m in WIKILINK_RE.finditer(clean_body):
-                        target, _ = parse_wikilink_target(m.group(1))
-                        if target and target not in seen_links:
-                            seen_links.add(target)
-                            raw_links.append(target)
-
-                    stem = full.stem
-                    folder = rel.parent.as_posix() if rel.parent != Path(".") else ""
-                    no_ext = rel_str[:-3] if rel_str.lower().endswith(".md") else rel_str
-
-                    rec = NoteRecord(
-                        path=rel_str,
-                        title=stem,
-                        folder=folder,
-                        content=content,
-                        frontmatter=meta,
-                        tags=tag_set,
-                        raw_links=raw_links,
-                        mtime=stat.st_mtime,
-                        size=stat.st_size,
-                    )
-                    notes[rel_str] = rec
-                    by_stem.setdefault(stem.lower(), []).append(rel_str)
-                    by_path_no_ext[no_ext.lower()] = rel_str
-
-            # Resolve wikilinks & build backlinks
-            backlinks: dict[str, list[dict[str, str]]] = {p: [] for p in notes}
-            tags_map: dict[str, list[str]] = {}
+                    rec = self._parse_file(full)
+                    if rec is not None:
+                        notes[rec.path] = rec
 
             self.notes = notes
-            self.by_stem = by_stem
-            self.by_path_no_ext = by_path_no_ext
-
-            for src_path, rec in notes.items():
-                for tag in rec.tags:
-                    tags_map.setdefault(tag, []).append(src_path)
-
-                resolved: list[str] = []
-                lines = rec.content.splitlines()
-                for target in rec.raw_links:
-                    dst = self.resolve_link(target)
-                    if dst and dst != src_path:
-                        if dst not in resolved:
-                            resolved.append(dst)
-                        snippet = self._find_snippet(lines, target)
-                        backlinks.setdefault(dst, []).append(
-                            {
-                                "source": src_path,
-                                "title": rec.title,
-                                "snippet": snippet,
-                            }
-                        )
-                rec.resolved_links = resolved
-
-            self.backlinks = backlinks
-            self.tags = {k: sorted(v) for k, v in sorted(tags_map.items(), key=lambda x: x[0].lower())}
-            self.last_indexed = time.time()
+            self._rebuild_relations()
 
     def _find_snippet(self, lines: list[str], target: str) -> str:
         t_low = target.lower()
@@ -338,6 +371,39 @@ class VaultIndex:
                         "exists": dst is not None,
                     }
                 )
+            # Unlinked mentions: notes mentioning this note's title without [[...]]
+            unlinked: list[dict[str, str]] = []
+            title_clean = rec.title.strip()
+            if len(title_clean) >= 3:
+                pat = re.compile(
+                    r"(?<!\[)\b" + re.escape(title_clean) + r"\b(?!\])",
+                    re.IGNORECASE,
+                )
+                already_linked = {b["source"] for b in self.backlinks.get(rec.path, [])}
+                for other_path, other_rec in self.notes.items():
+                    if other_path == rec.path or other_path in already_linked:
+                        continue
+                    cleaned = WIKILINK_RE.sub(" ", strip_code(other_rec.content))
+                    m = pat.search(cleaned)
+                    if not m:
+                        continue
+                    start = max(0, m.start() - 40)
+                    end = min(len(cleaned), m.end() + 60)
+                    snippet = cleaned[start:end].replace("\n", " ").strip()
+                    if start > 0:
+                        snippet = "..." + snippet
+                    if end < len(cleaned):
+                        snippet = snippet + "..."
+                    unlinked.append(
+                        {
+                            "source": other_path,
+                            "title": other_rec.title,
+                            "snippet": snippet,
+                        }
+                    )
+                    if len(unlinked) >= 25:
+                        break
+
             return {
                 "path": rec.path,
                 "title": rec.title,
@@ -347,9 +413,63 @@ class VaultIndex:
                 "tags": rec.tags,
                 "backlinks": self.backlinks.get(rec.path, []),
                 "outgoing": outgoing,
+                "unlinked_mentions": unlinked,
                 "mtime": rec.mtime,
                 "size": rec.size,
             }
+
+    def list_tasks(self, include_completed: bool = False) -> list[dict[str, Any]]:
+        """Aggregate markdown task checkboxes across all vault notes."""
+        task_re = re.compile(r"^\s*[-*+]\s+\[([ xX])\]\s+(.+)$")
+        items: list[dict[str, Any]] = []
+        with self._lock:
+            for rel_str, rec in sorted(self.notes.items(), key=lambda x: x[0].lower()):
+                in_fence = False
+                for line_idx, line in enumerate(rec.content.splitlines()):
+                    if re.match(r"^\s*(```|~~~)", line):
+                        in_fence = not in_fence
+                        continue
+                    if in_fence:
+                        continue
+                    m = task_re.match(line)
+                    if not m:
+                        continue
+                    checked = m.group(1).lower() == "x"
+                    if checked and not include_completed:
+                        continue
+                    items.append(
+                        {
+                            "path": rel_str,
+                            "title": rec.title,
+                            "line": line_idx,
+                            "text": m.group(2).strip(),
+                            "checked": checked,
+                        }
+                    )
+        return items
+
+    def toggle_task_line(self, rel_path: str, line_index: int) -> bool:
+        """Toggle a specific task checkbox line atomically on disk."""
+        with self._lock:
+            try:
+                full = self.safe_path(rel_path)
+            except ValueError:
+                return False
+            if not full.is_file():
+                return False
+            lines = full.read_text(encoding="utf-8", errors="replace").splitlines()
+            if line_index < 0 or line_index >= len(lines):
+                return False
+            m = re.match(r"^(\s*[-*+]\s+\[)([ xX])(\].*)$", lines[line_index])
+            if not m:
+                return False
+            next_mark = "x" if m.group(2) == " " else " "
+            lines[line_index] = f"{m.group(1)}{next_mark}{m.group(3)}"
+            tmp = full.with_suffix(full.suffix + ".rhyolite-tmp")
+            tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            os.replace(tmp, full)
+            self.upsert_note(rel_path)
+            return True
 
     def search(self, query: str) -> list[dict[str, Any]]:
         q = query.strip().lower()

@@ -27,6 +27,20 @@ export interface OutgoingLinkItem {
   exists: boolean;
 }
 
+export interface UnlinkedMention {
+  source: string;
+  title: string;
+  snippet: string;
+}
+
+export interface TaskItem {
+  path: string;
+  title: string;
+  line: number;
+  text: string;
+  checked: boolean;
+}
+
 export interface NoteDetail {
   path: string;
   title: string;
@@ -36,6 +50,7 @@ export interface NoteDetail {
   tags: string[];
   backlinks: BacklinkItem[];
   outgoing: OutgoingLinkItem[];
+  unlinked_mentions?: UnlinkedMention[];
   mtime: number;
   size: number;
 }
@@ -92,5 +107,17 @@ export interface TemplateItem {
   title: string;
 }
 
+export interface VaultItem {
+  name: string;
+  active: boolean;
+  note_count: number;
+}
+
+export interface VaultsResponse {
+  multi_vault: boolean;
+  active: string;
+  vaults: VaultItem[];
+}
+
 export type ViewMode = 'edit' | 'split' | 'preview';
-export type SidebarTab = 'explorer' | 'search' | 'tags';
+export type SidebarTab = 'explorer' | 'search' | 'tags' | 'tasks';

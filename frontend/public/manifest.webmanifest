@@ -1,0 +1,17 @@
+{
+  "name": "Rhyolite",
+  "short_name": "Rhyolite",
+  "description": "Lightweight self-hosted Markdown knowledge base for plain-file Obsidian vaults.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0C0D12",
+  "theme_color": "#0C0D12",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

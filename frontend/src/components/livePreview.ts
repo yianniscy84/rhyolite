@@ -1,0 +1,286 @@
+import { RangeSetBuilder } from '@codemirror/state';
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+  WidgetType,
+} from '@codemirror/view';
+
+class CheckboxWidget extends WidgetType {
+  constructor(
+    readonly checked: boolean,
+    readonly pos: number,
+  ) {
+    super();
+  }
+
+  eq(other: CheckboxWidget): boolean {
+    return other.checked === this.checked && other.pos === this.pos;
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = this.checked;
+    input.className = 'cm-lp-checkbox';
+    input.setAttribute('aria-label', this.checked ? 'Mark incomplete' : 'Mark complete');
+    input.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+    });
+    input.addEventListener('change', () => {
+      const nextChar = input.checked ? 'x' : ' ';
+      const docText = view.state.doc.sliceString(this.pos, this.pos + 3);
+      if (docText.startsWith('[') && docText.endsWith(']')) {
+        view.dispatch({
+          changes: { from: this.pos + 1, to: this.pos + 2, insert: nextChar },
+        });
+      }
+    });
+    return input;
+  }
+
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+class HrWidget extends WidgetType {
+  eq(): boolean {
+    return true;
+  }
+
+  toDOM(): HTMLElement {
+    const hr = document.createElement('div');
+    hr.className = 'cm-lp-hr';
+    return hr;
+  }
+}
+
+const hideDecoration = Decoration.replace({});
+const boldMark = Decoration.mark({ class: 'cm-lp-bold' });
+const italicMark = Decoration.mark({ class: 'cm-lp-italic' });
+const strikeMark = Decoration.mark({ class: 'cm-lp-strike' });
+const codeMark = Decoration.mark({ class: 'cm-lp-code' });
+const tagMark = Decoration.mark({ class: 'cm-lp-tag' });
+
+function headingLineDeco(level: number): Decoration {
+  return Decoration.line({ class: `cm-lp-h${level}` });
+}
+
+function getActiveLines(view: EditorView): Set<number> {
+  const active = new Set<number>();
+  for (const range of view.state.selection.ranges) {
+    const startLine = view.state.doc.lineAt(range.from).number;
+    const endLine = view.state.doc.lineAt(range.to).number;
+    for (let ln = startLine; ln <= endLine; ln += 1) {
+      active.add(ln);
+    }
+  }
+  return active;
+}
+
+function buildDecorations(view: EditorView): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  const doc = view.state.doc;
+  const activeLines = getActiveLines(view);
+
+  // Detect YAML frontmatter range at top of document
+  let frontmatterEndLine = 0;
+  if (doc.lines >= 2 && doc.line(1).text.trim() === '---') {
+    for (let ln = 2; ln <= Math.min(doc.lines, 80); ln += 1) {
+      if (doc.line(ln).text.trim() === '---') {
+        frontmatterEndLine = ln;
+        break;
+      }
+    }
+  }
+
+  const collected: Array<{ from: number; to: number; deco: Decoration }> = [];
+  const push = (from: number, to: number, deco: Decoration) => {
+    collected.push({ from, to, deco });
+  };
+
+  let inFence = false;
+
+  for (let ln = 1; ln <= doc.lines; ln += 1) {
+    const line = doc.line(ln);
+    const text = line.text;
+
+    if (ln <= frontmatterEndLine) continue;
+
+    if (/^\s*(```|~~~)/.test(text)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+
+    const isActive = activeLines.has(ln);
+
+    // Headings (always apply size class; hide # prefix when line is inactive)
+    const headingMatch = text.match(/^(#{1,6})\s+/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      push(line.from, line.from, headingLineDeco(level));
+      if (!isActive) {
+        push(line.from, line.from + headingMatch[0].length, hideDecoration);
+      }
+    }
+
+    if (isActive) continue;
+
+    // Horizontal rule
+    if (/^\s{0,3}(?:---|\*\*\*|___)\s*$/.test(text)) {
+      push(line.from, line.to, Decoration.replace({ widget: new HrWidget() }));
+      continue;
+    }
+
+    // Task checkbox: - [ ] or - [x]
+    const taskMatch = text.match(/^(\s*[-*+]\s+)(\[([ xX])\])/);
+    if (taskMatch) {
+      const prefixLen = taskMatch[1].length;
+      const bracketStart = line.from + prefixLen;
+      const bracketEnd = bracketStart + 3;
+      const checked = taskMatch[3].toLowerCase() === 'x';
+      push(
+        line.from + taskMatch[0].length - taskMatch[0].trimStart().length,
+        bracketEnd,
+        Decoration.replace({ widget: new CheckboxWidget(checked, bracketStart) }),
+      );
+    }
+
+    // Track inline code spans so we don't decorate inside them
+    const codeSpans: Array<[number, number]> = [];
+    const inlineCodeRe = /`([^`\n]+)`/g;
+    let cm: RegExpExecArray | null;
+    while ((cm = inlineCodeRe.exec(text)) !== null) {
+      const start = line.from + cm.index;
+      const end = start + cm[0].length;
+      codeSpans.push([start, end]);
+      push(start, start + 1, hideDecoration);
+      push(start + 1, end - 1, codeMark);
+      push(end - 1, end, hideDecoration);
+    }
+
+    const insideCode = (pos: number) =>
+      codeSpans.some(([s, e]) => pos >= s && pos < e);
+
+    // Wikilinks: [[Target]] or [[Target|Alias]]
+    const wikiRe = /(?<!!)\[\[([^\[\]\n]+)\]\]/g;
+    let wm: RegExpExecArray | null;
+    while ((wm = wikiRe.exec(text)) !== null) {
+      const start = line.from + wm.index;
+      if (insideCode(start)) continue;
+      const end = start + wm[0].length;
+      const inner = wm[1];
+      const pipeIdx = inner.indexOf('|');
+      const target = (pipeIdx >= 0 ? inner.slice(0, pipeIdx) : inner).split('#', 1)[0].trim();
+
+      const labelStart = pipeIdx >= 0 ? start + 2 + pipeIdx + 1 : start + 2;
+      const labelEnd = end - 2;
+
+      push(start, labelStart, hideDecoration);
+      push(
+        labelStart,
+        labelEnd,
+        Decoration.mark({
+          class: 'cm-lp-wikilink',
+          attributes: { 'data-wikilink': target },
+        }),
+      );
+      push(labelEnd, end, hideDecoration);
+    }
+
+    // Bold: **text**
+    const boldRe = /\*\*([^\*\n]+?)\*\*/g;
+    let bm: RegExpExecArray | null;
+    while ((bm = boldRe.exec(text)) !== null) {
+      const start = line.from + bm.index;
+      if (insideCode(start)) continue;
+      const end = start + bm[0].length;
+      push(start, start + 2, hideDecoration);
+      push(start + 2, end - 2, boldMark);
+      push(end - 2, end, hideDecoration);
+    }
+
+    // Strikethrough: ~~text~~
+    const strikeRe = /~~([^~\n]+?)~~/g;
+    let sm: RegExpExecArray | null;
+    while ((sm = strikeRe.exec(text)) !== null) {
+      const start = line.from + sm.index;
+      if (insideCode(start)) continue;
+      const end = start + sm[0].length;
+      push(start, start + 2, hideDecoration);
+      push(start + 2, end - 2, strikeMark);
+      push(end - 2, end, hideDecoration);
+    }
+
+    // Italic: *text* (single asterisk, not **)
+    const italicRe = /(?<!\*)\*([^\*\n]+?)\*(?!\*)/g;
+    let im: RegExpExecArray | null;
+    while ((im = italicRe.exec(text)) !== null) {
+      const start = line.from + im.index;
+      if (insideCode(start)) continue;
+      const end = start + im[0].length;
+      push(start, start + 1, hideDecoration);
+      push(start + 1, end - 1, italicMark);
+      push(end - 1, end, hideDecoration);
+    }
+
+    // Inline #tags
+    const tagRe = /(?:^|[\s(])(#[A-Za-z][A-Za-z0-9_/-]*)/g;
+    let tm: RegExpExecArray | null;
+    while ((tm = tagRe.exec(text)) !== null) {
+      const tagStr = tm[1];
+      const offset = tm[0].length - tagStr.length;
+      const start = line.from + tm.index + offset;
+      if (insideCode(start)) continue;
+      push(start, start + tagStr.length, tagMark);
+    }
+  }
+
+  // Sort decorations as required by RangeSetBuilder
+  collected.sort((a, b) => {
+    if (a.from !== b.from) return a.from - b.from;
+    const aSide = a.deco.startSide;
+    const bSide = b.deco.startSide;
+    if (aSide !== bSide) return aSide - bSide;
+    return a.to - b.to;
+  });
+
+  // Skip overlapping replace ranges gracefully
+  let lastEnd = -1;
+  for (const item of collected) {
+    if (item.deco.spec.replace !== undefined || (item.from !== item.to && !item.deco.spec.class)) {
+      if (item.from < lastEnd) continue;
+      lastEnd = item.to;
+    }
+    try {
+      builder.add(item.from, item.to, item.deco);
+    } catch {
+      // Ignore rare overlapping decorations from nested markdown
+    }
+  }
+
+  return builder.finish();
+}
+
+export const livePreviewPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+
+    constructor(view: EditorView) {
+      this.decorations = buildDecorations(view);
+    }
+
+    update(update: ViewUpdate) {
+      if (update.docChanged || update.selectionSet || update.viewportChanged) {
+        this.decorations = buildDecorations(update.view);
+      }
+    }
+  },
+  {
+    decorations: (v) => v.decorations,
+  },
+);

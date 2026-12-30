@@ -47,4 +47,6 @@ desktop.ini
 
 # Runtime / local data
 .rhyolite/
+vaults/
+.impeccable/
 *.log

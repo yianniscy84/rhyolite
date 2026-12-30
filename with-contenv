@@ -1,0 +1,6 @@
+#!/bin/bash
+# Stub for s6-overlay's with-contenv.
+# Shebang usage: #!/usr/bin/with-contenv bashio
+#   $1 = "bashio" (ignored here)
+#   $2 = the script to run
+BASH_ENV=/usr/local/lib/bashio_stub.sh exec bash "$2"

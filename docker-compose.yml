@@ -5,9 +5,10 @@ services:
     ports:
       - "8090:8090"
     environment:
-      - VAULT_DIR=/data/vault
+      - VAULTS_DIR=/data/vaults
       - AUTH_USERNAME=admin
       - AUTH_PASSWORD=rhyolite
     volumes:
-      - ./sample_vault:/data/vault
+      - ./vaults:/data/vaults
+      - ./sample_vault:/data/vaults/Sample
     restart: unless-stopped

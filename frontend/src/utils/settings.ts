@@ -1,0 +1,134 @@
+import type { ViewMode } from '../types';
+
+export const APP_VERSION = '0.1.0';
+
+export type ThemePreference = 'dark' | 'light' | 'system';
+
+export interface RhyoliteSettings {
+  theme: ThemePreference;
+  editorFontSize: number;
+  contentMaxWidth: string;
+  defaultViewMode: ViewMode;
+  livePreview: boolean;
+  autoSaveMs: number;
+  spellcheck: boolean;
+  dailyFolder: string;
+  attachmentsFolder: string;
+  leftWidth: number;
+  rightWidth: number;
+}
+
+export const SETTINGS_CACHE_KEY = 'rhyolite_settings';
+
+export const DEFAULT_SETTINGS: RhyoliteSettings = {
+  theme: 'dark',
+  editorFontSize: 14.5,
+  contentMaxWidth: '780px',
+  defaultViewMode: 'split',
+  livePreview: true,
+  autoSaveMs: 650,
+  spellcheck: false,
+  dailyFolder: 'Daily',
+  attachmentsFolder: 'Attachments',
+  leftWidth: 240,
+  rightWidth: 288,
+};
+
+export function mergeSettings(raw: Partial<Record<string, unknown>> | null | undefined): RhyoliteSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SETTINGS };
+  const theme =
+    raw.theme === 'light' || raw.theme === 'dark' || raw.theme === 'system'
+      ? raw.theme
+      : DEFAULT_SETTINGS.theme;
+  const viewMode =
+    raw.defaultViewMode === 'edit' ||
+    raw.defaultViewMode === 'split' ||
+    raw.defaultViewMode === 'preview'
+      ? raw.defaultViewMode
+      : DEFAULT_SETTINGS.defaultViewMode;
+  const fontSize =
+    typeof raw.editorFontSize === 'number' && raw.editorFontSize >= 12 && raw.editorFontSize <= 22
+      ? raw.editorFontSize
+      : DEFAULT_SETTINGS.editorFontSize;
+  const maxWidth =
+    typeof raw.contentMaxWidth === 'string' && raw.contentMaxWidth.trim()
+      ? raw.contentMaxWidth
+      : DEFAULT_SETTINGS.contentMaxWidth;
+  const autoSaveMs =
+    typeof raw.autoSaveMs === 'number' && raw.autoSaveMs >= 0 && raw.autoSaveMs <= 10000
+      ? raw.autoSaveMs
+      : DEFAULT_SETTINGS.autoSaveMs;
+  const dailyFolder =
+    typeof raw.dailyFolder === 'string' && raw.dailyFolder.trim()
+      ? raw.dailyFolder.trim().replace(/^\/+|\/+$/g, '')
+      : DEFAULT_SETTINGS.dailyFolder;
+  const attachmentsFolder =
+    typeof raw.attachmentsFolder === 'string' && raw.attachmentsFolder.trim()
+      ? raw.attachmentsFolder.trim().replace(/^\/+|\/+$/g, '')
+      : DEFAULT_SETTINGS.attachmentsFolder;
+
+  const leftWidth =
+    typeof raw.leftWidth === 'number' && raw.leftWidth >= 190 && raw.leftWidth <= 420
+      ? raw.leftWidth
+      : DEFAULT_SETTINGS.leftWidth;
+  const rightWidth =
+    typeof raw.rightWidth === 'number' && raw.rightWidth >= 220 && raw.rightWidth <= 460
+      ? raw.rightWidth
+      : DEFAULT_SETTINGS.rightWidth;
+
+  return {
+    theme,
+    editorFontSize: fontSize,
+    contentMaxWidth: maxWidth,
+    defaultViewMode: viewMode,
+    livePreview: typeof raw.livePreview === 'boolean' ? raw.livePreview : DEFAULT_SETTINGS.livePreview,
+    autoSaveMs,
+    spellcheck: typeof raw.spellcheck === 'boolean' ? raw.spellcheck : DEFAULT_SETTINGS.spellcheck,
+    dailyFolder,
+    attachmentsFolder,
+    leftWidth,
+    rightWidth,
+  };
+}
+
+export function loadCachedSettings(): RhyoliteSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_CACHE_KEY);
+    if (!raw) {
+      const legacyTheme = localStorage.getItem('rhyolite_theme');
+      const legacyView = localStorage.getItem('rhyolite_view_mode');
+      return mergeSettings({
+        theme: legacyTheme === 'light' ? 'light' : 'dark',
+        defaultViewMode:
+          legacyView === 'edit' || legacyView === 'split' || legacyView === 'preview'
+            ? legacyView
+            : 'split',
+      });
+    }
+    return mergeSettings(JSON.parse(raw) as Record<string, unknown>);
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function cacheSettings(settings: RhyoliteSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function resolveTheme(pref: ThemePreference): 'dark' | 'light' {
+  if (pref === 'light' || pref === 'dark') return pref;
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+    return 'dark';
+  }
+  return 'light';
+}
+
+export function nextThemePref(current: ThemePreference): ThemePreference {
+  if (current === 'dark') return 'light';
+  if (current === 'light') return 'system';
+  return 'dark';
+}

@@ -6,9 +6,22 @@ import type {
   NoteSummary,
   SearchResult,
   TagItem,
+  TaskItem,
   TemplateItem,
   TreeNode,
+  VaultsResponse,
 } from './types';
+
+export class ConflictError extends Error {
+  currentMtime: number;
+  currentContent: string;
+  constructor(detail: string, currentMtime: number, currentContent: string) {
+    super(detail);
+    this.name = 'ConflictError';
+    this.currentMtime = currentMtime;
+    this.currentContent = currentContent;
+  }
+}
 
 let unauthorizedHandler: (() => void) | null = null;
 
@@ -57,11 +70,38 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ path, content }),
     }),
-  saveNote: (path: string, content: string) =>
-    request<NoteDetail>('/api/note', {
+  saveNote: async (path: string, content: string, expected_mtime?: number) => {
+    const res = await fetch('/api/note', {
       method: 'PUT',
-      body: JSON.stringify({ path, content }),
-    }),
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, content, expected_mtime }),
+    });
+    if (res.status === 409) {
+      const data = (await res.json()) as {
+        detail?: string;
+        current_mtime?: number;
+        current_content?: string;
+      };
+      throw new ConflictError(
+        data.detail ?? 'Note modified externally.',
+        data.current_mtime ?? Date.now() / 1000,
+        data.current_content ?? '',
+      );
+    }
+    if (!res.ok) {
+      if (res.status === 401) unauthorizedHandler?.();
+      let detail = `Request failed (${res.status})`;
+      try {
+        const data = (await res.json()) as { detail?: string };
+        if (data.detail) detail = data.detail;
+      } catch {
+        // ignore
+      }
+      throw new Error(detail);
+    }
+    return (await res.json()) as NoteDetail;
+  },
   deleteNote: (path: string) =>
     request<{ deleted: string }>(`/api/note?path=${encodeURIComponent(path)}`, {
       method: 'DELETE',
@@ -120,4 +160,31 @@ export const api = {
     return request<GraphData>(`/api/graph${qs ? `?${qs}` : ''}`);
   },
   reindex: () => request<HealthInfo>('/api/reindex', { method: 'POST' }),
+  getSettings: () =>
+    request<{ settings: Record<string, unknown> }>('/api/settings'),
+  saveSettings: (settings: Record<string, unknown>) =>
+    request<{ settings: Record<string, unknown> }>('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ settings }),
+    }),
+  vaults: () => request<VaultsResponse>('/api/vaults'),
+  createVault: (name: string) =>
+    request<VaultsResponse>('/api/vaults', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  selectVault: (name: string) =>
+    request<VaultsResponse>('/api/vaults/select', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  tasks: (includeCompleted = false) =>
+    request<{ tasks: TaskItem[] }>(
+      `/api/tasks?include_completed=${includeCompleted ? 'true' : 'false'}`,
+    ),
+  toggleTask: (path: string, line: number) =>
+    request<{ ok: boolean }>('/api/tasks/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ path, line }),
+    }),
 };

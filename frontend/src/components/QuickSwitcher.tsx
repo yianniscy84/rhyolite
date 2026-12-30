@@ -1,31 +1,76 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FilePlus, FileText, Network, Search } from 'lucide-react';
+import {
+  CalendarDays,
+  CheckSquare,
+  Database,
+  FilePlus,
+  FileText,
+  Moon,
+  Network,
+  RefreshCw,
+  Search,
+  Settings,
+  Sparkles,
+} from 'lucide-react';
 import type { NoteSummary } from '../types';
+
+export interface PaletteAction {
+  id: string;
+  label: string;
+  detail?: string;
+  icon: 'new' | 'daily' | 'graph' | 'settings' | 'theme' | 'live' | 'tasks' | 'reindex' | 'vault';
+  run: () => void;
+}
 
 interface QuickSwitcherProps {
   open: boolean;
   notes: NoteSummary[];
+  actions: PaletteAction[];
   onClose: () => void;
   onSelectNote: (path: string) => void;
   onCreateNote: (name: string) => void;
-  onOpenGraph: () => void;
 }
 
 interface SwitcherItem {
   id: string;
   label: string;
   detail: string;
-  kind: 'note' | 'create' | 'graph';
+  kind: 'note' | 'create' | 'action';
   path?: string;
+  action?: PaletteAction;
+}
+
+function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
+  const cls = { color: 'var(--accent)' };
+  switch (kind) {
+    case 'new':
+      return <FilePlus size={15} style={cls} />;
+    case 'daily':
+      return <CalendarDays size={15} style={cls} />;
+    case 'graph':
+      return <Network size={15} style={cls} />;
+    case 'settings':
+      return <Settings size={15} style={cls} />;
+    case 'theme':
+      return <Moon size={15} style={cls} />;
+    case 'live':
+      return <Sparkles size={15} style={cls} />;
+    case 'tasks':
+      return <CheckSquare size={15} style={cls} />;
+    case 'reindex':
+      return <RefreshCw size={15} style={cls} />;
+    case 'vault':
+      return <Database size={15} style={cls} />;
+  }
 }
 
 export function QuickSwitcher({
   open,
   notes,
+  actions,
   onClose,
   onSelectNote,
   onCreateNote,
-  onOpenGraph,
 }: QuickSwitcherProps) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -41,7 +86,7 @@ export function QuickSwitcher({
 
   const items = useMemo<SwitcherItem[]>(() => {
     const q = query.trim().toLowerCase();
-    const matched = notes
+    const matchedNotes: SwitcherItem[] = notes
       .filter(
         (n) =>
           !q ||
@@ -49,16 +94,29 @@ export function QuickSwitcher({
           n.path.toLowerCase().includes(q) ||
           n.tags.some((t) => t.toLowerCase().includes(q)),
       )
-      .slice(0, 12)
+      .slice(0, q ? 12 : 6)
       .map((n) => ({
         id: `note:${n.path}`,
         label: n.title,
         detail: n.folder || 'root',
-        kind: 'note' as const,
+        kind: 'note',
         path: n.path,
       }));
 
-    const out: SwitcherItem[] = [...matched];
+    const matchedActions: SwitcherItem[] = actions
+      .filter((a) => !q || a.label.toLowerCase().includes(q) || (a.detail ?? '').toLowerCase().includes(q))
+      .map((a) => ({
+        id: `action:${a.id}`,
+        label: a.label,
+        detail: a.detail ?? 'Command',
+        kind: 'action',
+        action: a,
+      }));
+
+    const out: SwitcherItem[] = q
+      ? [...matchedNotes, ...matchedActions]
+      : [...matchedNotes, ...matchedActions];
+
     if (query.trim()) {
       const exactExists = notes.some(
         (n) =>
@@ -74,16 +132,9 @@ export function QuickSwitcher({
           kind: 'create',
         });
       }
-    } else {
-      out.push({
-        id: 'action:graph',
-        label: 'Open Graph View',
-        detail: 'Visualize vault connections',
-        kind: 'graph',
-      });
     }
     return out;
-  }, [notes, query]);
+  }, [notes, actions, query]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -97,8 +148,8 @@ export function QuickSwitcher({
       onSelectNote(item.path);
     } else if (item.kind === 'create') {
       onCreateNote(query.trim());
-    } else if (item.kind === 'graph') {
-      onOpenGraph();
+    } else if (item.kind === 'action' && item.action) {
+      item.action.run();
     }
     onClose();
   };
@@ -121,7 +172,7 @@ export function QuickSwitcher({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-[14vh] backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 pt-[13vh] backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
@@ -144,22 +195,22 @@ export function QuickSwitcher({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Find or create a note..."
+            placeholder="Find a note or run a command..."
             className="w-full bg-transparent text-sm outline-none"
             style={{ color: 'var(--text-primary)' }}
           />
           <kbd
-            className="rounded border px-1.5 py-0.5 text-[10px]"
+            className="rounded-md border px-1.5 py-0.5 text-[10px]"
             style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
           >
             ESC
           </kbd>
         </div>
 
-        <div className="max-h-80 overflow-y-auto p-1.5">
+        <div className="max-h-96 overflow-y-auto p-1.5">
           {items.length === 0 ? (
             <div className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-              No matching notes.
+              No matching notes or commands.
             </div>
           ) : (
             items.map((item, idx) => {
@@ -172,26 +223,22 @@ export function QuickSwitcher({
                   onClick={() => activate(item)}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors"
                   style={{
-                    background: selected ? 'var(--bg-active)' : undefined,
-                    color: selected ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    background: selected ? 'var(--accent-surface)' : undefined,
+                    color: selected ? 'var(--accent-fg)' : 'var(--text-secondary)',
                   }}
                 >
                   {item.kind === 'note' && (
                     <FileText
                       size={15}
-                      style={{ color: selected ? 'var(--accent)' : 'var(--text-muted)' }}
+                      style={{ color: selected ? 'var(--accent-fg)' : 'var(--text-muted)' }}
                     />
                   )}
                   {item.kind === 'create' && (
                     <FilePlus size={15} style={{ color: 'var(--accent)' }} />
                   )}
-                  {item.kind === 'graph' && (
-                    <Network size={15} style={{ color: 'var(--accent)' }} />
-                  )}
+                  {item.kind === 'action' && item.action && <ActionIcon kind={item.action.icon} />}
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                  <span className="shrink-0 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {item.detail}
-                  </span>
+                  <span className="shrink-0 text-[11px] opacity-70">{item.detail}</span>
                 </button>
               );
             })

@@ -178,11 +178,11 @@ export function FileTree({
           key={node.path}
           draggable={!readOnly}
           onDragStart={(e) => handleDragStart(e, node.path)}
-          className="group flex cursor-pointer items-center gap-1.5 rounded-md py-1 pr-1.5 text-[13px] transition-colors"
+          className="group flex cursor-pointer items-center gap-2 rounded-lg py-1.5 pr-1.5 text-[13px] transition-colors"
           style={{
             paddingLeft: paddingLeft + 16,
-            background: active ? 'var(--bg-active)' : undefined,
-            color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+            background: active ? 'var(--accent-surface)' : undefined,
+            color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
           }}
           onMouseEnter={(e) => {
             if (!active) e.currentTarget.style.background = 'var(--bg-hover)';
@@ -193,9 +193,9 @@ export function FileTree({
           onClick={() => onSelectNote(node.path)}
         >
           <FileText
-            size={13}
+            size={14}
             className="shrink-0"
-            style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }}
+            style={{ color: active ? 'var(--accent-fg)' : 'var(--text-muted)' }}
           />
           <span className={`min-w-0 flex-1 truncate ${active ? 'font-medium' : ''}`}>
             {node.name}

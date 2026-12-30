@@ -1,193 +1,398 @@
-import { ArrowDownLeft, ArrowUpRight, Hash, SlidersHorizontal } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Hash,
+  Link2,
+  ListTree,
+  SlidersHorizontal,
+  Unlink,
+} from 'lucide-react';
 import type { NoteDetail } from '../types';
+
+type InspectorTab = 'links' | 'outline' | 'info';
 
 interface RightInspectorProps {
   note: NoteDetail | null;
+  draft: string;
+  readOnly?: boolean;
   onSelectNote: (path: string) => void;
   onOpenWikilink: (target: string, resolvedPath?: string) => void;
   onSelectTag: (tag: string) => void;
+  onLinkMention?: (sourcePath: string, title: string) => void;
+  onJumpToHeading?: (headingText: string) => void;
+}
+
+interface OutlineItem {
+  level: number;
+  text: string;
+}
+
+function extractOutline(content: string): OutlineItem[] {
+  const items: OutlineItem[] = [];
+  let inFence = false;
+  let inFrontmatter = false;
+  const lines = content.split(/\r?\n/);
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (i === 0 && line.trim() === '---') {
+      inFrontmatter = true;
+      continue;
+    }
+    if (inFrontmatter) {
+      if (line.trim() === '---') inFrontmatter = false;
+      continue;
+    }
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const m = line.match(/^(#{1,3})\s+(.+?)\s*#*\s*$/);
+    if (m) {
+      items.push({ level: m[1].length, text: m[2].trim() });
+    }
+  }
+  return items;
 }
 
 export function RightInspector({
   note,
+  draft,
+  readOnly = false,
   onSelectNote,
   onOpenWikilink,
   onSelectTag,
+  onLinkMention,
+  onJumpToHeading,
 }: RightInspectorProps) {
+  const [tab, setTab] = useState<InspectorTab>('links');
+  const outline = useMemo(() => extractOutline(draft), [draft]);
+
   if (!note) {
     return (
       <div className="p-4 text-xs" style={{ color: 'var(--text-muted)' }}>
-        Select a note to inspect backlinks, outgoing links, and properties.
+        Select a note to inspect links, outline, and properties.
       </div>
     );
   }
 
-  const fmEntries = Object.entries(note.frontmatter ?? {});
+  const fmEntries = Object.entries(note.frontmatter ?? {}).filter(
+    ([key]) => key.toLowerCase() !== 'tags',
+  );
+  const unlinked = note.unlinked_mentions ?? [];
+  const linksCount = note.backlinks.length + unlinked.length + note.outgoing.length;
+  const infoCount = fmEntries.length + note.tags.length;
+
+  const tabs: Array<{ id: InspectorTab; label: string; count: number; Icon: typeof Link2 }> = [
+    { id: 'links', label: 'Links', count: linksCount, Icon: Link2 },
+    { id: 'outline', label: 'Outline', count: outline.length, Icon: ListTree },
+    { id: 'info', label: 'Info', count: infoCount, Icon: SlidersHorizontal },
+  ];
 
   return (
-    <div className="flex h-full flex-col gap-5 overflow-y-auto p-3 text-xs">
-      {/* Backlinks */}
-      <section>
-        <div
-          className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          <span className="flex items-center gap-1.5">
-            <ArrowDownLeft size={12} /> Backlinks
-          </span>
-          <span
-            className="rounded-full px-1.5 py-0.5 text-[10px]"
-            style={{ background: 'var(--bg-elevated)' }}
-          >
-            {note.backlinks.length}
-          </span>
-        </div>
-        {note.backlinks.length === 0 ? (
-          <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-            No notes link here yet.
-          </p>
-        ) : (
-          <div className="space-y-1.5">
-            {note.backlinks.map((bl) => (
-              <button
-                key={bl.source}
-                type="button"
-                onClick={() => onSelectNote(bl.source)}
-                className="w-full rounded-md border p-2 text-left transition-colors hover:border-[var(--accent)]"
-                style={{
-                  background: 'var(--bg-elevated)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                  {bl.title}
-                </div>
-                {bl.snippet && (
-                  <div
-                    className="mt-1 line-clamp-2 text-[11px] leading-relaxed"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {bl.snippet}
-                  </div>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
+    <div className="flex h-full flex-col overflow-hidden text-xs">
+      {/* Tab bar */}
+      <div
+        className="grid shrink-0 grid-cols-3 border-b p-1 text-[11px]"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
+        {tabs.map(({ id, label, count, Icon }) => {
+          const active = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className="flex items-center justify-center gap-1 rounded-md py-1.5 font-medium transition-colors"
+              style={{
+                background: active ? 'var(--accent-surface)' : undefined,
+                color: active ? 'var(--accent-fg)' : 'var(--text-muted)',
+              }}
+            >
+              <Icon size={11} />
+              <span>{label}</span>
+              {count > 0 && <span className="text-[10px] opacity-75">{count}</span>}
+            </button>
+          );
+        })}
+      </div>
 
-      {/* Outgoing Links */}
-      <section>
-        <div
-          className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          <span className="flex items-center gap-1.5">
-            <ArrowUpRight size={12} /> Outgoing Links
-          </span>
-          <span
-            className="rounded-full px-1.5 py-0.5 text-[10px]"
-            style={{ background: 'var(--bg-elevated)' }}
-          >
-            {note.outgoing.length}
-          </span>
-        </div>
-        {note.outgoing.length === 0 ? (
-          <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-            No outgoing wikilinks.
-          </p>
-        ) : (
-          <div className="space-y-1">
-            {note.outgoing.map((out) => (
-              <button
-                key={out.target}
-                type="button"
-                onClick={() => onOpenWikilink(out.target, out.path ?? undefined)}
-                className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+      {/* Active tab content */}
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3.5">
+        {tab === 'links' && (
+          <>
+            {/* Backlinks */}
+            <section>
+              <div
+                className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--text-muted)' }}
               >
-                <span
-                  className="truncate"
-                  style={{
-                    color: out.exists ? 'var(--text-primary)' : 'var(--text-muted)',
-                  }}
-                >
-                  {out.target}
-                </span>
-                {!out.exists && (
-                  <span
-                    className="ml-2 shrink-0 rounded px-1 py-0.5 text-[10px]"
-                    style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
-                  >
-                    create
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Tags */}
-      {note.tags.length > 0 && (
-        <section>
-          <div
-            className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <Hash size={12} /> Tags
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {note.tags.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => onSelectTag(tag)}
-                className="rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-80"
-                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
-              >
-                #{tag}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Properties */}
-      {fmEntries.length > 0 && (
-        <section>
-          <div
-            className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <SlidersHorizontal size={12} /> Properties
-          </div>
-          <div
-            className="divide-y rounded-md border"
-            style={{
-              background: 'var(--bg-elevated)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            {fmEntries.map(([k, v]) => (
-              <div key={k} className="flex items-start gap-2 px-2.5 py-1.5">
-                <span className="w-24 shrink-0 truncate" style={{ color: 'var(--text-muted)' }}>
-                  {k}
+                <span className="flex items-center gap-1.5">
+                  <ArrowDownLeft size={12} /> Backlinks
                 </span>
                 <span
-                  className="min-w-0 flex-1 break-words"
-                  style={{ color: 'var(--text-primary)' }}
+                  className="rounded-full px-1.5 py-0.5 text-[10px]"
+                  style={{ background: 'var(--bg-elevated)' }}
                 >
-                  {Array.isArray(v)
-                    ? v.map(String).join(', ')
-                    : typeof v === 'object' && v !== null
-                      ? JSON.stringify(v)
-                      : String(v ?? '')}
+                  {note.backlinks.length}
                 </span>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
+              {note.backlinks.length === 0 ? (
+                <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  No notes link here yet.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {note.backlinks.map((bl) => (
+                    <button
+                      key={bl.source}
+                      type="button"
+                      onClick={() => onSelectNote(bl.source)}
+                      className="w-full rounded-lg border p-2.5 text-left transition-colors hover:border-[var(--accent)]"
+                      style={{
+                        background: 'var(--bg-elevated)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                        {bl.title}
+                      </div>
+                      {bl.snippet && (
+                        <div
+                          className="mt-1 line-clamp-2 text-[11px] leading-relaxed"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {bl.snippet}
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Unlinked Mentions */}
+            {unlinked.length > 0 && (
+              <section>
+                <div
+                  className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Unlink size={12} /> Unlinked Mentions
+                  </span>
+                  <span
+                    className="rounded-full px-1.5 py-0.5 text-[10px]"
+                    style={{ background: 'var(--bg-elevated)' }}
+                  >
+                    {unlinked.length}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {unlinked.map((m) => (
+                    <div
+                      key={m.source}
+                      className="rounded-lg border p-2.5"
+                      style={{
+                        background: 'var(--bg-elevated)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onSelectNote(m.source)}
+                          className="min-w-0 flex-1 truncate text-left font-medium hover:underline"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
+                          {m.title}
+                        </button>
+                        {!readOnly && onLinkMention && (
+                          <button
+                            type="button"
+                            onClick={() => onLinkMention(m.source, note.title)}
+                            title={`Wrap "${note.title}" in [[...]]`}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-85"
+                            style={{
+                              background: 'var(--accent-surface)',
+                              color: 'var(--accent-fg)',
+                            }}
+                          >
+                            <Link2 size={10} /> Link
+                          </button>
+                        )}
+                      </div>
+                      {m.snippet && (
+                        <div
+                          className="mt-1 line-clamp-2 text-[11px] leading-relaxed"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {m.snippet}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Outgoing Links */}
+            <section>
+              <div
+                className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <span className="flex items-center gap-1.5">
+                  <ArrowUpRight size={12} /> Outgoing Links
+                </span>
+                <span
+                  className="rounded-full px-1.5 py-0.5 text-[10px]"
+                  style={{ background: 'var(--bg-elevated)' }}
+                >
+                  {note.outgoing.length}
+                </span>
+              </div>
+              {note.outgoing.length === 0 ? (
+                <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  No outgoing wikilinks.
+                </p>
+              ) : (
+                <div className="space-y-1">
+                  {note.outgoing.map((out) => (
+                    <button
+                      key={out.target}
+                      type="button"
+                      onClick={() => onOpenWikilink(out.target, out.path ?? undefined)}
+                      className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                    >
+                      <span
+                        className="truncate"
+                        style={{
+                          color: out.exists ? 'var(--text-primary)' : 'var(--text-muted)',
+                        }}
+                      >
+                        {out.target}
+                      </span>
+                      {!out.exists && (
+                        <span
+                          className="ml-2 shrink-0 rounded px-1 py-0.5 text-[10px]"
+                          style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+                        >
+                          create
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+
+        {tab === 'outline' && (
+          <section>
+            {outline.length === 0 ? (
+              <p className="px-1 py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                No H1 to H3 headings in this note.
+              </p>
+            ) : (
+              <div className="space-y-0.5">
+                {outline.map((item, idx) => (
+                  <button
+                    key={`${item.text}-${idx}`}
+                    type="button"
+                    onClick={() => onJumpToHeading?.(item.text)}
+                    className="w-full truncate rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                    style={{
+                      paddingLeft: 8 + (item.level - 1) * 14,
+                      color: item.level === 1 ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      fontWeight: item.level === 1 ? 600 : item.level === 2 ? 500 : 400,
+                    }}
+                  >
+                    {item.text}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {tab === 'info' && (
+          <>
+            {/* Tags */}
+            <section>
+              <div
+                className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <Hash size={12} /> Tags
+              </div>
+              {note.tags.length === 0 ? (
+                <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  No tags in this note.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {note.tags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => onSelectTag(tag)}
+                      className="rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-80"
+                      style={{ background: 'var(--accent-surface)', color: 'var(--accent-fg)' }}
+                    >
+                      #{tag}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Properties */}
+            <section>
+              <div
+                className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <SlidersHorizontal size={12} /> Properties
+              </div>
+              {fmEntries.length === 0 ? (
+                <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  No YAML frontmatter properties.
+                </p>
+              ) : (
+                <div
+                  className="divide-y rounded-lg border"
+                  style={{
+                    background: 'var(--bg-elevated)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  {fmEntries.map(([k, v]) => (
+                    <div key={k} className="flex items-start gap-2 px-2.5 py-2">
+                      <span className="w-24 shrink-0 truncate" style={{ color: 'var(--text-muted)' }}>
+                        {k}
+                      </span>
+                      <span
+                        className="min-w-0 flex-1 break-words"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {Array.isArray(v)
+                          ? v.map(String).join(', ')
+                          : typeof v === 'object' && v !== null
+                            ? JSON.stringify(v)
+                            : String(v ?? '')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </div>
     </div>
   );
 }

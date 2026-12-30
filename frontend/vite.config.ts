@@ -16,5 +16,16 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('/react/') || id.includes('/react-dom/')) return 'react-vendor';
+          if (id.includes('/marked/') || id.includes('/dompurify/')) return 'markdown';
+          if (id.includes('/lucide-react/')) return 'icons';
+          return undefined;
+        },
+      },
+    },
   },
 });
