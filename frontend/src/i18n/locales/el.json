@@ -443,7 +443,12 @@
     "source": "Κώδικας"
   },
   "statusBar": {
-    "savedAt": "Αποθηκεύτηκε {{time}}"
+    "savedAt": "Αποθηκεύτηκε {{time}}",
+    "brokenLinks": "{{count}} σπασμένοι σύνδεσμοι",
+    "orphans": "{{count}} ορφανές",
+    "openHealth": "Άνοιγμα ελέγχου συνέπειας",
+    "brokenLinks_one": "{{count}} σπασμένος σύνδεσμος",
+    "orphans_one": "{{count}} ορφανή"
   },
   "quickSwitcher": {
     "recent": "Πρόσφατες",

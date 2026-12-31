@@ -142,6 +142,8 @@ export default function App() {
     loadStoredWidth(LS_RIGHT_WIDTH, DEFAULT_SETTINGS.rightWidth, 220, 460),
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'maintenance' | undefined>(undefined);
+  const [vaultHealth, setVaultHealth] = useState<{ broken: number; orphans: number } | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [modal, setModal] = useState<ModalState | null>(null);
 
@@ -699,6 +701,27 @@ export default function App() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, [authenticated, openNote]);
+
+  // Load vault health counts for the status bar when a vault is opened
+  useEffect(() => {
+    if (!authenticated || !activeVault) return;
+    let active = true;
+    api
+      .checkVaultConsistency()
+      .then((report) => {
+        if (!active) return;
+        setVaultHealth({
+          broken: report.broken_links_count,
+          orphans: report.orphaned_notes_count,
+        });
+      })
+      .catch(() => {
+        if (active) setVaultHealth(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authenticated, activeVault, notes.length]);
 
   // Load tasks when Tasks tab is opened
   useEffect(() => {
@@ -2803,6 +2826,27 @@ export default function App() {
                   {t('statusBar.savedAt', { time: formatClockTime(lastSavedAt) })}
                 </span>
               )}
+              {vaultHealth && (
+                <button
+                  type="button"
+                  title={t('statusBar.openHealth')}
+                  data-testid="vault-health"
+                  onClick={() => {
+                    setSettingsInitialTab('maintenance');
+                    setSettingsOpen(true);
+                  }}
+                  className="hidden items-center gap-2 rounded px-1 py-0.5 transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] sm:inline-flex"
+                >
+                  <span
+                    style={{ color: vaultHealth.broken > 0 ? 'var(--warning)' : undefined }}
+                  >
+                    {t('statusBar.brokenLinks', { count: vaultHealth.broken })}
+                  </span>
+                  <span style={{ color: vaultHealth.orphans > 0 ? 'var(--warning)' : undefined }}>
+                    {t('statusBar.orphans', { count: vaultHealth.orphans })}
+                  </span>
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-3">
               {viewMode !== 'preview' && (
@@ -2889,6 +2933,7 @@ export default function App() {
         <Suspense fallback={null}>
           <SettingsModal
             open={settingsOpen}
+            initialTab={settingsInitialTab}
             settings={settings}
             noteCount={notes.length}
             templates={templates}
@@ -2898,7 +2943,10 @@ export default function App() {
             allowRegistration={authAllowRegistration}
             readOnly={readOnly}
             reindexing={reindexing}
-            onClose={() => setSettingsOpen(false)}
+            onClose={() => {
+              setSettingsOpen(false);
+              setSettingsInitialTab(undefined);
+            }}
             onUpdate={updateSettings}
             onReset={resetSettings}
             onReindex={() => void handleReindex()}

@@ -443,7 +443,12 @@
     "source": "Source"
   },
   "statusBar": {
-    "savedAt": "Saved {{time}}"
+    "savedAt": "Saved {{time}}",
+    "brokenLinks": "{{count}} broken links",
+    "orphans": "{{count}} orphans",
+    "openHealth": "Open consistency scan",
+    "brokenLinks_one": "{{count}} broken link",
+    "orphans_one": "{{count}} orphan"
   },
   "quickSwitcher": {
     "recent": "Recent",
