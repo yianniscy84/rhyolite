@@ -83,7 +83,9 @@
       "widthWide": "Wide",
       "widthFull": "Full",
       "leftWidth": "Left sidebar width",
-      "rightWidth": "Right inspector width"
+      "rightWidth": "Right inspector width",
+      "showStatusBar": "Show status bar",
+      "showStatusBarHint": "Show the word count, cursor position, and saved time at the bottom of the editor"
     },
     "editor": {
       "fontSize": "Editor font size",

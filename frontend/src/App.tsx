@@ -2623,7 +2623,7 @@ export default function App() {
         </div>
 
         {/* Quiet status bar */}
-        {!settingsOpen && !showGraph && !showCalendar && activeNote && (
+        {settings.showStatusBar && !settingsOpen && !showGraph && !showCalendar && activeNote && (
           <footer
             className="flex h-7 shrink-0 items-center justify-between border-t px-4 text-[11px]"
             style={{
