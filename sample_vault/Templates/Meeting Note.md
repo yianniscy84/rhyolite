@@ -1,20 +1,18 @@
 ---
-title: Meeting Note
-date: "{{date}}"
-attendees: []
 tags:
   - meeting
 ---
 
 # {{title}}
 
+**Date:** {{date}}
+**Attendees:** 
+
 ## Agenda
 
 - 
 
-## Discussion Notes
-
-- 
+## Notes
 
 ## Action Items
 

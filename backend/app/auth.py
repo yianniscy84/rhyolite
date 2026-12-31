@@ -177,6 +177,7 @@ class AuthManager:
         self.limiter = LoginRateLimiter()
 
         self._file_enabled: bool = True
+        self._file_allow_registration: bool = False
         self._users: list[dict[str, Any]] = []
         self._load_file()
 
@@ -184,6 +185,7 @@ class AuthManager:
         with self._state_lock:
             if not self.auth_file.is_file():
                 self._file_enabled = True
+                self._file_allow_registration = False
                 self._users = []
                 return
             try:
@@ -216,8 +218,10 @@ class AuthManager:
                             )
                 self._users = users
                 self._file_enabled = bool(data.get("enabled", True))
+                self._file_allow_registration = bool(data.get("allow_registration", False))
             except Exception:
                 self._file_enabled = True
+                self._file_allow_registration = False
                 self._users = []
 
     def _save_file(self) -> None:
@@ -225,6 +229,7 @@ class AuthManager:
             self.auth_file.parent.mkdir(parents=True, exist_ok=True)
             payload = {
                 "enabled": self._file_enabled,
+                "allow_registration": self._file_allow_registration,
                 "users": self._users,
                 "updated_at": int(time.time()),
             }
@@ -258,6 +263,16 @@ class AuthManager:
     def enabled(self) -> bool:
         with self._state_lock:
             return bool(self._file_enabled and self._users)
+
+    @property
+    def allow_registration(self) -> bool:
+        with self._state_lock:
+            return bool(self._file_allow_registration)
+
+    def set_allow_registration(self, allowed: bool) -> None:
+        with self._state_lock:
+            self._file_allow_registration = bool(allowed)
+            self._save_file()
 
     def _find_user(self, username: str) -> dict[str, Any] | None:
         target = username.strip().lower()
@@ -316,12 +331,19 @@ class AuthManager:
             }
             self._users = [record]
             self._file_enabled = True
+            self._file_allow_registration = False
             self._save_file()
             return {
                 "username": record["username"],
                 "role": record["role"],
                 "vault_dir": record["vault_dir"],
             }
+
+    def register_member(self, username: str, password: str) -> dict[str, Any]:
+        with self._state_lock:
+            if not self._file_allow_registration:
+                raise PermissionError("New user registration is disabled")
+        return self.add_user(username, password, role="member")
 
     def add_user(
         self,
@@ -367,6 +389,37 @@ class AuthManager:
                     raise ValueError("Cannot delete the last admin account")
             self._users = [u for u in self._users if u["username"].lower() != target["username"].lower()]
             self._save_file()
+
+    def admin_update_user(
+        self,
+        username: str,
+        *,
+        role: str | None = None,
+        vault_dir: str | None = None,
+        new_password: str | None = None,
+    ) -> dict[str, Any]:
+        with self._state_lock:
+            target = self._find_user(username)
+            if target is None:
+                raise FileNotFoundError("User not found")
+            if role is not None:
+                clean_role = role if role in VALID_ROLES else target["role"]
+                if target["role"] == "admin" and clean_role != "admin":
+                    admin_count = sum(1 for u in self._users if u["role"] == "admin")
+                    if admin_count <= 1:
+                        raise ValueError("Cannot demote the last admin account")
+                target["role"] = clean_role
+            if vault_dir is not None:
+                target["vault_dir"] = sanitize_user_vault_dir(vault_dir)
+            if new_password is not None and new_password != "":
+                target["password_hash"] = hash_password(validate_password(new_password))
+            self._save_file()
+            return {
+                "username": target["username"],
+                "role": target["role"],
+                "vault_dir": target.get("vault_dir", ""),
+                "created_at": target.get("created_at"),
+            }
 
     def set_enabled(self, enabled: bool) -> None:
         with self._state_lock:
@@ -480,6 +533,7 @@ class AuthManager:
                 "role": None,
                 "needs_setup": True,
                 "has_account": False,
+                "allow_registration": False,
                 "read_only": read_only,
             }
         if not self.enabled:
@@ -490,6 +544,7 @@ class AuthManager:
                 "role": "admin",
                 "needs_setup": False,
                 "has_account": self.has_account,
+                "allow_registration": self.allow_registration,
                 "read_only": read_only,
             }
         user = self.current_user(request)
@@ -500,6 +555,7 @@ class AuthManager:
             "role": self.get_role(user),
             "needs_setup": False,
             "has_account": self.has_account,
+            "allow_registration": self.allow_registration,
             "read_only": read_only,
         }
 

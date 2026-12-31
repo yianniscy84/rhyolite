@@ -24,6 +24,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r requirements.txt
 
 COPY backend/app ./app
+COPY sample_vault ./sample_vault
 COPY --from=frontend-builder /build/frontend/dist ./static
 
 COPY bashio_stub.sh /usr/local/lib/bashio_stub.sh

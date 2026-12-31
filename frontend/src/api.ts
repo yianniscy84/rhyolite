@@ -10,6 +10,7 @@ import type {
   TagItem,
   TaskItem,
   TemplateItem,
+  TrashItem,
   TreeNode,
   VaultsResponse,
 } from './types';
@@ -75,6 +76,7 @@ export const api = {
     request<{ authenticated: boolean }>('/api/auth/logout', { method: 'POST' }),
   updateAuthSettings: (payload: {
     enabled?: boolean;
+    allow_registration?: boolean;
     current_password?: string;
     new_username?: string;
     new_password?: string;
@@ -89,10 +91,28 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ username, password, role, vault_dir }),
     }),
+  updateUser: (
+    username: string,
+    payload: { role?: AuthRole; vault_dir?: string; new_password?: string },
+  ) =>
+    request<{ user: AuthUser; users: AuthUser[] }>(
+      `/api/auth/users/${encodeURIComponent(username)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    ),
   deleteUser: (username: string) =>
     request<{ users: AuthUser[] }>(`/api/auth/users/${encodeURIComponent(username)}`, {
       method: 'DELETE',
     }),
+  listTrash: () => request<{ items: TrashItem[] }>('/api/trash'),
+  restoreTrash: (name: string) =>
+    request<{ restored: string }>('/api/trash/restore', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  emptyTrash: () => request<{ emptied: boolean }>('/api/trash', { method: 'DELETE' }),
   health: () => request<HealthInfo>('/api/health'),
   tree: () => request<{ tree: TreeNode[]; note_count: number }>('/api/tree'),
   notes: () => request<{ notes: NoteSummary[] }>('/api/notes'),

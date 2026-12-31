@@ -543,12 +543,27 @@ def test_first_run_register_disable_and_per_user_vaults(make_client):
         assert reg.json()["role"] == "admin"
         assert client.get("/api/tree").status_code == 200
 
-        # Second registration rejected
+        # Second registration rejected while allow_registration is false
         dup = client.post(
             "/api/auth/register",
             json={"username": "intruder", "password": "password123"},
         )
-        assert dup.status_code == 409
+        assert dup.status_code == 403
+
+        # Admin enables public registration -> visitor registers as member with own folder
+        allow = client.put("/api/auth/settings", json={"allow_registration": True})
+        assert allow.status_code == 200
+        assert allow.json()["allow_registration"] is True
+        client.post("/api/auth/logout")
+        carol = client.post(
+            "/api/auth/register",
+            json={"username": "carol", "password": "carol-password"},
+        )
+        assert carol.status_code == 200
+        assert carol.json()["role"] == "member"
+        client.post("/api/auth/logout")
+        client.post("/api/auth/login", json={"username": "alice", "password": "alice-password"})
+        assert client.put("/api/auth/settings", json={"allow_registration": False}).status_code == 200
 
         # Admin creates bob with isolated vault subfolder "bob"
         added = client.post(
@@ -586,3 +601,141 @@ def test_first_run_register_disable_and_per_user_vaults(make_client):
         assert off.json()["enabled"] is False
         client.cookies.clear()
         assert client.get("/api/tree").status_code == 200
+
+
+def test_update_credentials_and_delete_user_invalidates_session(make_client):
+    with make_client(auth_username="admin", auth_password="old-password") as client:
+        assert client.post("/api/auth/login", json={"username": "admin", "password": "old-password"}).status_code == 200
+
+        # Update own username and password
+        assert (
+            client.put(
+                "/api/auth/settings",
+                json={"current_password": "wrong", "new_password": "new-password"},
+            ).status_code
+            == 401
+        )
+        upd = client.put(
+            "/api/auth/settings",
+            json={
+                "current_password": "old-password",
+                "new_username": "owner",
+                "new_password": "new-password",
+            },
+        )
+        assert upd.status_code == 200
+        assert upd.json()["username"] == "owner"
+
+        # Old credentials fail, new credentials succeed
+        assert client.post("/api/auth/login", json={"username": "admin", "password": "old-password"}).status_code == 401
+        assert client.post("/api/auth/login", json={"username": "owner", "password": "new-password"}).status_code == 200
+
+        # Create bob, capture his cookie, then delete bob as owner
+        assert (
+            client.post("/api/auth/users", json={"username": "bob", "password": "bob-password"}).status_code
+            == 200
+        )
+        client.post("/api/auth/logout")
+        assert client.post("/api/auth/login", json={"username": "bob", "password": "bob-password"}).status_code == 200
+        bob_token = client.cookies.get("rhyolite_session")
+        assert bob_token
+
+        client.post("/api/auth/logout")
+        assert client.post("/api/auth/login", json={"username": "owner", "password": "new-password"}).status_code == 200
+        assert client.delete("/api/auth/users/bob").status_code == 200
+        # Cannot delete last remaining admin
+        assert client.delete("/api/auth/users/owner").status_code == 400
+
+        # Bob's previously issued cookie is no longer accepted
+        client.cookies.clear()
+        client.cookies.set("rhyolite_session", bob_token)
+        assert client.get("/api/tree").status_code == 401
+
+
+def test_upload_over_limit_returns_413_without_temp_files(make_client, tmp_path: Path):
+    with make_client() as client:
+        oversized = b"x" * (25 * 1024 * 1024 + 1)
+        r = client.post(
+            "/api/upload",
+            files={"file": ("huge.bin", oversized, "application/octet-stream")},
+            data={"folder": "Attachments"},
+        )
+        # Disallowed extension rejected first
+        assert r.status_code == 400
+
+        r2 = client.post(
+            "/api/upload",
+            files={"file": ("huge.txt", oversized, "text/plain")},
+            data={"folder": "Attachments"},
+        )
+        assert r2.status_code == 413
+        att_dir = tmp_path / "vaults" / "Alpha" / "Attachments"
+        if att_dir.exists():
+            assert not any(p.name.startswith(".rhyolite-upload-") for p in att_dir.iterdir())
+
+
+def test_trash_restore_empty_and_vault_export(make_client):
+    import io
+    import zipfile
+
+    with make_client() as client:
+        assert (
+            client.post("/api/note", json={"path": "Temp/Keep.md", "content": "# Keep\n"}).status_code
+            == 200
+        )
+        # Soft-delete moves note into .trash/
+        del_res = client.delete("/api/note", params={"path": "Temp/Keep.md"})
+        assert del_res.status_code == 200
+        assert "trashed_as" in del_res.json()
+        assert client.get("/api/note", params={"path": "Temp/Keep.md"}).status_code == 404
+
+        trash = client.get("/api/trash").json()["items"]
+        assert len(trash) == 1
+        assert trash[0]["display_path"] == "Temp/Keep.md"
+
+        # Restore brings it back
+        restored = client.post("/api/trash/restore", json={"name": trash[0]["name"]})
+        assert restored.status_code == 200
+        assert client.get("/api/note", params={"path": "Temp/Keep.md"}).status_code == 200
+
+        # Delete again and empty trash
+        client.delete("/api/note", params={"path": "Temp/Keep.md"})
+        assert client.delete("/api/trash").status_code == 200
+        assert client.get("/api/trash").json()["items"] == []
+
+        # Export vault as zip
+        exp = client.get("/api/vaults/export")
+        assert exp.status_code == 200
+        assert exp.headers["content-type"] == "application/zip"
+        with zipfile.ZipFile(io.BytesIO(exp.content)) as zf:
+            names = zf.namelist()
+            assert "Welcome.md" in names
+            assert not any(n.startswith(".trash/") for n in names)
+
+
+def test_admin_edit_user_role_vault_dir_and_password_reset(make_client):
+    with make_client(auth_username="admin", auth_password="admin-password") as client:
+        assert client.post("/api/auth/login", json={"username": "admin", "password": "admin-password"}).status_code == 200
+        assert (
+            client.post("/api/auth/users", json={"username": "bob", "password": "bob-password"}).status_code
+            == 200
+        )
+
+        # Cannot demote last admin
+        assert client.put("/api/auth/users/admin", json={"role": "member"}).status_code == 400
+
+        # Admin edits bob's role, vault_dir, and resets password
+        edited = client.put(
+            "/api/auth/users/bob",
+            json={"role": "admin", "vault_dir": "team", "new_password": "bob-new-password"},
+        )
+        assert edited.status_code == 200
+        assert edited.json()["user"]["role"] == "admin"
+        assert edited.json()["user"]["vault_dir"] == "team"
+
+        # Old password fails, new password succeeds
+        client.post("/api/auth/logout")
+        assert client.post("/api/auth/login", json={"username": "bob", "password": "bob-password"}).status_code == 401
+        ok = client.post("/api/auth/login", json={"username": "bob", "password": "bob-new-password"})
+        assert ok.status_code == 200
+        assert ok.json()["role"] == "admin"

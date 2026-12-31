@@ -1,26 +1,23 @@
 ---
-title: Project Name
-status: active
-priority: medium
-date: "{{date}}"
 tags:
   - project
+status: active
 ---
 
 # {{title}}
 
-Brief summary of what this project delivers and why it matters.
+**Started:** {{date}}
 
-## Goals
+## Goal
 
-- Goal 1
-- Goal 2
+Describe the outcome you want from this project.
 
-## Tasks
+## Milestones
 
-- [ ] Define initial scope
-- [ ] Create first milestone
+- [ ] Define scope
+- [ ] First working draft
+- [ ] Review and polish
 
-## Links
+## Related Notes
 
 - [[Welcome]]

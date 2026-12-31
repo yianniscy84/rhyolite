@@ -130,6 +130,18 @@ class VaultIndexTests(unittest.TestCase):
         self.assertGreaterEqual(len(results), 2)
         self.assertEqual(results[0]["path"], "Projects/Alpha.md")
 
+    def test_search_inline_filters(self) -> None:
+        by_tag = self.index.search("tag:#intro")
+        self.assertEqual([r["path"] for r in by_tag], ["Welcome.md"])
+
+        by_path = self.index.search("path:Projects/")
+        self.assertEqual([r["path"] for r in by_path], ["Projects/Alpha.md"])
+
+        (self.vault / "Todo.md").write_text("# Todo\n\n- [ ] Do thing\n", encoding="utf-8")
+        self.index.upsert_note("Todo.md")
+        by_task = self.index.search("has:task")
+        self.assertEqual([r["path"] for r in by_task], ["Todo.md"])
+
 
 class AuthManagerTests(unittest.TestCase):
     def setUp(self) -> None:

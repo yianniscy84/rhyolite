@@ -15,6 +15,13 @@ describe('renderMarkdown', () => {
     expect(html).toContain('wikilink-missing');
   });
 
+  it('preserves heading anchors on wikilinks', () => {
+    const html = renderMarkdown('Jump to [[Welcome#Setup|Setup Guide]].', NOTES);
+    expect(html).toContain('data-wikilink="Welcome"');
+    expect(html).toContain('data-heading="Setup"');
+    expect(html).toContain('>Setup Guide<');
+  });
+
   it('renders Obsidian image embeds with optional width', () => {
     const html = renderMarkdown('![[Attachments/photo.jpg|320]]', NOTES);
     expect(html).toContain('src="/api/attachment?path=Attachments%2Fphoto.jpg"');

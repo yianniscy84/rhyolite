@@ -6,6 +6,7 @@ import { AuthBrandPanel } from './AuthBrandPanel';
 
 interface LoginPageProps {
   mode?: 'login' | 'register';
+  allowRegistration?: boolean;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onSuccess: (username: string | null, role?: AuthRole | null) => void;
@@ -13,11 +14,14 @@ interface LoginPageProps {
 
 export function LoginPage({
   mode = 'login',
+  allowRegistration = false,
   theme,
   onToggleTheme,
   onSuccess,
 }: LoginPageProps) {
-  const isRegister = mode === 'register';
+  const [activeMode, setActiveMode] = useState<'login' | 'register'>(mode);
+  const isRegister = activeMode === 'register';
+  const isFirstRun = mode === 'register';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -103,12 +107,18 @@ export function LoginPage({
         <div className="w-full max-w-sm">
           <div className="mb-7">
             <h1 className="text-2xl font-semibold tracking-tight">
-              {isRegister ? 'Create admin account' : 'Sign in'}
+              {isFirstRun
+                ? 'Create admin account'
+                : isRegister
+                  ? 'Create account'
+                  : 'Sign in'}
             </h1>
             <p className="mt-1.5 text-sm" style={{ color: 'var(--text-muted)' }}>
-              {isRegister
+              {isFirstRun
                 ? 'Set up your first account to secure this vault. You can manage users or turn login off later in Settings.'
-                : 'Enter your credentials to open your vault.'}
+                : isRegister
+                  ? 'Register a member account with your own private vault folder.'
+                  : 'Enter your credentials to open your vault.'}
             </p>
           </div>
 
@@ -252,6 +262,23 @@ export function LoginPage({
                   ? 'Create account'
                   : 'Sign in'}
             </button>
+
+            {!isFirstRun && allowRegistration && (
+              <p className="pt-1 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                {isRegister ? 'Already have an account? ' : 'Need an account? '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setActiveMode(isRegister ? 'login' : 'register');
+                  }}
+                  className="font-medium hover:underline"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  {isRegister ? 'Sign in' : 'Create account'}
+                </button>
+              </p>
+            )}
           </form>
         </div>
       </div>

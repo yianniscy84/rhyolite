@@ -112,6 +112,7 @@ export interface AuthStatus {
   role?: AuthRole | null;
   needs_setup?: boolean;
   has_account?: boolean;
+  allow_registration?: boolean;
   read_only?: boolean;
 }
 
@@ -131,6 +132,14 @@ export interface VaultsResponse {
   active: string;
   vaults: VaultItem[];
   hidden_vaults?: string[];
+}
+
+export interface TrashItem {
+  name: string;
+  display_path: string;
+  type: 'file' | 'folder';
+  size: number;
+  deleted_at: number;
 }
 
 export type ViewMode = 'edit' | 'split' | 'preview';

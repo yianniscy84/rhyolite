@@ -9,7 +9,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/version-0.2.2-6366f1?style=flat-square" alt="Version 0.2.2" />
+  <img src="https://img.shields.io/badge/version-0.3.0-6366f1?style=flat-square" alt="Version 0.3.0" />
   <img src="https://img.shields.io/badge/license-AGPL--3.0-8b5cf6?style=flat-square" alt="License AGPL-3.0" />
   <img src="https://img.shields.io/badge/python-3.12+-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.12+" />
   <img src="https://img.shields.io/badge/react-19-087ea4?style=flat-square&logo=react&logoColor=white" alt="React 19" />
@@ -23,6 +23,7 @@
   <a href="#configuration">Configuration</a> &middot;
   <a href="#local-development">Development</a> &middot;
   <a href="#api-overview">API</a> &middot;
+  <a href="CHANGELOG.md">Changelog</a> &middot;
   <a href="#contributing">Contributing</a>
 </p>
 
@@ -35,8 +36,8 @@
 Obsidian is great on the desktop, yet accessing your vault from another machine usually means streaming a full desktop app or syncing notes into a database-backed alternative. **Rhyolite** gives you a fast, browser-native window straight into the folders you already own:
 
 - **No lock-in:** Edit a note in Rhyolite and Obsidian sees it immediately. Rename a file in Obsidian and Rhyolite picks it up.
-- **No extra stack:** Runs as a single container with Docker Compose or as a Home Assistant OS add-on.
-- **Safe by default:** Atomic writes with `expected_mtime` conflict detection, optional cookie auth, and a `READ_ONLY` mode.
+- **No extra stack:** Runs as a single container with Docker Compose or as a Home Assistant OS add-on, with a lightweight PWA service worker for faster repeat loads.
+- **Safe by default:** Atomic writes with `expected_mtime` conflict detection, in-app multi-user authentication with per-user vault isolation, upload/header hardening, and a fail-closed `READ_ONLY` mode.
 
 ---
 
@@ -56,7 +57,7 @@ Obsidian is great on the desktop, yet accessing your vault from another machine 
   <tr>
     <td width="50%" valign="top">
       <h4>Multi-Vault Management</h4>
-      Point <code>VAULTS_DIR</code> at a parent folder to switch, create, rename, close/reopen (hide without deleting), and delete vaults straight from the sidebar switcher.
+      Point <code>VAULTS_DIR</code> at a parent folder to switch, create, rename, close/reopen (hide without deleting), export as <code>.zip</code>, and delete vaults (with recoverable <code>.trash/</code> restore under <strong>Settings &gt; Vault</strong>).
     </td>
     <td width="50%" valign="top">
       <h4>Automatic Link Refactoring</h4>
@@ -66,11 +67,11 @@ Obsidian is great on the desktop, yet accessing your vault from another machine 
   <tr>
     <td width="50%" valign="top">
       <h4>Discovery & Graph View</h4>
-      Sidebar tabs for <strong>Files</strong>, <strong>Search</strong>, <strong>Tags</strong>, and a vault-wide <strong>Tasks</strong> aggregator with optimistic toggling. Right inspector with <strong>Links</strong> (Backlinks, Unlinked Mentions with one-click linkification, Outgoing Links), <strong>Outline</strong>, and <strong>Info</strong>. Includes <code>Ctrl+K</code> Command Palette and an interactive <code>d3-force</code> graph (Global and Local 1 to 3 hops, folder color-coding, legend filter, orphan toggle).
+      Sidebar tabs for <strong>Files</strong> (with <strong>Pinned</strong> &amp; <strong>Recent</strong> notes), <strong>Search</strong> (inline <code>tag:#</code>, <code>path:</code>, <code>has:task</code> filters + keyboard navigation), <strong>Tags</strong>, and a vault-wide <strong>Tasks</strong> aggregator (grouped by note with quick filter &amp; optimistic toggling). Right inspector with <strong>Links</strong> (Backlinks, Unlinked Mentions with one-click linkification, Outgoing Links), <strong>Outline</strong>, and <strong>Info</strong>. Includes <code>Ctrl+K</code> Command Palette and an interactive <code>d3-force</code> graph (Global and Local 1 to 3 hops, folder color-coding, legend filter, orphan toggle).
     </td>
     <td width="50%" valign="top">
       <h4>Calendar, Attachments & Extras</h4>
-      Built-in month calendar for <code>YYYY-MM-DD.md</code> daily notes and <code>Templates/</code> with <code>{{date}}</code> / <code>{{title}}</code> placeholders. Paste or drag-and-drop uploads (<code>POST /api/upload</code>, 25 MB limit) with a zoomable lightbox. Mermaid diagrams and KaTeX math load on demand only when used.
+      Built-in month calendar with day preview panel, writing streaks, quick month/year jump, ISO week numbers, keyboard navigation, and <code>YYYY-MM-DD.md</code> daily notes from <code>Templates/</code>. Paste or drag-and-drop uploads (<code>POST /api/upload</code>, 25 MB limit) with a zoomable lightbox. Mermaid diagrams and KaTeX math load on demand only when used.
     </td>
   </tr>
   <tr>
@@ -79,8 +80,8 @@ Obsidian is great on the desktop, yet accessing your vault from another machine 
       Dark, Light, and System themes synced per vault to <code>.rhyolite/settings.json</code>, with resizable sidebars remembered per browser.
     </td>
     <td width="50%" valign="top">
-      <h4>Auth, Read-Only & HAOS</h4>
-      Optional HMAC-SHA256 signed <code>HttpOnly</code> cookie sessions with auto-persisted <code>/data/auth_secret</code>, global <code>READ_ONLY</code> mode, and built-in Home Assistant OS add-on manifests (port <code>8090</code>, direct LAN access).
+      <h4>Auth, Users & HAOS</h4>
+      In-app first-run admin setup with <code>scrypt</code>-hashed accounts in <code>/data/auth.json</code>, <strong>Admin</strong> / <strong>Member</strong> roles, isolated vault folders per user, toggles in <strong>Settings &gt; Security</strong> to disable sign-in or allow/block self-registration, HMAC-SHA256 <code>HttpOnly</code> cookies with login rate limiting and logout revocation, fail-closed <code>READ_ONLY</code> mode, and HAOS add-on manifests (port <code>8090</code>).
     </td>
   </tr>
 </table>
@@ -98,7 +99,7 @@ Obsidian is great on the desktop, yet accessing your vault from another machine 
    cd rhyolite
    ```
 
-2. **Customize [docker-compose.yml](docker-compose.yml)** if needed. By default it runs in multi-vault mode (`VAULTS_DIR=/data/vaults`), mounts `./vaults` and `./sample_vault` (as `Sample`), persists auth state in the `rhyolite_data` volume, and enables login with `admin` / `rhyolite`.
+2. **Customize [docker-compose.yml](docker-compose.yml)** if needed. By default it runs in multi-vault mode (`VAULTS_DIR=/data/vaults`), mounts `./vaults` and `./sample_vault` (as `Sample`), and stores auth state and signing secret in the `rhyolite_data` volume (`/data/auth.json`, `/data/auth_secret`).
 
 3. **Build and start:**
 
@@ -106,13 +107,13 @@ Obsidian is great on the desktop, yet accessing your vault from another machine 
    docker compose up -d --build
    ```
 
-4. **Open** [http://localhost:8090](http://localhost:8090) in your browser.
+4. **Open** [http://localhost:8090](http://localhost:8090) in your browser and create your first **Admin** account. You can add users, assign vault subfolders, allow/block self-registration, or turn login off anytime under **Settings > Security**.
 
 > **Tip:** To mount your own Obsidian vault, add it under `/data/vaults/<VaultName>` in `docker-compose.yml`, or switch to single-vault mode with `VAULT_DIR=/data/vault`.
 
 ### Home Assistant OS Add-on
 
-Rhyolite ships ready for Home Assistant OS (`config.yaml`, `run.sh`, `translations/en.yaml`) with direct LAN port access (`ingress: false`, port `8090`), hot backups enabled, and default vault directory `/share/rhyolite`.
+Rhyolite ships ready for Home Assistant OS (`config.yaml`, `run.sh`, `translations/en.yaml`) with direct LAN port access (`ingress: false`, port `8090`), hot backups enabled, and default vault directory `/share/rhyolite`. On first boot with an empty `/share/rhyolite`, Rhyolite automatically seeds a **Sample** vault so you can explore right away.
 
 ---
 
@@ -122,12 +123,13 @@ Rhyolite ships ready for Home Assistant OS (`config.yaml`, `run.sh`, `translatio
 | :--- | :--- | :--- |
 | `VAULTS_DIR` | *(unset)* | Parent directory for multi-vault mode (recommended; overrides `VAULT_DIR`) |
 | `VAULT_DIR` | `./sample_vault` (`/data/vault` in Docker) | Path to a single Markdown vault directory |
-| `AUTH_USERNAME` | *(unset)* | Enables login page when set together with `AUTH_PASSWORD` |
-| `AUTH_PASSWORD` | *(unset)* | Password for login authentication |
+| `AUTH_FILE` | `/data/auth.json` (when `/data` exists) | Path to the persisted multi-user auth store (`scrypt` password hashes, roles, vault folders) |
 | `AUTH_SECRET` | *(auto-persisted in `/data/auth_secret`)* | Optional fixed signing secret string |
 | `AUTH_SECRET_FILE` | `/data/auth_secret` | Where the auto-generated secret is saved |
-| `AUTH_COOKIE_SECURE` | `false` | Set `true` when serving over HTTPS |
-| `READ_ONLY` | `false` | Set `true` to block all write endpoints (`403`) and disable editing UI |
+| `AUTH_COOKIE_SECURE` | `false` | Set `true` when serving over HTTPS (for example behind Cloudflare Tunnel) |
+| `TRUST_CF_CONNECTING_IP` | `false` | Set `true` behind Cloudflare Tunnel so rate limiting uses `CF-Connecting-IP` |
+| `CORS_ORIGINS` | *(disabled)* | Optional comma-separated allowed origins (same-origin needs none) |
+| `READ_ONLY` | `false` | Set `true` to block all mutating API endpoints (`403`) and disable editing UI |
 
 ---
 
@@ -188,8 +190,9 @@ npm run build
 | Group | Endpoints | Description |
 | :--- | :--- | :--- |
 | **System** | `GET /api/health` | Service health (minimal response when unauthenticated) |
-| **Auth** | `GET /api/auth/status`, `POST /api/auth/login`, `POST /api/auth/logout` | Cookie-based session authentication |
-| **Vaults** | `GET /api/vaults`, `POST /api/vaults`, `POST /api/vaults/select`, `POST /api/vaults/rename`, `POST /api/vaults/close`, `POST /api/vaults/reopen`, `DELETE /api/vaults/{name}` | Multi-vault management |
+| **Auth** | `GET /api/auth/status`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `PUT /api/auth/settings`, `GET\|POST /api/auth/users`, `PUT\|DELETE /api/auth/users/{username}` | In-app registration, cookie sessions, auth toggles, and multi-user management |
+| **Vaults** | `GET /api/vaults`, `POST /api/vaults`, `POST /api/vaults/select`, `POST /api/vaults/rename`, `POST /api/vaults/close`, `POST /api/vaults/reopen`, `GET /api/vaults/export`, `DELETE /api/vaults/{name}` | Multi-vault management and `.zip` backup export |
+| **Trash** | `GET /api/trash`, `POST /api/trash/restore`, `DELETE /api/trash` | List, restore, and empty `.trash/` |
 | **Tree** | `GET /api/tree`, `GET /api/notes` | Nested folder, note, and attachment tree + flat note list |
 | **Notes** | `GET\|POST\|PUT\|DELETE /api/note` | Read, create, save atomically (`expected_mtime`), and delete notes |
 | **Folders & Move** | `POST\|DELETE /api/folder`, `POST /api/rename` | Create/delete folders and rename/move notes (refactors wikilinks) |
