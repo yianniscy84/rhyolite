@@ -1064,8 +1064,15 @@ def create_vault(body: VaultCreateRequest, request: Request) -> dict[str, Any]:
     return _vaults_payload(scope_dir, request)
 
 
+class SampleVaultCreateRequest(BaseModel):
+    name: str = ""
+
+
 @app.post("/api/vaults/sample")
-def create_sample_vault(request: Request, body: VaultCreateRequest | None = None) -> dict[str, Any]:
+def create_sample_vault(
+    request: Request,
+    body: SampleVaultCreateRequest | None = None,
+) -> dict[str, Any]:
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(
