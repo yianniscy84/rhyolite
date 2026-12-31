@@ -1044,6 +1044,35 @@ def test_create_sample_vault_accepts_empty_json_body(make_client):
         assert any(node["name"] == "Tour" for node in tree)
 
 
+def test_rename_conflict_modes(make_client):
+    with make_client() as client:
+        assert client.post("/api/note", json={"path": "Keep.md", "content": "# Keep"}).status_code == 200
+        assert client.post("/api/note", json={"path": "Mover.md", "content": "# Mover"}).status_code == 200
+
+        # Default mode refuses to overwrite
+        res = client.post("/api/rename", json={"old_path": "Mover.md", "new_path": "Keep.md"})
+        assert res.status_code == 409
+
+        # Keep both chooses a fresh name
+        res = client.post(
+            "/api/rename",
+            json={"old_path": "Mover.md", "new_path": "Keep.md", "conflict": "keep-both"},
+        )
+        assert res.status_code == 200
+        assert res.json()["new_path"] == "Keep 2.md"
+        assert client.get("/api/note", params={"path": "Keep.md"}).status_code == 200
+        assert client.get("/api/note", params={"path": "Keep 2.md"}).status_code == 200
+
+        # Replace overwrites the target
+        res = client.post(
+            "/api/rename",
+            json={"old_path": "Keep 2.md", "new_path": "Keep.md", "conflict": "replace"},
+        )
+        assert res.status_code == 200
+        assert client.get("/api/note", params={"path": "Keep 2.md"}).status_code == 404
+        assert "# Mover" in client.get("/api/note", params={"path": "Keep.md"}).json()["content"]
+
+
 def test_rename_path_guardrails_and_move_updates_links(make_client):
     with make_client() as client:
         assert client.post("/api/folder", json={"path": "Projects"}).status_code == 200

@@ -215,6 +215,7 @@ export default function App() {
     currentContent: string;
   } | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [undoMove, setUndoMove] = useState<{ from: string; to: string } | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [reindexing, setReindexing] = useState(false);
 
@@ -947,29 +948,115 @@ export default function App() {
     [activeNote, notify, openNote, refreshVault],
   );
 
+  const performMove = useCallback(
+    async (sourcePath: string, newPath: string, conflict?: 'fail' | 'replace' | 'keep-both') => {
+      const res = await api.rename(sourcePath, newPath, conflict);
+      await refreshVault();
+      if (activeNote?.path === sourcePath) {
+        await openNote(res.new_path);
+      } else if (activeNote?.path.startsWith(`${sourcePath}/`)) {
+        const updatedPath = `${res.new_path}${activeNote.path.slice(sourcePath.length)}`;
+        await openNote(updatedPath);
+      }
+      setUndoMove({ from: sourcePath, to: res.new_path });
+      if (res.updated_links > 0) {
+        notify(t('notices.movedUpdatedLinks', { count: res.updated_links }));
+      } else {
+        notify(t('notices.movedItem', { path: res.new_path }));
+      }
+      return res;
+    },
+    [activeNote, notify, openNote, refreshVault, t],
+  );
+
+  const moveWithRename = useCallback(
+    (sourcePath: string, targetFolder: string, name: string, next: string) => {
+      const withExt = /\.[A-Za-z0-9]+$/.test(next)
+        ? next
+        : name.toLowerCase().endsWith('.md')
+          ? `${next}.md`
+          : next;
+      const newRel = targetFolder ? `${targetFolder}/${withExt}` : withExt;
+      void performMove(sourcePath, newRel).catch((err) =>
+        setStatusError(err instanceof Error ? err.message : t('errors.moveItem')),
+      );
+    },
+    [performMove, t],
+  );
+
   const handleMove = useCallback(
     async (sourcePath: string, targetFolder: string) => {
       const name = sourcePath.split('/').pop() ?? sourcePath;
       const newPath = targetFolder ? `${targetFolder}/${name}` : name;
       if (newPath === sourcePath) return;
       try {
-        const res = await api.rename(sourcePath, newPath);
-        await refreshVault();
-        if (res.updated_links > 0) {
-          notify(t('notices.movedUpdatedLinks', { count: res.updated_links }));
-        }
-        if (activeNote?.path === sourcePath) {
-          await openNote(res.new_path);
-        } else if (activeNote?.path.startsWith(`${sourcePath}/`)) {
-          const updatedPath = `${res.new_path}${activeNote.path.slice(sourcePath.length)}`;
-          await openNote(updatedPath);
-        }
+        await performMove(sourcePath, newPath);
       } catch (err) {
-        setStatusError(err instanceof Error ? err.message : t('errors.moveItem'));
+        const msg = err instanceof Error ? err.message : '';
+        if (!msg.toLowerCase().includes('already exists')) {
+          setStatusError(msg || t('errors.moveItem'));
+          return;
+        }
+        const baseName = name.replace(/\.md$/i, '');
+        setModal({
+          kind: 'pick',
+          title: t('modals.moveCollisionTitle', { name }),
+          description: t('modals.moveCollisionDesc', { path: newPath }),
+          options: [
+            {
+              label: t('modals.collisionReplace'),
+              detail: t('modals.collisionReplaceDetail'),
+              value: 'replace',
+            },
+            {
+              label: t('modals.collisionKeepBoth'),
+              detail: t('modals.collisionKeepBothDetail'),
+              value: 'keep-both',
+            },
+            {
+              label: t('modals.collisionRename'),
+              detail: t('modals.collisionRenameDetail'),
+              value: 'rename',
+            },
+          ],
+          onPick: (choice) => {
+            if (choice === 'replace' || choice === 'keep-both') {
+              void performMove(sourcePath, newPath, choice).catch((e) =>
+                setStatusError(e instanceof Error ? e.message : t('errors.moveItem')),
+              );
+              return;
+            }
+            setModal({
+              kind: 'prompt',
+              title: t('modals.collisionRenameTitle'),
+              placeholder: t('modals.collisionRenamePlaceholder'),
+              defaultValue: baseName,
+              confirmLabel: t('modals.rename'),
+              onConfirm: (next) => moveWithRename(sourcePath, targetFolder, name, next),
+            });
+          },
+        });
       }
     },
-    [activeNote, notify, openNote, refreshVault],
+    [moveWithRename, performMove, t],
   );
+
+  const handleUndoMove = useCallback(async () => {
+    if (!undoMove) return;
+    try {
+      const res = await api.rename(undoMove.to, undoMove.from);
+      setUndoMove(null);
+      await refreshVault();
+      if (activeNote?.path === undoMove.to) {
+        await openNote(res.new_path);
+      } else if (activeNote?.path.startsWith(`${undoMove.to}/`)) {
+        await openNote(`${res.new_path}${activeNote.path.slice(undoMove.to.length)}`);
+      }
+      notify(t('notices.moveUndone'));
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : t('errors.moveItem'));
+    }
+  }, [activeNote, notify, openNote, refreshVault, t, undoMove]);
 
   const handleOpenDailyNote = useCallback(async (targetDateStr?: string) => {
     const now = new Date();
@@ -2581,13 +2668,27 @@ export default function App() {
             }}
           >
             <span>{statusNotice}</span>
-            <button
-              type="button"
-              onClick={() => setStatusNotice(null)}
-              className="underline"
-            >
-              {t('app.dismiss')}
-            </button>
+            <div className="flex shrink-0 items-center gap-3">
+              {undoMove && (
+                <button
+                  type="button"
+                  onClick={() => void handleUndoMove()}
+                  className="font-semibold underline"
+                >
+                  {t('notices.undo')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusNotice(null);
+                  setUndoMove(null);
+                }}
+                className="underline"
+              >
+                {t('app.dismiss')}
+              </button>
+            </div>
           </div>
         )}
 

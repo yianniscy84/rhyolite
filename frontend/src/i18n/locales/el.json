@@ -559,7 +559,10 @@
     "deletedVault": "Το vault \"{{name}}\" διαγράφηκε",
     "linkedMention": "Συνδέθηκε η αναφορά στη σημείωση \"{{title}}\"",
     "copiedContents": "Το περιεχόμενο της σημείωσης αντιγράφηκε.",
-    "copiedPath": "Η διαδρομή αντιγράφηκε: {{path}}"
+    "copiedPath": "Η διαδρομή αντιγράφηκε: {{path}}",
+    "movedItem": "Μετακινήθηκε στο {{path}}",
+    "moveUndone": "Η μετακίνηση αναιρέθηκε.",
+    "undo": "Αναίρεση"
   },
   "modals": {
     "newNoteTitle": "Νέα σημείωση",
@@ -594,7 +597,17 @@
     "newVaultNamePlaceholder": "Νέο όνομα vault",
     "deleteVaultTitle": "Διαγραφή vault \"{{name}}\";",
     "deleteVaultDesc": "Αυτό διαγράφει μόνιμα τον φάκελο \"{{name}}\" και όλες τις σημειώσεις μέσα του από τον δίσκο. Δεν αναιρείται.",
-    "deleteVault": "Διαγραφή vault"
+    "deleteVault": "Διαγραφή vault",
+    "moveCollisionTitle": "Υπάρχει ήδη σημείωση ή φάκελος με όνομα \"{{name}}\" εκεί",
+    "moveCollisionDesc": "Επιλέξτε τι θα γίνει με το \"{{path}}\".",
+    "collisionReplace": "Αντικατάσταση",
+    "collisionReplaceDetail": "Αντικατάσταση του υπάρχοντος",
+    "collisionKeepBoth": "Διατήρηση και των δύο",
+    "collisionKeepBothDetail": "Μετονομασία του στοιχείου που μετακινείται",
+    "collisionRename": "Μετονομασία",
+    "collisionRenameDetail": "Επιλογή νέου ονόματος",
+    "collisionRenameTitle": "Μετακίνηση με νέο όνομα",
+    "collisionRenamePlaceholder": "Νέο όνομα (χωρίς .md)"
   },
   "palette": {
     "openDailyNote": "Άνοιγμα ημερήσιας σημείωσης",
