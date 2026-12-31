@@ -39,7 +39,8 @@ import { MarkdownEditor } from './components/MarkdownEditor';
 import { MarkdownPreview } from './components/MarkdownPreview';
 import { QuickSwitcher, type PaletteAction } from './components/QuickSwitcher';
 import { RightInspector } from './components/RightInspector';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsView } from './components/SettingsView';
+import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
 import { VaultSwitcher } from './components/VaultSwitcher';
 import type {
   NoteDetail,
@@ -341,6 +342,7 @@ export default function App() {
         setSaveState('saved');
         setShowGraph(false);
         setShowCalendar(false);
+        setSettingsOpen(false);
         setEditingTitle(false);
         setOpenTabs((prev) => (prev.includes(detail.path) ? prev : [...prev.slice(-7), detail.path]));
         setRecentNotes((prev) => {
@@ -1296,22 +1298,6 @@ export default function App() {
     el.scrollTop = ratio * max;
   }, []);
 
-  const highlightText = (text: string, query: string) => {
-    const q = query.trim();
-    if (!q) return text;
-    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
-    return parts.map((part, i) =>
-      part.toLowerCase() === q.toLowerCase() ? (
-        <mark key={i} className="search-mark">
-          {part}
-        </mark>
-      ) : (
-        part
-      ),
-    );
-  };
-
   const wordStats = useMemo(() => {
     const stripped = draft.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim();
     if (!stripped) return { words: 0, chars: 0, mins: 0 };
@@ -1355,6 +1341,13 @@ export default function App() {
     ? tags.find((t) => t.tag.toLowerCase() === selectedTag.toLowerCase())
     : null;
 
+  const visibleTree = useMemo(() => {
+    if (!settings.hideAttachmentsFolder) return tree;
+    const target = settings.attachmentsFolder.trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+    if (!target) return tree;
+    return tree.filter((n) => !(n.type === 'folder' && n.path.toLowerCase() === target));
+  }, [tree, settings.hideAttachmentsFolder, settings.attachmentsFolder]);
+
   if (!authReady) {
     return (
       <div
@@ -1386,6 +1379,39 @@ export default function App() {
           setAuthenticated(true);
         }}
       />
+    );
+  }
+
+  if (settingsOpen) {
+    return (
+      <div
+        className="h-screen w-screen overflow-hidden"
+        style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}
+      >
+        <SettingsView
+          open
+          settings={settings}
+          noteCount={notes.length}
+          authUser={authUser}
+          authRole={authRole}
+          authEnabled={authEnabled}
+          allowRegistration={authAllowRegistration}
+          readOnly={readOnly}
+          reindexing={reindexing}
+          onClose={() => setSettingsOpen(false)}
+          onUpdate={updateSettings}
+          onReset={resetSettings}
+          onReindex={() => void handleReindex()}
+          onAuthChange={(status) => {
+            setAuthEnabled(status.enabled);
+            setAuthNeedsSetup(Boolean(status.needs_setup));
+            setAuthenticated(status.authenticated);
+            setAuthUser(status.username);
+            setAuthRole(status.role ?? null);
+            setAuthAllowRegistration(Boolean(status.allow_registration));
+          }}
+        />
+      </div>
     );
   }
 
@@ -1731,7 +1757,7 @@ export default function App() {
                 )}
 
                 <FileTree
-                  nodes={tree}
+                  nodes={visibleTree}
                   activePath={activeNote?.path ?? null}
                   readOnly={readOnly}
                   expandSignal={expandSignal}
@@ -1754,325 +1780,42 @@ export default function App() {
             )}
 
             {sidebarTab === 'search' && (
-              <div className="p-2">
-                <div
-                  className="mb-2 flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 focus-within:border-[var(--accent)]"
-                  style={{
-                    background: 'var(--bg-base)',
-                    borderColor: 'var(--border)',
-                  }}
-                >
-                  <Search size={12} style={{ color: 'var(--text-muted)' }} />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setSearchActiveIdx(0);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'ArrowDown') {
-                        e.preventDefault();
-                        setSearchActiveIdx((i) => Math.min(i + 1, Math.max(searchResults.length - 1, 0)));
-                      } else if (e.key === 'ArrowUp') {
-                        e.preventDefault();
-                        setSearchActiveIdx((i) => Math.max(i - 1, 0));
-                      } else if (e.key === 'Enter' && searchResults[searchActiveIdx]) {
-                        e.preventDefault();
-                        void openNote(searchResults[searchActiveIdx].path);
-                      }
-                    }}
-                    placeholder="Search or tag:#x, path:Tour/, has:task"
-                    autoFocus
-                    className="w-full bg-transparent text-xs outline-none"
-                    style={{ color: 'var(--text-primary)' }}
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      aria-label="Clear search"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setSearchResults([]);
-                        setSearchActiveIdx(0);
-                      }}
-                      className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <X size={12} />
-                    </button>
-                  )}
-                </div>
-                <div className="mb-2 flex flex-wrap gap-1 px-0.5">
-                  {['tag:#', 'path:', 'has:task'].map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() =>
-                        setSearchQuery((q) => (q.trim() ? `${q.trim()} ${chip}` : chip))
-                      }
-                      className="rounded border px-1.5 py-0.5 text-[10px] transition-colors hover:border-[var(--accent)]"
-                      style={{
-                        background: 'var(--bg-base)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-muted)',
-                      }}
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-                {searchQuery.trim() && searchResults.length === 0 ? (
-                  <p
-                    className="px-2 py-4 text-center text-xs"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    No results found.
-                  </p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {searchResults.map((res, idx) => {
-                      const isSel = idx === searchActiveIdx;
-                      return (
-                        <button
-                          key={res.path}
-                          type="button"
-                          onMouseEnter={() => setSearchActiveIdx(idx)}
-                          onClick={() => void openNote(res.path)}
-                          className="w-full rounded-lg border p-2 text-left transition-colors hover:border-[var(--accent)]"
-                          style={{
-                            background: isSel ? 'var(--accent-surface)' : 'var(--bg-elevated)',
-                            borderColor: isSel ? 'var(--accent)' : 'var(--border-subtle)',
-                          }}
-                        >
-                          <div className="truncate text-xs font-medium">
-                            {highlightText(res.title, searchQuery)}
-                          </div>
-                          <div
-                            className="truncate text-[10px]"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
-                            {res.folder || 'root'}
-                          </div>
-                          {res.snippet && (
-                            <div
-                              className="mt-1 line-clamp-2 text-[11px] leading-snug"
-                              style={{ color: 'var(--text-secondary)' }}
-                            >
-                              {highlightText(res.snippet, searchQuery)}
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              <SearchPanel
+                query={searchQuery}
+                results={searchResults}
+                activeIndex={searchActiveIdx}
+                onQueryChange={setSearchQuery}
+                onClear={() => {
+                  setSearchQuery('');
+                  setSearchResults([]);
+                  setSearchActiveIdx(0);
+                }}
+                onActiveIndexChange={setSearchActiveIdx}
+                onSelectNote={(p) => void openNote(p)}
+              />
             )}
 
-            {sidebarTab === 'tasks' && (() => {
-              const tf = taskFilter.trim().toLowerCase();
-              const filteredTasks = tf
-                ? tasksList.filter(
-                    (t) =>
-                      t.text.toLowerCase().includes(tf) ||
-                      t.title.toLowerCase().includes(tf) ||
-                      t.path.toLowerCase().includes(tf),
-                  )
-                : tasksList;
-              const grouped = new Map<string, { title: string; path: string; items: TaskItem[] }>();
-              for (const t of filteredTasks) {
-                const existing = grouped.get(t.path);
-                if (existing) existing.items.push(t);
-                else grouped.set(t.path, { title: t.title, path: t.path, items: [t] });
-              }
-              const groups = Array.from(grouped.values());
-
-              return (
-                <div className="p-2 text-xs">
-                  <div
-                    className="mb-2 flex items-center gap-1.5 rounded-md border px-2 py-1 focus-within:border-[var(--accent)]"
-                    style={{
-                      background: 'var(--bg-base)',
-                      borderColor: 'var(--border)',
-                    }}
-                  >
-                    <Search size={11} style={{ color: 'var(--text-muted)' }} />
-                    <input
-                      type="text"
-                      value={taskFilter}
-                      onChange={(e) => setTaskFilter(e.target.value)}
-                      placeholder="Filter tasks or notes..."
-                      className="w-full bg-transparent text-[11px] outline-none"
-                      style={{ color: 'var(--text-primary)' }}
-                    />
-                    {taskFilter && (
-                      <button
-                        type="button"
-                        aria-label="Clear task filter"
-                        onClick={() => setTaskFilter('')}
-                        className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <X size={11} />
-                      </button>
-                    )}
-                  </div>
-                  <div className="mb-2 flex items-center justify-between px-1">
-                    <span
-                      className="text-[10px] font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {filteredTasks.length} task{filteredTasks.length === 1 ? '' : 's'}
-                    </span>
-                    <label className="flex cursor-pointer items-center gap-1.5 text-[11px]">
-                      <input
-                        type="checkbox"
-                        checked={showCompletedTasks}
-                        onChange={(e) => setShowCompletedTasks(e.target.checked)}
-                        className="h-3 w-3 rounded accent-[var(--accent)]"
-                      />
-                      <span style={{ color: 'var(--text-muted)' }}>Done</span>
-                    </label>
-                  </div>
-                  {groups.length === 0 ? (
-                    <p
-                      className="px-2 py-4 text-center text-xs"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      No {showCompletedTasks ? '' : 'open '}tasks found.
-                    </p>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {groups.map((grp) => {
-                        const doneCount = grp.items.filter((i) => i.checked).length;
-                        return (
-                          <div
-                            key={grp.path}
-                            className="overflow-hidden rounded-lg border"
-                            style={{
-                              background: 'var(--bg-elevated)',
-                              borderColor: 'var(--border-subtle)',
-                            }}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => void openNote(grp.path)}
-                              className="flex w-full items-center justify-between border-b px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-[var(--bg-hover)]"
-                              style={{
-                                borderColor: 'var(--border-subtle)',
-                                color: 'var(--text-secondary)',
-                              }}
-                            >
-                              <span className="truncate">{grp.title}</span>
-                              <span className="ml-2 shrink-0 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                                {showCompletedTasks ? `${doneCount}/${grp.items.length}` : grp.items.length}
-                              </span>
-                            </button>
-                            <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                              {grp.items.map((task) => (
-                                <label
-                                  key={`${task.path}:${task.line}`}
-                                  className="flex cursor-pointer items-start gap-2 px-2.5 py-1.5"
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={task.checked}
-                                    disabled={readOnly}
-                                    onChange={() => void handleToggleGlobalTask(task.path, task.line)}
-                                    className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-[var(--accent)]"
-                                  />
-                                  <span
-                                    className={`min-w-0 flex-1 break-words leading-snug ${
-                                      task.checked ? 'line-through opacity-60' : ''
-                                    }`}
-                                    style={{ color: 'var(--text-primary)' }}
-                                  >
-                                    {task.text}
-                                  </span>
-                                </label>
-                              ))}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
+            {sidebarTab === 'tasks' && (
+              <TasksPanel
+                tasks={tasksList}
+                filter={taskFilter}
+                showCompleted={showCompletedTasks}
+                readOnly={readOnly}
+                onFilterChange={setTaskFilter}
+                onShowCompletedChange={setShowCompletedTasks}
+                onToggleTask={(path, line) => void handleToggleGlobalTask(path, line)}
+                onSelectNote={(p) => void openNote(p)}
+              />
+            )}
 
             {sidebarTab === 'tags' && (
-              <div className="p-2">
-                {tags.length === 0 ? (
-                  <p
-                    className="px-2 py-4 text-center text-xs"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    No tags indexed yet.
-                  </p>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap gap-1.5 pb-2">
-                      {tags.map((t) => {
-                        const active =
-                          selectedTag?.toLowerCase() === t.tag.toLowerCase();
-                        return (
-                          <button
-                            key={t.tag}
-                            type="button"
-                            onClick={() =>
-                              setSelectedTag(active ? null : t.tag)
-                            }
-                            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors"
-                            style={{
-                              background: active
-                                ? 'var(--accent)'
-                                : 'var(--accent-soft)',
-                              color: active ? '#ffffff' : 'var(--accent)',
-                            }}
-                          >
-                            #{t.tag}
-                            <span className="opacity-75">{t.count}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {activeTagObj && (
-                      <div
-                        className="mt-2 space-y-1 border-t pt-2"
-                        style={{ borderColor: 'var(--border-subtle)' }}
-                      >
-                        <div
-                          className="px-1 text-[10px] font-semibold uppercase tracking-wider"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          Notes with #{activeTagObj.tag}
-                        </div>
-                        {activeTagObj.notes.map((p) => {
-                          const title = p.split('/').pop()?.replace(/\.md$/i, '') ?? p;
-                          return (
-                            <button
-                              key={p}
-                              type="button"
-                              onClick={() => void openNote(p)}
-                              className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs hover:bg-[var(--bg-hover)]"
-                            >
-                              <span className="truncate">{title}</span>
-                              <span
-                                className="ml-2 shrink-0 text-[10px]"
-                                style={{ color: 'var(--text-muted)' }}
-                              >
-                                {p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : 'root'}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
+              <TagsPanel
+                tags={tags}
+                selectedTag={selectedTag}
+                activeTagObj={activeTagObj ?? null}
+                onSelectTag={setSelectedTag}
+                onSelectNote={(p) => void openNote(p)}
+              />
             )}
           </div>
 
@@ -2669,7 +2412,7 @@ export default function App() {
         </div>
 
         {/* Quiet status bar */}
-        {!showGraph && !showCalendar && activeNote && (
+        {!settingsOpen && !showGraph && !showCalendar && activeNote && (
           <footer
             className="flex h-7 shrink-0 items-center justify-between border-t px-4 text-[11px]"
             style={{
@@ -2744,30 +2487,6 @@ export default function App() {
         onClose={() => setSwitcherOpen(false)}
         onSelectNote={(p) => void openNote(p)}
         onCreateNote={(name) => void handleCreateNote(undefined, name)}
-      />
-
-      <SettingsModal
-        open={settingsOpen}
-        settings={settings}
-        noteCount={notes.length}
-        authUser={authUser}
-        authRole={authRole}
-        authEnabled={authEnabled}
-        allowRegistration={authAllowRegistration}
-        readOnly={readOnly}
-        reindexing={reindexing}
-        onClose={() => setSettingsOpen(false)}
-        onUpdate={updateSettings}
-        onReset={resetSettings}
-        onReindex={() => void handleReindex()}
-        onAuthChange={(status) => {
-          setAuthEnabled(status.enabled);
-          setAuthNeedsSetup(Boolean(status.needs_setup));
-          setAuthenticated(status.authenticated);
-          setAuthUser(status.username);
-          setAuthRole(status.role ?? null);
-          setAuthAllowRegistration(Boolean(status.allow_registration));
-        }}
       />
 
       <AppModal modal={modal} onClose={() => setModal(null)} />

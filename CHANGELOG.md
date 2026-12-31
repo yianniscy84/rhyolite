@@ -2,6 +2,13 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [Unreleased]
+
+### Improvements
+- **Full-Screen Settings:** Settings now opens as a dedicated full-height screen instead of a cramped modal popup, with a Back button and clearer navigation.
+- **Cleaner Code Architecture:** Split Settings into a dedicated `SettingsView` with focused tab modules (`VaultTab`, `SecurityTab`), extracted sidebar panels (`SearchPanel`, `TasksPanel`, `TagsPanel`), and organized backend authentication and trash routes into dedicated FastAPI routers.
+- **Hide Attachments Folder:** Added a toggle in **Settings > Vault** to hide the attachments folder from the **Files** sidebar while keeping images and uploads working normally.
+
 ## [0.3.0] - 2026-12-31
 
 ### New Features
