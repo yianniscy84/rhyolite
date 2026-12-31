@@ -1,6 +1,6 @@
 import type { ViewMode } from '../types';
 
-export const APP_VERSION = '0.3.1';
+export const APP_VERSION = '0.3.2';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
 export type ThemePalette = 'indigo' | 'emerald' | 'sky' | 'violet' | 'rose' | 'amber';
@@ -26,6 +26,7 @@ const VALID_PALETTES = new Set<ThemePalette>(THEME_PALETTES.map((p) => p.id));
 export interface RhyoliteSettings {
   theme: ThemePreference;
   palette: ThemePalette;
+  language: string;
   displayName: string;
   editorFontSize: number;
   contentMaxWidth: string;
@@ -45,6 +46,7 @@ export const SETTINGS_CACHE_KEY = 'rhyolite_settings';
 export const DEFAULT_SETTINGS: RhyoliteSettings = {
   theme: 'dark',
   palette: 'indigo',
+  language: 'system',
   displayName: '',
   editorFontSize: 14.5,
   contentMaxWidth: '780px',
@@ -75,6 +77,10 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
     raw.defaultViewMode === 'preview'
       ? raw.defaultViewMode
       : DEFAULT_SETTINGS.defaultViewMode;
+  const language =
+    typeof raw.language === 'string' && raw.language.trim()
+      ? raw.language.trim().toLowerCase().slice(0, 12)
+      : DEFAULT_SETTINGS.language;
   const displayName =
     typeof raw.displayName === 'string' ? raw.displayName.slice(0, 48) : DEFAULT_SETTINGS.displayName;
   const fontSize =
@@ -110,6 +116,7 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
   return {
     theme,
     palette,
+    language,
     displayName,
     editorFontSize: fontSize,
     contentMaxWidth: maxWidth,

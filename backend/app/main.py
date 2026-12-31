@@ -27,6 +27,7 @@ from app.auth import AuthManager
 from app.indexer import VaultIndex, normalize_rel
 from app.routers.auth import router as auth_router
 from app.routers.trash import move_to_trash, router as trash_router
+from app.routers.vault_import import router as vault_import_router
 
 logger = logging.getLogger("rhyolite")
 
@@ -85,6 +86,7 @@ INLINE_SAFE_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".av
 SETTINGS_ALLOWED_KEYS = {
     "theme",
     "palette",
+    "language",
     "displayName",
     "editorFontSize",
     "contentMaxWidth",
@@ -314,7 +316,7 @@ async def lifespan(_app: FastAPI):
                 pass
 
 
-app = FastAPI(title="Rhyolite", version="0.3.1", lifespan=lifespan)
+app = FastAPI(title="Rhyolite", version="0.3.2", lifespan=lifespan)
 
 CORS_ORIGINS_RAW = os.environ.get("CORS_ORIGINS", "").strip()
 if CORS_ORIGINS_RAW:
@@ -418,6 +420,7 @@ def _ensure_md_path(rel_path: str) -> str:
 
 app.include_router(auth_router)
 app.include_router(trash_router)
+app.include_router(vault_import_router)
 
 
 @app.get("/api/health")

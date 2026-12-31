@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api';
-import { SettingsView } from './SettingsView';
+import { SettingsModal } from './SettingsModal';
 import { DEFAULT_SETTINGS } from '../utils/settings';
 
 vi.mock('../api', () => ({
@@ -14,10 +14,11 @@ vi.mock('../api', () => ({
     listTrash: vi.fn(),
     restoreTrash: vi.fn(),
     emptyTrash: vi.fn(),
+    importVaultZip: vi.fn(),
   },
 }));
 
-describe('SettingsView', () => {
+describe('SettingsModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.listUsers).mockResolvedValue({
@@ -34,7 +35,7 @@ describe('SettingsView', () => {
     const onReset = vi.fn();
 
     render(
-      <SettingsView
+      <SettingsModal
         open
         settings={DEFAULT_SETTINGS}
         noteCount={20}
@@ -83,7 +84,7 @@ describe('SettingsView', () => {
     });
 
     render(
-      <SettingsView
+      <SettingsModal
         open
         settings={DEFAULT_SETTINGS}
         noteCount={20}
@@ -156,7 +157,7 @@ describe('SettingsView', () => {
     vi.mocked(api.restoreTrash).mockResolvedValue({ restored: 'Notes/Old.md' });
 
     render(
-      <SettingsView
+      <SettingsModal
         open
         settings={DEFAULT_SETTINGS}
         noteCount={5}
@@ -182,16 +183,44 @@ describe('SettingsView', () => {
       'href',
       '/api/vaults/export',
     );
+    expect(screen.getByText(/Overwrite is enabled/i)).toBeInTheDocument();
+
+    vi.mocked(api.importVaultZip).mockResolvedValue({
+      vault: 'ImportedVault',
+      created_vault: true,
+      imported: 3,
+      overwritten: 0,
+      skipped: 1,
+      rejected: 0,
+      stripped_root: 'MyNotes',
+      warnings: [],
+    });
+    fireEvent.change(screen.getByLabelText('Import destination'), { target: { value: 'new' } });
+    fireEvent.change(screen.getByLabelText('New vault name'), { target: { value: 'ImportedVault' } });
+    const zipFile = new File(['zip'], 'backup.zip', { type: 'application/zip' });
+    fireEvent.change(screen.getByLabelText('Import zip archive'), {
+      target: { files: [zipFile] },
+    });
+    await waitFor(() => {
+      expect(api.importVaultZip).toHaveBeenCalledWith(zipFile, {
+        target: 'new',
+        vaultName: 'ImportedVault',
+        conflict: 'overwrite',
+        stripRoot: true,
+      });
+      expect(screen.getByText(/Imported into new vault "ImportedVault": 3 added, 0 overwritten, 1 skipped/i)).toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByRole('button', { name: 'Restore Notes/Old.md' }));
     await waitFor(() => {
       expect(api.restoreTrash).toHaveBeenCalledWith('Notes__Old.md');
-      expect(onReindex).toHaveBeenCalledTimes(1);
+      expect(onReindex).toHaveBeenCalledTimes(2);
     });
   });
 
   it('renders nothing when closed', () => {
     const { container } = render(
-      <SettingsView
+      <SettingsModal
         open={false}
         settings={DEFAULT_SETTINGS}
         noteCount={0}

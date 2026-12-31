@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft,
   FolderCog,
   Keyboard,
   Monitor,
@@ -10,7 +10,9 @@ import {
   RotateCcw,
   Shield,
   Sun,
+  X,
 } from 'lucide-react';
+import { SUPPORTED_LANGUAGES } from '../i18n';
 import type { AuthRole, AuthStatus } from '../types';
 import {
   APP_VERSION,
@@ -21,10 +23,14 @@ import {
 } from '../utils/settings';
 import { SecurityTab } from './settings/SecurityTab';
 import { VaultTab } from './settings/VaultTab';
+import { Button } from './ui/button';
+import { Field, SwitchRow } from './ui/field';
+import { Input } from './ui/input';
+import { Select } from './ui/select';
 
 type SettingsTab = 'appearance' | 'editor' | 'vault' | 'security' | 'shortcuts';
 
-interface SettingsViewProps {
+interface SettingsModalProps {
   open: boolean;
   settings: RhyoliteSettings;
   noteCount: number;
@@ -51,7 +57,7 @@ const SHORTCUTS: Array<{ keys: string; desc: string }> = [
   { keys: 'Esc', desc: 'Close active modal or menu' },
 ];
 
-export function SettingsView({
+export function SettingsModal({
   open,
   settings,
   noteCount,
@@ -66,7 +72,8 @@ export function SettingsView({
   onReset,
   onReindex,
   onAuthChange,
-}: SettingsViewProps) {
+}: SettingsModalProps) {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<SettingsTab>('appearance');
 
   useEffect(() => {
@@ -84,126 +91,126 @@ export function SettingsView({
   if (!open) return null;
 
   const tabs: Array<{ id: SettingsTab; label: string; Icon: typeof Palette }> = [
-    { id: 'appearance', label: 'Appearance', Icon: Palette },
-    { id: 'editor', label: 'Editor', Icon: PenLine },
-    { id: 'vault', label: 'Vault', Icon: FolderCog },
-    { id: 'security', label: 'Security', Icon: Shield },
-    { id: 'shortcuts', label: 'Shortcuts', Icon: Keyboard },
+    { id: 'appearance', label: t('settings.tabs.appearance'), Icon: Palette },
+    { id: 'editor', label: t('settings.tabs.editor'), Icon: PenLine },
+    { id: 'vault', label: t('settings.tabs.vault'), Icon: FolderCog },
+    { id: 'security', label: t('settings.tabs.security'), Icon: Shield },
+    { id: 'shortcuts', label: t('settings.tabs.shortcuts'), Icon: Keyboard },
   ];
 
   const themeOptions: Array<{ value: ThemePreference; label: string; Icon: typeof Sun }> = [
-    { value: 'dark', label: 'Dark', Icon: Moon },
-    { value: 'light', label: 'Light', Icon: Sun },
-    { value: 'system', label: 'System', Icon: Monitor },
+    { value: 'dark', label: t('settings.appearance.themeDark'), Icon: Moon },
+    { value: 'light', label: t('settings.appearance.themeLight'), Icon: Sun },
+    { value: 'system', label: t('settings.appearance.themeSystem'), Icon: Monitor },
   ];
 
   return (
     <div
-      role="region"
-      aria-label="Settings"
-      className="flex h-full w-full flex-col overflow-hidden"
-      style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      {/* Header */}
       <div
-        className="flex h-14 shrink-0 items-center justify-between border-b px-6"
-        style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('settings.title')}
+        className="flex h-[min(84vh,640px)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
+        style={{
+          background: 'var(--bg-elevated)',
+          borderColor: 'var(--border)',
+          color: 'var(--text-primary)',
+        }}
       >
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            aria-label="Close settings"
-            onClick={onClose}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-          >
-            <ArrowLeft size={13} />
-            Back
-          </button>
+        {/* Header */}
+        <div
+          className="flex shrink-0 items-center justify-between border-b px-5 py-3.5"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <div>
-            <h2 className="text-sm font-semibold tracking-tight">Settings</h2>
+            <h2 className="text-sm font-semibold tracking-tight">{t('settings.title')}</h2>
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {readOnly
-                ? 'Read-only vault: changes apply in this browser only.'
-                : 'Synced to .rhyolite/settings.json inside your vault.'}
+              {readOnly ? t('settings.readOnlyHint') : t('settings.syncedHint')}
             </p>
           </div>
+          <button
+            type="button"
+            aria-label={t('settings.close')}
+            onClick={onClose}
+            className="rounded-lg p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <X size={16} />
+          </button>
         </div>
-        <span className="hidden text-[11px] sm:inline" style={{ color: 'var(--text-muted)' }}>
-          Rhyolite v{APP_VERSION}
-        </span>
-      </div>
 
-      {/* Body */}
-      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-        <nav
-          className="flex shrink-0 gap-1 overflow-x-auto border-b p-2 sm:w-52 sm:flex-col sm:border-b-0 sm:border-r sm:p-4"
-          style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-subtle)' }}
-        >
-          {tabs.map(({ id, label, Icon }) => {
-            const active = tab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className="flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors"
-                style={{
-                  background: active ? 'var(--accent-surface)' : undefined,
-                  color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                }}
-              >
-                <Icon size={14} />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-          <div className="mt-auto hidden pt-4 sm:block">
-            <button
-              type="button"
-              onClick={onReset}
-              className="inline-flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <RotateCcw size={13} /> Reset defaults
-            </button>
-          </div>
-        </nav>
+        {/* Body */}
+        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+          <nav
+            className="flex shrink-0 gap-1 overflow-x-auto border-b p-2 sm:w-44 sm:flex-col sm:border-b-0 sm:border-r sm:p-3"
+            style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-subtle)' }}
+          >
+            {tabs.map(({ id, label, Icon }) => {
+              const active = tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTab(id)}
+                  className="flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors"
+                  style={{
+                    background: active ? 'var(--accent-surface)' : undefined,
+                    color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <Icon size={14} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-6 md:p-8">
-          <div className="mx-auto w-full max-w-2xl text-xs">
+          <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            <div className="space-y-5 text-xs">
             {tab === 'appearance' && (
               <div className="space-y-6">
-                <div>
-                  <label
-                    htmlFor="settings-display-name"
-                    className="mb-1.5 block font-medium"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    Display name
-                  </label>
-                  <input
+                <Field
+                  htmlFor="settings-display-name"
+                  label={t('settings.appearance.displayName')}
+                  hint={t('settings.appearance.displayNameHint')}
+                >
+                  <Input
                     id="settings-display-name"
                     type="text"
                     maxLength={48}
                     value={settings.displayName}
                     onChange={(e) => onUpdate({ displayName: e.target.value })}
                     placeholder={authUser ?? 'Local Vault'}
-                    className="w-full rounded-lg border px-3 py-2 text-xs outline-none focus:border-[var(--accent)]"
-                    style={{
-                      background: 'var(--bg-base)',
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-primary)',
-                    }}
                   />
-                  <p className="mt-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    Optional nickname shown in the sidebar footer. Leaves login username unchanged.
-                  </p>
-                </div>
+                </Field>
+
+                <Field
+                  htmlFor="settings-language"
+                  label={t('settings.appearance.language')}
+                  hint={t('settings.appearance.languageHint')}
+                >
+                  <Select
+                    id="settings-language"
+                    value={settings.language}
+                    onChange={(e) => onUpdate({ language: e.target.value })}
+                  >
+                    <option value="system">{t('settings.appearance.languageSystem')}</option>
+                    {SUPPORTED_LANGUAGES.map((lang) => (
+                      <option key={lang.code} value={lang.code}>
+                        {lang.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
 
                 <div>
                   <div className="mb-2 font-medium" style={{ color: 'var(--text-primary)' }}>
-                    Theme
+                    {t('settings.appearance.theme')}
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     {themeOptions.map(({ value, label, Icon }) => {
@@ -293,13 +300,13 @@ export function SettingsView({
 
                 <div>
                   <div className="mb-2 font-medium" style={{ color: 'var(--text-primary)' }}>
-                    Column Width
+                    {t('settings.appearance.columnWidth')}
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     {[
-                      ['780px', 'Readable'],
-                      ['1020px', 'Wide'],
-                      ['100%', 'Full'],
+                      ['780px', t('settings.appearance.widthReadable')],
+                      ['1020px', t('settings.appearance.widthWide')],
+                      ['100%', t('settings.appearance.widthFull')],
                     ].map(([w, label]) => {
                       const active = settings.contentMaxWidth === w;
                       return (
@@ -328,91 +335,63 @@ export function SettingsView({
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                      Default view mode
+                      {t('settings.editor.defaultViewMode')}
                     </div>
                     <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      Opening mode when you launch Rhyolite
+                      {t('settings.editor.defaultViewModeHint')}
                     </div>
                   </div>
-                  <select
+                  <Select
+                    aria-label={t('settings.editor.defaultViewMode')}
+                    className="w-auto"
                     value={settings.defaultViewMode}
                     onChange={(e) =>
                       onUpdate({
                         defaultViewMode: e.target.value as RhyoliteSettings['defaultViewMode'],
                       })
                     }
-                    className="rounded-lg border px-2.5 py-1.5 text-xs outline-none"
-                    style={{
-                      background: 'var(--bg-base)',
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-primary)',
-                    }}
                   >
-                    <option value="edit">Edit</option>
-                    <option value="split">Split</option>
-                    <option value="preview">Preview</option>
-                  </select>
+                    <option value="edit">{t('header.edit')}</option>
+                    <option value="split">{t('header.split')}</option>
+                    <option value="preview">{t('header.preview')}</option>
+                  </Select>
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                      Auto-save delay
+                      {t('settings.editor.autoSave')}
                     </div>
                     <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      Debounce delay before saving edits to disk
+                      {t('settings.editor.autoSaveHint')}
                     </div>
                   </div>
-                  <select
+                  <Select
+                    aria-label={t('settings.editor.autoSave')}
+                    className="w-auto"
                     value={settings.autoSaveMs}
                     onChange={(e) => onUpdate({ autoSaveMs: Number(e.target.value) })}
-                    className="rounded-lg border px-2.5 py-1.5 text-xs outline-none"
-                    style={{
-                      background: 'var(--bg-base)',
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-primary)',
-                    }}
                   >
-                    <option value={0}>Manual only (Ctrl+S)</option>
-                    <option value={400}>Fast (0.4s)</option>
-                    <option value={650}>Normal (0.65s)</option>
-                    <option value={1500}>Slow (1.5s)</option>
-                  </select>
+                    <option value={0}>{t('settings.editor.autoSaveManual')}</option>
+                    <option value={400}>{t('settings.editor.autoSaveFast')}</option>
+                    <option value={650}>{t('settings.editor.autoSaveNormal')}</option>
+                    <option value={1500}>{t('settings.editor.autoSaveSlow')}</option>
+                  </Select>
                 </div>
 
-                <label className="flex cursor-pointer items-center justify-between gap-4">
-                  <div>
-                    <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                      Live Preview
-                    </div>
-                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      Hide Markdown syntax on inactive lines in the editor
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.livePreview}
-                    onChange={(e) => onUpdate({ livePreview: e.target.checked })}
-                    className="h-4 w-4 rounded accent-[var(--accent)]"
-                  />
-                </label>
+                <SwitchRow
+                  label={t('settings.editor.livePreview')}
+                  description={t('settings.editor.livePreviewHint')}
+                  checked={settings.livePreview}
+                  onCheckedChange={(checked) => onUpdate({ livePreview: checked })}
+                />
 
-                <label className="flex cursor-pointer items-center justify-between gap-4">
-                  <div>
-                    <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                      Spellcheck
-                    </div>
-                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      Enable browser spellcheck inside the Markdown editor
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.spellcheck}
-                    onChange={(e) => onUpdate({ spellcheck: e.target.checked })}
-                    className="h-4 w-4 rounded accent-[var(--accent)]"
-                  />
-                </label>
+                <SwitchRow
+                  label={t('settings.editor.spellcheck')}
+                  description={t('settings.editor.spellcheckHint')}
+                  checked={settings.spellcheck}
+                  onCheckedChange={(checked) => onUpdate({ spellcheck: checked })}
+                />
               </div>
             )}
 
@@ -465,7 +444,26 @@ export function SettingsView({
                 ))}
               </div>
             )}
+            </div>
           </div>
+        </div>
+
+        {/* Footer */}
+        <div
+          className="flex shrink-0 items-center justify-between border-t px-5 py-3"
+          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-sidebar)' }}
+        >
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" onClick={onReset}>
+              <RotateCcw size={12} /> {t('common.resetDefaults')}
+            </Button>
+            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              Rhyolite v{APP_VERSION}
+            </span>
+          </div>
+          <Button variant="primary" onClick={onClose}>
+            {t('common.done')}
+          </Button>
         </div>
       </div>
     </div>

@@ -2,6 +2,16 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [0.3.2] - 2026-12-31
+
+### New Features
+- **Multi-Language Support (i18n):** Added English and Greek interface translations with browser auto-detection and a **Language** selector in **Settings > Appearance** (synced to your vault).
+- **Import `.zip` Backups:** Upload a `.zip` archive directly from **Settings > Vault** to restore or migrate notes into your active vault or create a new vault. Choose how to handle matching filenames (**Overwrite**, **Skip**, or **Keep both**, with an overwrite warning), automatically unwrap single top-level folders, and skip unsafe or hidden files.
+
+### Improvements
+- **Cleaner Top Bar & Sidebar Views:** Moved **Calendar** and **Graph** into the left sidebar, switched **Edit / Split / Preview** to compact icon buttons with tooltips, aligned rail headers, and added a compact save status dot on small screens.
+- **Settings Modal:** Reverted Settings back to a centered modal dialog so you can adjust preferences without leaving your current note.
+
 ## [0.3.1] - 2026-12-31
 
 ### Improvements

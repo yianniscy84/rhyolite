@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Search, X } from 'lucide-react';
 import type { SearchResult, TagItem, TaskItem } from '../types';
 
@@ -36,6 +37,7 @@ export function SearchPanel({
   onActiveIndexChange,
   onSelectNote,
 }: SearchPanelProps) {
+  const { t } = useTranslation();
   return (
     <div className="p-2">
       <div
@@ -65,7 +67,7 @@ export function SearchPanel({
               onSelectNote(results[activeIndex].path);
             }
           }}
-          placeholder="Search or tag:#x, path:Tour/, has:task"
+          placeholder={t('sidebarPanels.searchPlaceholder')}
           autoFocus
           className="w-full bg-transparent text-xs outline-none"
           style={{ color: 'var(--text-primary)' }}
@@ -73,7 +75,7 @@ export function SearchPanel({
         {query && (
           <button
             type="button"
-            aria-label="Clear search"
+            aria-label={t('sidebarPanels.clearSearch')}
             onClick={onClear}
             className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-muted)' }}
@@ -103,7 +105,7 @@ export function SearchPanel({
 
       {query.trim() && results.length === 0 ? (
         <p className="px-2 py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-          No results found.
+          {t('sidebarPanels.noResults')}
         </p>
       ) : (
         <div className="space-y-1.5">
@@ -163,6 +165,7 @@ export function TasksPanel({
   onToggleTask,
   onSelectNote,
 }: TasksPanelProps) {
+  const { t } = useTranslation();
   const tf = filter.trim().toLowerCase();
   const filteredTasks = tf
     ? tasks.filter(
@@ -195,14 +198,14 @@ export function TasksPanel({
           type="text"
           value={filter}
           onChange={(e) => onFilterChange(e.target.value)}
-          placeholder="Filter tasks or notes..."
+          placeholder={t('sidebarPanels.filterTasksPlaceholder')}
           className="w-full bg-transparent text-[11px] outline-none"
           style={{ color: 'var(--text-primary)' }}
         />
         {filter && (
           <button
             type="button"
-            aria-label="Clear task filter"
+            aria-label={t('sidebarPanels.clearTaskFilter')}
             onClick={() => onFilterChange('')}
             className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-muted)' }}
@@ -217,7 +220,7 @@ export function TasksPanel({
           className="text-[10px] font-semibold uppercase tracking-wider"
           style={{ color: 'var(--text-muted)' }}
         >
-          {filteredTasks.length} task{filteredTasks.length === 1 ? '' : 's'}
+          {t('sidebarPanels.tasksCount', { count: filteredTasks.length })}
         </span>
         <label className="flex cursor-pointer items-center gap-1.5 text-[11px]">
           <input
@@ -226,13 +229,13 @@ export function TasksPanel({
             onChange={(e) => onShowCompletedChange(e.target.checked)}
             className="h-3 w-3 rounded accent-[var(--accent)]"
           />
-          <span style={{ color: 'var(--text-muted)' }}>Done</span>
+          <span style={{ color: 'var(--text-muted)' }}>{t('sidebarPanels.done')}</span>
         </label>
       </div>
 
       {groups.length === 0 ? (
         <p className="px-2 py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-          No {showCompleted ? '' : 'open '}tasks found.
+          {showCompleted ? t('sidebarPanels.noTasks') : t('sidebarPanels.noOpenTasks')}
         </p>
       ) : (
         <div className="space-y-2.5">
@@ -309,11 +312,12 @@ export function TagsPanel({
   onSelectTag,
   onSelectNote,
 }: TagsPanelProps) {
+  const { t } = useTranslation();
   return (
     <div className="p-2">
       {tags.length === 0 ? (
         <p className="px-2 py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-          No tags indexed yet.
+          {t('sidebarPanels.noTags')}
         </p>
       ) : (
         <>
@@ -346,7 +350,7 @@ export function TagsPanel({
                 className="px-1 text-[10px] font-semibold uppercase tracking-wider"
                 style={{ color: 'var(--text-muted)' }}
               >
-                Notes with #{activeTagObj.tag}
+                {t('sidebarPanels.notesWithTag', { tag: activeTagObj.tag })}
               </div>
               {activeTagObj.notes.map((p) => {
                 const title = p.split('/').pop()?.replace(/\.md$/i, '') ?? p;

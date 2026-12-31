@@ -739,3 +739,108 @@ def test_admin_edit_user_role_vault_dir_and_password_reset(make_client):
         ok = client.post("/api/auth/login", json={"username": "bob", "password": "bob-new-password"})
         assert ok.status_code == 200
         assert ok.json()["role"] == "admin"
+
+
+def test_import_zip_modes_strip_root_new_vault_and_security(make_client):
+    import io
+    import stat
+    import zipfile
+
+    def build_zip(entries: list[tuple[str, bytes, int | None]]) -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for name, data, mode in entries:
+                info = zipfile.ZipInfo(name)
+                if mode is not None:
+                    info.external_attr = mode << 16
+                zf.writestr(info, data)
+        return buf.getvalue()
+
+    with make_client() as client:
+        # 1. Import into active vault with wrapper folder stripping + overwrite default
+        archive = build_zip(
+            [
+                ("MyNotes/Welcome.md", b"# Overwritten\n", None),
+                ("MyNotes/Imported.md", b"# Imported note\n", None),
+                ("MyNotes/Attachments/pic.png", b"\x89PNG\r\n\x1a\n", None),
+                ("MyNotes/.git/config", b"ignored", None),
+                ("MyNotes/__MACOSX/._Welcome.md", b"ignored", None),
+                ("MyNotes/evil.sh", b"#!/bin/sh\necho nope", None),
+                ("../escape.md", b"traversal", None),
+                ("MyNotes/link.md", b"/etc/passwd", stat.S_IFLNK | 0o777),
+            ]
+        )
+        res = client.post(
+            "/api/vaults/import",
+            files={"file": ("notes.zip", archive, "application/zip")},
+            data={"target": "active", "conflict": "overwrite", "strip_root": "true"},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["created_vault"] is False
+        assert body["stripped_root"] == "MyNotes"
+        assert body["imported"] == 2
+        assert body["overwritten"] == 1
+        assert body["skipped"] == 2
+        assert body["rejected"] == 3
+        assert len(body["warnings"]) == 1
+        assert client.get("/api/note", params={"path": "Welcome.md"}).json()["content"] == "# Overwritten\n"
+        assert client.get("/api/note", params={"path": "Imported.md"}).status_code == 200
+
+        # 2. Skip conflict mode preserves existing file
+        skip_zip = build_zip([("Welcome.md", b"# Should Not Overwrite\n", None)])
+        skip_res = client.post(
+            "/api/vaults/import",
+            files={"file": ("skip.zip", skip_zip, "application/zip")},
+            data={"target": "active", "conflict": "skip", "strip_root": "true"},
+        )
+        assert skip_res.status_code == 200
+        assert skip_res.json()["skipped"] == 1
+        assert client.get("/api/note", params={"path": "Welcome.md"}).json()["content"] == "# Overwritten\n"
+
+        # 3. Rename conflict mode keeps both files
+        ren_zip = build_zip([("Welcome.md", b"# Renamed Copy\n", None)])
+        ren_res = client.post(
+            "/api/vaults/import",
+            files={"file": ("ren.zip", ren_zip, "application/zip")},
+            data={"target": "active", "conflict": "rename", "strip_root": "true"},
+        )
+        assert ren_res.status_code == 200
+        assert ren_res.json()["imported"] == 1
+        assert client.get("/api/note", params={"path": "Welcome-imported.md"}).json()["content"] == "# Renamed Copy\n"
+
+        # 4. Import into a new vault
+        new_zip = build_zip([("Pack/Start.md", b"# New Vault Note\n", None)])
+        new_res = client.post(
+            "/api/vaults/import",
+            files={"file": ("pack.zip", new_zip, "application/zip")},
+            data={"target": "new", "vault_name": "ImportedVault", "conflict": "overwrite", "strip_root": "true"},
+        )
+        assert new_res.status_code == 200
+        assert new_res.json()["created_vault"] is True
+        assert new_res.json()["vault"] == "ImportedVault"
+        assert client.get("/api/note", params={"path": "Start.md"}).json()["content"] == "# New Vault Note\n"
+
+        # 5. Reject non-zip and corrupt zip
+        assert (
+            client.post(
+                "/api/vaults/import",
+                files={"file": ("bad.txt", b"not a zip", "text/plain")},
+            ).status_code
+            == 400
+        )
+        assert (
+            client.post(
+                "/api/vaults/import",
+                files={"file": ("corrupt.zip", b"not valid zip bytes", "application/zip")},
+            ).status_code
+            == 400
+        )
+
+    # 6. Blocked in READ_ONLY mode
+    with make_client(read_only=True) as ro_client:
+        ro_res = ro_client.post(
+            "/api/vaults/import",
+            files={"file": ("ro.zip", b"PK\x05\x06" + b"\x00" * 18, "application/zip")},
+        )
+        assert ro_res.status_code == 403
