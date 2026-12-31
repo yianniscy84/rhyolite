@@ -1,6 +1,6 @@
 import type { ViewMode } from '../types';
 
-export const APP_VERSION = '0.3.2';
+export const APP_VERSION = '0.3.3';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
 export type ThemePalette = 'indigo' | 'emerald' | 'sky' | 'violet' | 'rose' | 'amber';

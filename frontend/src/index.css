@@ -15,6 +15,7 @@
   --text-secondary: #475569;
   --text-muted: #64748B;
   --accent: #6366F1;
+  --accent-on: #FFFFFF;
   --accent-hover: #4F46E5;
   --accent-soft: #EEF2FF;
   --danger: #F43F5E;
@@ -42,6 +43,7 @@ html.dark {
   --text-secondary: #C4C8D4;
   --text-muted: #8A8F9E;
   --accent: #818CF8;
+  --accent-on: #0C0D12;
   --accent-hover: #A5B4FC;
   --accent-soft: rgba(129, 140, 248, 0.14);
   --danger: #FB7185;

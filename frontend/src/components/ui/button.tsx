@@ -16,14 +16,14 @@ export function Button({
   const sizeClass = size === 'sm' ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs';
   const variantClass =
     variant === 'primary'
-      ? 'text-white transition-opacity hover:opacity-90'
+      ? 'transition-opacity hover:opacity-90'
       : variant === 'ghost'
         ? 'transition-colors hover:bg-[var(--bg-hover)]'
         : 'border transition-colors hover:bg-[var(--bg-hover)]';
 
   const variantStyle =
     variant === 'primary'
-      ? { background: 'var(--accent)' }
+      ? { background: 'var(--accent)', color: 'var(--accent-on, #FFFFFF)' }
       : variant === 'danger'
         ? { borderColor: 'var(--border)', color: 'var(--danger)' }
         : variant === 'ghost'

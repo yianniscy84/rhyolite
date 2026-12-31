@@ -2,6 +2,14 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [0.3.3] - 2026-12-31
+
+### Improvements
+- **Matching Edge Collapse Handles:** Added the matching floating collapse handle to the **Inspector** sidebar edge, and now hide top-bar sidebar buttons while their sidebars are already open on desktop.
+- **Decluttered Left Sidebar:** Removed the **Recent** list and redundant **Quick switch** row (`Ctrl+K` still works everywhere), merged **Files / Search / Tags / Tasks / Calendar / Graph** into one compact icon row, and flattened the Files toolbar to give your folders and notes much more vertical space.
+- **Dedicated Backup Tab & Refined Settings Colors:** Moved **Export .zip** and **Import .zip** into their own **Backup** tab in **Settings**, fixed inverted dark-mode surface layering inside the Settings modal, removed raw backticks from helper copy, and improved primary button text contrast in dark mode.
+- **Accurate Trash Confirmation Copy:** Deleting a note or folder now says it will be moved to Trash and can be restored from **Settings > Vault** instead of warning that it cannot be undone.
+
 ## [0.3.2] - 2026-12-31
 
 ### New Features
