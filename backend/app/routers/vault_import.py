@@ -274,7 +274,7 @@ async def import_vault_zip(
                     if dest.exists() and not existed:
                         dest.unlink(missing_ok=True)
                     raise
-                except Exception as exc:
+                except Exception:
                     if dest.exists() and not existed:
                         dest.unlink(missing_ok=True)
                     rejected += 1

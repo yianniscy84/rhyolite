@@ -189,8 +189,8 @@ class AuthManagerTests(unittest.TestCase):
     def test_multi_user_and_vault_dirs(self) -> None:
         self.auth.register_first_admin("alice", "alice-pass")
         bob = self.auth.add_user("bob", "bob-pass", role="member")
-        self.assertEqual(bob["vault_dir"], "bob")
-        self.assertEqual(self.auth.get_vault_dir("bob"), "bob")
+        self.assertEqual(bob["vault_dir"], "")
+        self.assertEqual(self.auth.get_vault_dir("bob"), "")
         self.assertEqual(self.auth.get_role("bob"), "member")
         self.assertTrue(self.auth.verify_credentials("bob", "bob-pass"))
         # Cannot delete last admin

@@ -2,6 +2,11 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [0.3.8] - 2026-12-31
+
+### Fixed
+- **CI Test & Lint Fixes:** Updated `LoginPage.test.tsx` for the `isNewRegistration` callback argument, updated legacy auth tests (`test_api.py`, `test_rhyolite.py`) for the per-vault ACL model, and fixed 2 `ruff` lint errors (`F401` in `main.py`, `F841` in `vault_import.py`).
+
 ## [0.3.7] - 2026-12-31
 
 ### Maintenance

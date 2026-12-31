@@ -31,7 +31,7 @@ describe('LoginPage', () => {
 
     await waitFor(() => {
       expect(api.login).toHaveBeenCalledWith('alice', 'secret123', true);
-      expect(onSuccess).toHaveBeenCalledWith('alice', 'admin');
+      expect(onSuccess).toHaveBeenCalledWith('alice', 'admin', false);
     });
   });
 
@@ -59,7 +59,7 @@ describe('LoginPage', () => {
 
     await waitFor(() => {
       expect(api.register).toHaveBeenCalledWith('admin', 'password123', true);
-      expect(onSuccess).toHaveBeenCalledWith('admin', 'admin');
+      expect(onSuccess).toHaveBeenCalledWith('admin', 'admin', true);
     });
   });
 

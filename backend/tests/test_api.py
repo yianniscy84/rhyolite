@@ -565,21 +565,27 @@ def test_first_run_register_disable_and_per_user_vaults(make_client):
         client.post("/api/auth/login", json={"username": "alice", "password": "alice-password"})
         assert client.put("/api/auth/settings", json={"allow_registration": False}).status_code == 200
 
-        # Admin creates bob with isolated vault subfolder "bob"
+        # Admin creates bob and grants bob access only to a dedicated "Bob" vault
         added = client.post(
             "/api/auth/users",
             json={"username": "bob", "password": "bob-password", "role": "member"},
         )
         assert added.status_code == 200
-        assert added.json()["user"]["vault_dir"] == "bob"
+        assert added.json()["user"]["vault_dir"] == ""
+        assert client.post("/api/vaults", json={"name": "Bob"}).status_code == 200
+        assert client.put(
+            "/api/auth/vault-permissions/Bob",
+            json={"default": "none", "users": {"bob": "write"}},
+        ).status_code == 200
+        assert client.post("/api/vaults/select", json={"name": "Alpha"}).status_code == 200
 
-        # Alice creates a note in her root Alpha vault
+        # Alice creates a note in her Alpha vault
         assert (
             client.post("/api/note", json={"path": "AliceOnly.md", "content": "secret"}).status_code
             == 200
         )
 
-        # Bob signs in and cannot see Alice's note
+        # Bob signs in and can only see his Bob vault (not Alice's note in Alpha)
         client.post("/api/auth/logout")
         assert (
             client.post("/api/auth/login", json={"username": "bob", "password": "bob-password"}).status_code
