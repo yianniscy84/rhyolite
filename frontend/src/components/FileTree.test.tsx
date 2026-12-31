@@ -186,6 +186,67 @@ describe('FileTree', () => {
     expect(screen.getByText('Old')).toBeInTheDocument();
   });
 
+  it('auto-expands a collapsed folder after hovering for 600ms while dragging', () => {
+    vi.useFakeTimers();
+    try {
+      const tree: TreeNode[] = [
+        {
+          type: 'folder',
+          name: 'Archive',
+          path: 'Archive',
+          children: [{ type: 'note', name: 'Old', path: 'Archive/Old.md' }],
+        },
+        { type: 'note', name: 'Home', path: 'Home.md' },
+      ];
+      render(
+        <FileTree
+          nodes={tree}
+          activePath={null}
+          onSelectNote={vi.fn()}
+          onCreateNote={vi.fn()}
+          onCreateFolder={vi.fn()}
+          onRename={vi.fn()}
+          onDelete={vi.fn()}
+          onMove={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByText('Archive'));
+      expect(screen.queryByText('Old')).toBeNull();
+
+      const dataTransfer = {
+        data: {} as Record<string, string>,
+        effectAllowed: '',
+        dropEffect: '',
+        types: ['text/rhyolite-path'],
+        setData(type: string, value: string) {
+          this.data[type] = value;
+        },
+        getData(type: string) {
+          return this.data[type] ?? '';
+        },
+      };
+      const archiveRow = screen
+        .getByText('Archive')
+        .closest('[draggable="true"]') as HTMLElement;
+      const ev = new Event('dragover', { bubbles: true, cancelable: true });
+      Object.assign(ev, { clientX: 80, clientY: 90, dataTransfer });
+      act(() => {
+        fireEvent(archiveRow, ev);
+      });
+      // Still collapsed before the delay ends
+      act(() => {
+        vi.advanceTimersByTime(599);
+      });
+      expect(screen.queryByText('Old')).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(screen.getByText('Old')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('highlights the parent folder and shows a pill when hovering a file row', () => {
     const onMove = vi.fn();
     const tree: TreeNode[] = [

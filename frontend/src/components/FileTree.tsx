@@ -56,6 +56,8 @@ export function FileTree({
   } | null>(null);
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
+  const expandTimerRef = useRef<number | null>(null);
+  const expandTargetRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!expandSignal) return;
@@ -81,9 +83,30 @@ export function FileTree({
     setExpanded((prev) => ({ ...prev, [path]: !isExpanded(path) }));
   };
 
+  const clearExpandTimer = () => {
+    if (expandTimerRef.current !== null) {
+      window.clearTimeout(expandTimerRef.current);
+      expandTimerRef.current = null;
+    }
+    expandTargetRef.current = null;
+  };
+
   const clearDragState = () => {
+    clearExpandTimer();
     setDragOverFolder(null);
     setDragPill(null);
+  };
+
+  const scheduleExpand = (folder: string) => {
+    if (!folder) return;
+    if (expandTargetRef.current === folder) return;
+    clearExpandTimer();
+    expandTargetRef.current = folder;
+    expandTimerRef.current = window.setTimeout(() => {
+      expandTimerRef.current = null;
+      expandTargetRef.current = null;
+      setExpanded((prev) => (prev[folder] === false ? { ...prev, [folder]: true } : prev));
+    }, 600);
   };
 
   const parentFolder = (path: string) => {
@@ -93,6 +116,7 @@ export function FileTree({
 
   const showDragTarget = (e: React.DragEvent, folder: string) => {
     setDragOverFolder(folder);
+    scheduleExpand(folder);
     setDragPill({
       label: folder || t('sidebarPanels.root'),
       left: e.clientX + 12,
