@@ -240,6 +240,8 @@ export interface ConsistencyReport {
   duplicate_stems: ConsistencyDuplicateStem[];
   orphaned_notes_count: number;
   orphaned_notes: string[];
+  orphaned_attachments_count: number;
+  orphaned_attachments: SpaceFileItem[];
   empty_folders_count: number;
   empty_folders: string[];
   index_drift_count: number;

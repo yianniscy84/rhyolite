@@ -192,7 +192,10 @@ export function QuickSwitcher({
           <Search size={16} style={{ color: 'var(--text-muted)' }} />
           <input
             ref={inputRef}
+            id="quick-switcher-input"
+            name="quickSwitcher"
             type="text"
+            aria-label="Find a note or run a command"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Find a note or run a command..."

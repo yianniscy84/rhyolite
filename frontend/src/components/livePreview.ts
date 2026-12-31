@@ -62,16 +62,26 @@ class ImageWidget extends WidgetType {
   constructor(
     readonly src: string,
     readonly alt: string,
+    readonly from: number,
+    readonly to: number,
     readonly width?: string,
+    readonly isWikilinkEmbed = false,
   ) {
     super();
   }
 
   eq(other: ImageWidget): boolean {
-    return other.src === this.src && other.alt === this.alt && other.width === this.width;
+    return (
+      other.src === this.src &&
+      other.alt === this.alt &&
+      other.width === this.width &&
+      other.from === this.from &&
+      other.to === this.to &&
+      other.isWikilinkEmbed === this.isWikilinkEmbed
+    );
   }
 
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement('div');
     wrap.className = 'cm-lp-image-wrap';
     const img = document.createElement('img');
@@ -81,11 +91,76 @@ class ImageWidget extends WidgetType {
     img.className = 'cm-lp-image';
     if (this.width) img.style.maxWidth = `${this.width}px`;
     wrap.appendChild(img);
+
+    if (!view.state.readOnly) {
+      const actions = document.createElement('div');
+      actions.className = 'cm-lp-image-actions';
+
+      const stop = (e: Event) => {
+        e.preventDefault();
+        e.stopPropagation();
+      };
+
+      if (this.isWikilinkEmbed) {
+        const presets: Array<{ label: string; value: string | null }> = [
+          { label: 'S', value: '320' },
+          { label: 'M', value: '560' },
+          { label: 'Full', value: null },
+        ];
+        for (const preset of presets) {
+          const isCurrent = (preset.value ?? undefined) === this.width;
+          const sizeBtn = document.createElement('button');
+          sizeBtn.type = 'button';
+          sizeBtn.className = `cm-lp-image-action-btn${isCurrent ? ' is-active' : ''}`;
+          sizeBtn.textContent = preset.label;
+          sizeBtn.title = preset.value ? `Resize to ${preset.value}px` : 'Reset to full width';
+          sizeBtn.addEventListener('mousedown', stop);
+          sizeBtn.addEventListener('click', (e) => {
+            stop(e);
+            const nextEmbed = preset.value
+              ? `![[${this.alt}|${preset.value}]]`
+              : `![[${this.alt}]]`;
+            view.dispatch({
+              changes: { from: this.from, to: this.to, insert: nextEmbed },
+            });
+            view.focus();
+          });
+          actions.appendChild(sizeBtn);
+        }
+      }
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cm-lp-image-remove';
+      btn.title = 'Remove image from note';
+      btn.setAttribute('aria-label', 'Remove image from note');
+      btn.textContent = '×';
+      btn.addEventListener('mousedown', stop);
+      btn.addEventListener('click', (e) => {
+        stop(e);
+        const doc = view.state.doc;
+        const line = doc.lineAt(this.from);
+        let delFrom = this.from;
+        let delTo = this.to;
+        if (line.text.trim() === doc.sliceString(this.from, this.to).trim()) {
+          delFrom = line.from;
+          delTo = line.number < doc.lines ? line.to + 1 : line.to;
+          if (line.number === doc.lines && line.from > 0) {
+            delFrom = line.from - 1;
+          }
+        }
+        view.dispatch({ changes: { from: delFrom, to: delTo, insert: '' } });
+        view.focus();
+      });
+      actions.appendChild(btn);
+      wrap.appendChild(actions);
+    }
     return wrap;
   }
 
-  ignoreEvent(): boolean {
-    return false;
+  ignoreEvent(event: Event): boolean {
+    const target = event.target as HTMLElement | null;
+    return Boolean(target?.closest('.cm-lp-image-actions'));
   }
 }
 
@@ -95,6 +170,10 @@ const italicMark = Decoration.mark({ class: 'cm-lp-italic' });
 const strikeMark = Decoration.mark({ class: 'cm-lp-strike' });
 const codeMark = Decoration.mark({ class: 'cm-lp-code' });
 const tagMark = Decoration.mark({ class: 'cm-lp-tag' });
+
+const codeBlockLineDeco = Decoration.line({ class: 'cm-lp-codeblock' });
+const codeBlockStartDeco = Decoration.line({ class: 'cm-lp-codeblock cm-lp-codeblock-start' });
+const codeBlockEndDeco = Decoration.line({ class: 'cm-lp-codeblock cm-lp-codeblock-end' });
 
 function headingLineDeco(level: number): Decoration {
   return Decoration.line({ class: `cm-lp-h${level}` });
@@ -142,10 +221,19 @@ function buildDecorations(view: EditorView): DecorationSet {
     if (ln <= frontmatterEndLine) continue;
 
     if (/^\s*(```|~~~)/.test(text)) {
-      inFence = !inFence;
+      if (!inFence) {
+        inFence = true;
+        push(line.from, line.from, codeBlockStartDeco);
+      } else {
+        inFence = false;
+        push(line.from, line.from, codeBlockEndDeco);
+      }
       continue;
     }
-    if (inFence) continue;
+    if (inFence) {
+      push(line.from, line.from, codeBlockLineDeco);
+      continue;
+    }
 
     const isActive = activeLines.has(ln);
 
@@ -210,7 +298,11 @@ function buildDecorations(view: EditorView): DecorationSet {
       const width = widthRaw && /^\d+$/.test(widthRaw) ? widthRaw : undefined;
       if (/\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(filePath)) {
         const src = `/api/attachment?path=${encodeURIComponent(filePath)}`;
-        push(start, end, Decoration.replace({ widget: new ImageWidget(src, filePath, width) }));
+        push(
+          start,
+          end,
+          Decoration.replace({ widget: new ImageWidget(src, filePath, start, end, width, true) }),
+        );
       }
     }
 
@@ -226,7 +318,7 @@ function buildDecorations(view: EditorView): DecorationSet {
       const src = /^(https?:|data:|\/api\/)/i.test(rawUrl)
         ? rawUrl
         : `/api/attachment?path=${encodeURIComponent(rawUrl.replace(/^\.\//, ''))}`;
-      push(start, end, Decoration.replace({ widget: new ImageWidget(src, alt) }));
+      push(start, end, Decoration.replace({ widget: new ImageWidget(src, alt, start, end) }));
     }
 
     // Wikilinks: [[Target]] or [[Target|Alias]]

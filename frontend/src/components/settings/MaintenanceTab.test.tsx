@@ -117,6 +117,8 @@ describe('MaintenanceTab', () => {
       duplicate_stems: [],
       orphaned_notes_count: 0,
       orphaned_notes: [],
+      orphaned_attachments_count: 1,
+      orphaned_attachments: [{ path: 'Attachments/unused.png', bytes: 2048 }],
       empty_folders_count: 0,
       empty_folders: [],
       index_drift_count: 0,

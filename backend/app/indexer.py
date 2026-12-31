@@ -175,6 +175,11 @@ class VaultIndex:
     def __init__(self, vault_dir: Path) -> None:
         self.vault_dir = vault_dir.resolve()
         self._lock = threading.RLock()
+        self._reindex_state_lock = threading.Lock()
+        self._reindexing = False
+        self._reindex_pending = False
+        self._reindex_event = threading.Event()
+        self._reindex_event.set()
         self.notes: dict[str, NoteRecord] = {}
         self.by_stem: dict[str, list[str]] = {}
         self.by_path_no_ext: dict[str, str] = {}
@@ -362,47 +367,87 @@ class VaultIndex:
                 self._rebuild_relations()
 
     def reindex(self) -> None:
-        with self._lock:
-            self.vault_dir.mkdir(parents=True, exist_ok=True)
-            notes: dict[str, NoteRecord] = {}
-            attachments: list[str] = []
-            attachments_by_name: dict[str, list[str]] = {}
-            folders: list[tuple[str, ...]] = []
+        """Scan the vault outside self._lock and coalesce concurrent reindex calls."""
+        with self._reindex_state_lock:
+            if self._reindexing:
+                self._reindex_pending = True
+                wait_event = self._reindex_event
+                is_owner = False
+            else:
+                self._reindexing = True
+                self._reindex_pending = False
+                self._reindex_event = threading.Event()
+                wait_event = self._reindex_event
+                is_owner = True
 
-            for root, dirs, files in os.walk(self.vault_dir):
-                # Prune hidden / ignored directories in-place
-                root_path = Path(root)
-                rel_root = root_path.relative_to(self.vault_dir) if root_path != self.vault_dir else Path()
-                if root_path != self.vault_dir:
-                    folders.append(rel_root.parts)
-                dirs[:] = sorted(
-                    d
-                    for d in dirs
-                    if d not in IGNORED_DIRS
-                    and not d.startswith(".")
-                    and not is_path_user_ignored(rel_root / d, self.custom_ignored_low)
-                )
-                for fname in sorted(files):
-                    if fname.startswith("."):
-                        continue
-                    full = root_path / fname
-                    rel = full.relative_to(self.vault_dir)
-                    if self._is_ignored(rel):
-                        continue
-                    if fname.lower().endswith(".md"):
-                        rec = self._parse_file(full)
-                        if rec is not None:
-                            notes[rec.path] = rec
-                    else:
-                        rel_str = rel.as_posix()
-                        attachments.append(rel_str)
-                        attachments_by_name.setdefault(fname.lower(), []).append(rel_str)
+        if not is_owner:
+            # Wait for the active scan to finish instead of piling up duplicate disk walks.
+            wait_event.wait(timeout=30.0)
+            return
 
-            self.notes = notes
-            self.attachments = attachments
-            self.attachments_by_name = attachments_by_name
-            self.empty_folders = folders
-            self._rebuild_relations()
+        try:
+            while True:
+                with self._lock:
+                    ignored_low = list(self.custom_ignored_low)
+
+                self.vault_dir.mkdir(parents=True, exist_ok=True)
+                notes: dict[str, NoteRecord] = {}
+                attachments: list[str] = []
+                attachments_by_name: dict[str, list[str]] = {}
+                folders: list[tuple[str, ...]] = []
+
+                for root, dirs, files in os.walk(self.vault_dir):
+                    # Prune hidden / ignored directories in-place (no lock held during disk I/O)
+                    root_path = Path(root)
+                    rel_root = root_path.relative_to(self.vault_dir) if root_path != self.vault_dir else Path()
+                    if root_path != self.vault_dir:
+                        folders.append(rel_root.parts)
+                    dirs[:] = sorted(
+                        d
+                        for d in dirs
+                        if d not in IGNORED_DIRS
+                        and not d.startswith(".")
+                        and not is_path_user_ignored(rel_root / d, ignored_low)
+                    )
+                    for fname in sorted(files):
+                        if fname.startswith("."):
+                            continue
+                        full = root_path / fname
+                        rel = full.relative_to(self.vault_dir)
+                        if any(part in IGNORED_DIRS or part.startswith(".") for part in rel.parts):
+                            continue
+                        if is_path_user_ignored(rel, ignored_low):
+                            continue
+                        if fname.lower().endswith(".md"):
+                            rec = self._parse_file(full)
+                            if rec is not None:
+                                notes[rec.path] = rec
+                        else:
+                            rel_str = rel.as_posix()
+                            attachments.append(rel_str)
+                            attachments_by_name.setdefault(fname.lower(), []).append(rel_str)
+
+                # Atomic swap under lock so reads never block on slow disk I/O
+                with self._lock:
+                    self.notes = notes
+                    self.attachments = attachments
+                    self.attachments_by_name = attachments_by_name
+                    self.empty_folders = folders
+                    self._rebuild_relations()
+
+                with self._reindex_state_lock:
+                    if self._reindex_pending:
+                        self._reindex_pending = False
+                        continue
+                    self._reindexing = False
+                    self._reindex_event.set()
+                    break
+        except BaseException:
+            with self._reindex_state_lock:
+                self._reindexing = False
+                self._reindex_pending = False
+                self._reindex_event.set()
+            raise
 
     def _find_snippet(self, lines: list[str], target: str) -> str:
         t_low = target.lower()

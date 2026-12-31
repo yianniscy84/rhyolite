@@ -44,6 +44,7 @@ interface MarkdownPreviewProps {
   onOpenImage?: (src: string, alt: string) => void;
   onOpenDiagram?: (diagram: DiagramLightboxData) => void;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
+  onScrollRatio?: (ratio: number) => void;
 }
 
 function renderPropertyValue(value: unknown, onSelectTag: (tag: string) => void) {
@@ -126,6 +127,7 @@ export function MarkdownPreview({
   onOpenImage,
   onOpenDiagram,
   scrollContainerRef,
+  onScrollRatio,
 }: MarkdownPreviewProps) {
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const diagramMapRef = useRef<Map<string, DiagramLightboxData>>(new Map());
@@ -191,7 +193,6 @@ export function MarkdownPreview({
               expandBtn.className = 'mermaid-expand-btn';
               expandBtn.setAttribute('aria-label', `Expand ${title}`);
               expandBtn.setAttribute('title', 'Expand diagram');
-              expandBtn.tabIndex = -1;
               expandBtn.innerHTML =
                 '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg><span>Expand</span>';
               wrapper.appendChild(expandBtn);
@@ -346,7 +347,17 @@ export function MarkdownPreview({
   };
 
   return (
-    <div ref={scrollContainerRef} className="h-full overflow-y-auto">
+    <div
+      ref={scrollContainerRef}
+      className="h-full overflow-y-auto"
+      onScroll={(e) => {
+        if (!onScrollRatio) return;
+        const el = e.currentTarget;
+        const max = el.scrollHeight - el.clientHeight;
+        if (max <= 0) return;
+        onScrollRatio(el.scrollTop / max);
+      }}
+    >
       <div className="markdown-preview" onClick={handleClick} onKeyDown={handleKeyDown}>
         {fmEntries.length > 0 && (
           <div className="mb-5">

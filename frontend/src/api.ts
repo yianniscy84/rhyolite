@@ -337,4 +337,17 @@ export const api = {
     }),
   checkVaultIntegrity: () =>
     request<IntegrityReport>('/api/vault/maintenance/integrity'),
+  trashMaintenanceAttachment: (path: string) =>
+    request<{ trashed: string; path: string }>('/api/vault/maintenance/trash-attachment', {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    }),
+  trashMaintenanceAttachments: (paths: string[]) =>
+    request<{ trashed_count: number; trashed: string[]; skipped: string[] }>(
+      '/api/vault/maintenance/trash-attachments',
+      {
+        method: 'POST',
+        body: JSON.stringify({ paths }),
+      },
+    ),
 };
