@@ -10,7 +10,7 @@ import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/lang
 import { languages } from '@codemirror/language-data';
 import { searchKeymap } from '@codemirror/search';
 import { EditorState } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers as cmLineNumbers } from '@codemirror/view';
+import { EditorView, drawSelection, keymap, lineNumbers as cmLineNumbers } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import {
   Bold,
@@ -233,6 +233,7 @@ export function MarkdownEditor({
       EditorView.editable.of(!readOnly),
       EditorView.contentAttributes.of({ spellcheck: spellcheck ? 'true' : 'false' }),
       history(),
+      drawSelection(),
       EditorView.lineWrapping,
       EditorState.tabSize.of(tabSize),
       indentUnit.of(' '.repeat(tabSize)),

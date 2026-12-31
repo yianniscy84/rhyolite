@@ -298,6 +298,7 @@ h1, h2, h3 {
 .cm-editor .cm-content {
   font-family: inherit;
   line-height: inherit;
+  caret-color: var(--accent);
   max-width: var(--content-max-width, 780px);
   margin: 0 auto;
 }
