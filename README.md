@@ -9,12 +9,11 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/version-0.3.6-6366f1?style=flat-square" alt="Version 0.3.6" />
+  <img src="https://img.shields.io/badge/version-0.3.7-6366f1?style=flat-square" alt="Version 0.3.7" />
   <img src="https://img.shields.io/badge/license-AGPL--3.0-8b5cf6?style=flat-square" alt="License AGPL-3.0" />
   <img src="https://img.shields.io/badge/python-3.12+-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.12+" />
   <img src="https://img.shields.io/badge/react-19-087ea4?style=flat-square&logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/docker-ready-2496ed?style=flat-square&logo=docker&logoColor=white" alt="Docker Ready" />
-  <img src="https://img.shields.io/badge/Home%20Assistant-Add--on-18bcf2?style=flat-square&logo=homeassistant&logoColor=white" alt="Home Assistant Add-on" />
 </p>
 
 <p>
@@ -36,7 +35,7 @@
 Obsidian is great on the desktop, yet accessing your vault from another machine usually means streaming a full desktop app or syncing notes into a database-backed alternative. **Rhyolite** gives you a fast, browser-native window straight into the folders you already own:
 
 - **No lock-in:** Edit a note in Rhyolite and Obsidian sees it immediately. Rename a file in Obsidian and Rhyolite picks it up.
-- **No extra stack:** Runs as a single container with Docker Compose or as a Home Assistant OS add-on, with a lightweight PWA service worker for faster repeat loads.
+- **No extra stack:** Runs as a single container with Docker Compose, with a lightweight PWA service worker for faster repeat loads.
 - **Safe by default:** Atomic writes with `expected_mtime` conflict detection, in-app multi-user authentication with per-user vault isolation, upload/header hardening, and a fail-closed `READ_ONLY` mode.
 
 ---
@@ -80,8 +79,8 @@ Obsidian is great on the desktop, yet accessing your vault from another machine 
       Dark, Light, and System themes synced per vault to <code>.rhyolite/settings.json</code>, with resizable sidebars remembered per browser.
     </td>
     <td width="50%" valign="top">
-      <h4>Auth, Users & HAOS</h4>
-      In-app first-run admin setup with <code>scrypt</code>-hashed accounts in <code>/data/auth.json</code>, <strong>Admin</strong> / <strong>Member</strong> roles, isolated vault folders per user, toggles in <strong>Settings &gt; Security</strong> to disable sign-in or allow/block self-registration, HMAC-SHA256 <code>HttpOnly</code> cookies with login rate limiting and logout revocation, fail-closed <code>READ_ONLY</code> mode, and HAOS add-on manifests (port <code>8090</code>).
+      <h4>Auth, Users & Permissions</h4>
+      In-app first-run admin setup with <code>scrypt</code>-hashed accounts in <code>/data/auth.json</code>, <strong>Admin</strong> / <strong>Member</strong> roles, per-vault permissions (<strong>Hidden</strong>, <strong>Read only</strong>, <strong>Read &amp; write</strong>), toggles in <strong>Settings &gt; Security</strong> to disable sign-in or allow/block self-registration, HMAC-SHA256 <code>HttpOnly</code> cookies with login rate limiting and logout revocation, and fail-closed <code>READ_ONLY</code> mode.
     </td>
   </tr>
 </table>
@@ -99,7 +98,7 @@ Obsidian is great on the desktop, yet accessing your vault from another machine 
    cd rhyolite
    ```
 
-2. **Customize [docker-compose.yml](docker-compose.yml)** if needed. By default it runs in multi-vault mode (`VAULTS_DIR=/data/vaults`), mounts `./vaults` and `./sample_vault` (as `Sample`), and stores auth state and signing secret in the `rhyolite_data` volume (`/data/auth.json`, `/data/auth_secret`).
+2. **Customize [docker-compose.yml](docker-compose.yml)** if needed. By default it runs in multi-vault mode (`VAULTS_DIR=/data/vaults`), mounts `./vaults`, and stores auth state and signing secret in the `rhyolite_data` volume (`/data/auth.json`, `/data/auth_secret`).
 
 3. **Build and start:**
 
@@ -107,13 +106,9 @@ Obsidian is great on the desktop, yet accessing your vault from another machine 
    docker compose up -d --build
    ```
 
-4. **Open** [http://localhost:8090](http://localhost:8090) in your browser and create your first **Admin** account. You can add users, assign vault subfolders, allow/block self-registration, or turn login off anytime under **Settings > Security**.
+4. **Open** [http://localhost:8090](http://localhost:8090) in your browser and create your first **Admin** account. You can allow/block self-registration, manage per-vault permissions, or turn login off anytime under **Settings > Security**.
 
 > **Tip:** To mount your own Obsidian vault, add it under `/data/vaults/<VaultName>` in `docker-compose.yml`, or switch to single-vault mode with `VAULT_DIR=/data/vault`.
-
-### Home Assistant OS Add-on
-
-Rhyolite ships ready for Home Assistant OS (`config.yaml`, `run.sh`, `translations/en.yaml`) with direct LAN port access (`ingress: false`, port `8090`), hot backups enabled, and default vault directory `/share/rhyolite`. On first boot with an empty `/share/rhyolite`, Rhyolite automatically seeds a **Sample** vault so you can explore right away.
 
 ---
 

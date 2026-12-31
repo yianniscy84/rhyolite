@@ -2,6 +2,11 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [0.3.7] - 2026-12-31
+
+### Maintenance
+- **Pure Docker Repository:** Removed HAOS-specific files (`config.yaml`, `DOCS.md`, `translations/`), stripped `/data/options.json` loading from `run.sh`, and removed HAOS references from `Dockerfile`, `README.md`, and `CONTRIBUTING.md`.
+
 ## [0.3.6] - 2026-12-31
 
 ### Improvements
