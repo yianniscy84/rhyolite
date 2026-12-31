@@ -36,7 +36,7 @@
     "title": "Ρυθμίσεις",
     "close": "Κλείσιμο ρυθμίσεων",
     "syncedHint": "Συγχρονίζεται στο .rhyolite/settings.json μέσα στο vault σας.",
-    "readOnlyHint": "Vault μόνο ανάγνωσης: οι αλλαγές ισχύουν μόνο σε αυτόν τον browser.",
+    "readOnlyHint": "Vault μόνο ανάγνωσης: οι ρυθμίσεις δεν μπορούν να αλλάξουν.",
     "tabs": {
       "appearance": "Εμφάνιση",
       "editor": "Επεξεργαστής",
@@ -177,13 +177,22 @@
     "newPassword": "Νέος κωδικός (προαιρετικό)",
     "currentPasswordRequired": "Τρέχων κωδικός (απαιτείται)",
     "saveChanges": "Αποθήκευση αλλαγών",
-    "usersTitle": "Χρήστες & φάκελοι vault",
-    "subfolderPlaceholder": "Υποφάκελος (κενό = root)",
-    "resetPasswordPlaceholder": "Επαναφορά κωδικού (προαιρετικό)",
-    "passwordShortPlaceholder": "Κωδικός (6+ χαρακτήρες)",
-    "vaultSubfolderPlaceholder": "Υποφάκελος vault (προεπιλογή: username)",
+    "usersTitle": "Χρήστες",
+    "resetPasswordLabel": "Επαναφορά κωδικού (προαιρετικό)",
+    "resetPasswordKeepHint": "Αφήστε κενό για διατήρηση του τρέχοντος",
+    "roleLabel": "Ρόλος",
     "member": "Μέλος",
     "admin": "Διαχειριστής",
-    "add": "Προσθήκη"
+    "save": "Αποθήκευση",
+    "cancel": "Ακύρωση",
+    "vaultPermissionsTitle": "Δικαιώματα vaults",
+    "vaultPermissionsHint": "Ορίστε ποια vaults είναι κρυφά, μόνο για ανάγνωση ή κοινόχρηστα για κάθε μέλος. Οι διαχειριστές έχουν πάντα πλήρη πρόσβαση.",
+    "vaultPermissionsEmpty": "Δεν υπάρχουν ακόμη μέλη. Ενεργοποιήστε την εγγραφή παραπάνω για να εγγραφούν χρήστες.",
+    "vaultPermissionsNoVaults": "Δεν βρέθηκαν vaults στον φάκελο VAULTS_DIR.",
+    "vaultPermissionsDefault": "Προεπιλεγμένη πρόσβαση",
+    "vaultAccessUseDefault": "Προεπιλογή",
+    "vaultAccessNone": "Κρυφό",
+    "vaultAccessRead": "Μόνο ανάγνωση",
+    "vaultAccessWrite": "Ανάγνωση & εγγραφή"
   }
 }

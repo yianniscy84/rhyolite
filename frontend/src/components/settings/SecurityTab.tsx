@@ -1,8 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pencil, Trash2, UserPlus } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { api } from '../../api';
-import type { AuthRole, AuthStatus, AuthUser } from '../../types';
+import type {
+  AuthRole,
+  AuthStatus,
+  AuthUser,
+  VaultAccessLevel,
+  VaultAccessRule,
+  VaultPermissionsResponse,
+} from '../../types';
+import { Button } from '../ui/button';
+import { Field } from '../ui/field';
+import { Input } from '../ui/input';
+import { Select } from '../ui/select';
 
 interface SecurityTabProps {
   authUser: string | null;
@@ -23,6 +34,7 @@ export function SecurityTab({
 }: SecurityTabProps) {
   const { t } = useTranslation();
   const [users, setUsers] = useState<AuthUser[]>([]);
+  const [vaultPerms, setVaultPerms] = useState<VaultPermissionsResponse | null>(null);
   const [secError, setSecError] = useState<string | null>(null);
   const [secNotice, setSecNotice] = useState<string | null>(null);
   const [secBusy, setSecBusy] = useState(false);
@@ -33,14 +45,8 @@ export function SecurityTab({
   const [credNewUsername, setCredNewUsername] = useState('');
   const [credNewPassword, setCredNewPassword] = useState('');
 
-  const [newUserName, setNewUserName] = useState('');
-  const [newUserPass, setNewUserPass] = useState('');
-  const [newUserRole, setNewUserRole] = useState<AuthRole>('member');
-  const [newUserVaultDir, setNewUserVaultDir] = useState('');
-
   const [editingUser, setEditingUser] = useState<string | null>(null);
   const [editRole, setEditRole] = useState<AuthRole>('member');
-  const [editVaultDir, setEditVaultDir] = useState('');
   const [editNewPass, setEditNewPass] = useState('');
 
   const isAdmin = !authEnabled || authRole === 'admin';
@@ -56,10 +62,27 @@ export function SecurityTab({
       .catch(() => {
         if (active) setUsers([]);
       });
+    api
+      .getVaultPermissions()
+      .then((res) => {
+        if (active) setVaultPerms(res);
+      })
+      .catch(() => {
+        if (active) setVaultPerms(null);
+      });
     return () => {
       active = false;
     };
   }, [isAdmin, authEnabled]);
+
+  const refreshVaultPermissions = async () => {
+    try {
+      const res = await api.getVaultPermissions();
+      setVaultPerms(res);
+    } catch {
+      setVaultPerms(null);
+    }
+  };
 
   const handleToggleRegistration = async (nextAllowed: boolean) => {
     setSecError(null);
@@ -134,38 +157,10 @@ export function SecurityTab({
       if (isAdmin) {
         const res = await api.listUsers();
         setUsers(res.users);
+        await refreshVaultPermissions();
       }
     } catch (err) {
       setSecError(err instanceof Error ? err.message : 'Failed to update credentials.');
-    } finally {
-      setSecBusy(false);
-    }
-  };
-
-  const handleAddUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSecError(null);
-    setSecNotice(null);
-    if (!newUserName.trim() || newUserPass.length < 6) {
-      setSecError('Enter a username and a password of at least 6 characters.');
-      return;
-    }
-    setSecBusy(true);
-    try {
-      const res = await api.createUser(
-        newUserName.trim(),
-        newUserPass,
-        newUserRole,
-        newUserVaultDir.trim() || undefined,
-      );
-      setUsers(res.users);
-      setNewUserName('');
-      setNewUserPass('');
-      setNewUserRole('member');
-      setNewUserVaultDir('');
-      setSecNotice('User added.');
-    } catch (err) {
-      setSecError(err instanceof Error ? err.message : 'Failed to add user.');
     } finally {
       setSecBusy(false);
     }
@@ -178,6 +173,7 @@ export function SecurityTab({
     try {
       const res = await api.deleteUser(username);
       setUsers(res.users);
+      await refreshVaultPermissions();
       setSecNotice(`Removed ${username}.`);
     } catch (err) {
       setSecError(err instanceof Error ? err.message : 'Failed to remove user.');
@@ -189,7 +185,6 @@ export function SecurityTab({
   const startEditUser = (u: AuthUser) => {
     setEditingUser(u.username);
     setEditRole(u.role);
-    setEditVaultDir(u.vault_dir ?? '');
     setEditNewPass('');
     setSecError(null);
     setSecNotice(null);
@@ -202,15 +197,30 @@ export function SecurityTab({
     try {
       const res = await api.updateUser(username, {
         role: editRole,
-        vault_dir: editVaultDir.trim(),
         new_password: editNewPass || undefined,
       });
       setUsers(res.users);
       setEditingUser(null);
       setEditNewPass('');
+      await refreshVaultPermissions();
       setSecNotice(`Updated ${username}.`);
     } catch (err) {
       setSecError(err instanceof Error ? err.message : 'Failed to update user.');
+    } finally {
+      setSecBusy(false);
+    }
+  };
+
+  const handleSaveVaultRule = async (vaultName: string, rule: VaultAccessRule) => {
+    setSecError(null);
+    setSecNotice(null);
+    setSecBusy(true);
+    try {
+      const updated = await api.updateVaultPermissions(vaultName, rule);
+      setVaultPerms(updated);
+      setSecNotice(`Updated permissions for ${vaultName}.`);
+    } catch (err) {
+      setSecError(err instanceof Error ? err.message : 'Failed to update vault permissions.');
     } finally {
       setSecBusy(false);
     }
@@ -270,40 +280,33 @@ export function SecurityTab({
 
           {authEnabled ? (
             <div className="flex flex-col gap-2 sm:flex-row">
-              <input
+              <Input
+                surface="sidebar"
                 type="password"
                 autoComplete="current-password"
                 disabled={readOnly || secBusy}
                 value={disablePassword}
                 onChange={(e) => setDisablePassword(e.target.value)}
                 placeholder={t('security.confirmPasswordOff')}
-                className="min-w-0 flex-1 rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
-                style={{
-                  background: 'var(--bg-sidebar)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text-primary)',
-                }}
+                className="min-w-0 flex-1"
               />
-              <button
-                type="button"
+              <Button
+                variant="danger"
                 disabled={readOnly || secBusy}
                 onClick={() => void handleToggleAuth(false)}
-                className="shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
-                style={{ borderColor: 'var(--border)', color: 'var(--danger)' }}
+                className="shrink-0"
               >
                 {t('security.turnOffLogin')}
-              </button>
+              </Button>
             </div>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="primary"
               disabled={readOnly || secBusy}
               onClick={() => void handleToggleAuth(true)}
-              className="rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-              style={{ background: 'var(--accent)' }}
             >
               {t('security.turnOnLogin')}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -321,18 +324,15 @@ export function SecurityTab({
               {allowRegistration ? t('security.allowRegistrationOnHint') : t('security.allowRegistrationOffHint')}
             </div>
           </div>
-          <button
-            type="button"
+          <Button
+            variant={allowRegistration ? 'danger' : 'secondary'}
             disabled={readOnly || secBusy}
             onClick={() => void handleToggleRegistration(!allowRegistration)}
-            className="shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
-            style={{
-              borderColor: 'var(--border)',
-              color: allowRegistration ? 'var(--danger)' : 'var(--accent)',
-            }}
+            className="shrink-0"
+            style={!allowRegistration ? { color: 'var(--accent)' } : undefined}
           >
             {allowRegistration ? t('security.blockRegistration') : t('security.allowRegistrationAction')}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -346,242 +346,317 @@ export function SecurityTab({
             {t('security.updateMyAccount', { username: authUser })}
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
-            <input
+            <Input
+              surface="sidebar"
               type="text"
               disabled={readOnly || secBusy}
               value={credNewUsername}
               onChange={(e) => setCredNewUsername(e.target.value)}
               placeholder={t('security.newUsername')}
-              className="rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
-              style={{
-                background: 'var(--bg-sidebar)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-primary)',
-              }}
             />
-            <input
+            <Input
+              surface="sidebar"
               type="password"
               autoComplete="new-password"
               disabled={readOnly || secBusy}
               value={credNewPassword}
               onChange={(e) => setCredNewPassword(e.target.value)}
               placeholder={t('security.newPassword')}
-              className="rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
-              style={{
-                background: 'var(--bg-sidebar)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-primary)',
-              }}
             />
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <input
+            <Input
+              surface="sidebar"
               type="password"
               autoComplete="current-password"
               disabled={readOnly || secBusy}
               value={credCurrentPassword}
               onChange={(e) => setCredCurrentPassword(e.target.value)}
               placeholder={t('security.currentPasswordRequired')}
-              className="min-w-0 flex-1 rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
-              style={{
-                background: 'var(--bg-sidebar)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-primary)',
-              }}
+              className="min-w-0 flex-1"
             />
-            <button
+            <Button
               type="submit"
+              variant="primary"
               disabled={readOnly || secBusy}
-              className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-              style={{ background: 'var(--accent)' }}
+              className="shrink-0"
             >
               {t('security.saveChanges')}
-            </button>
+            </Button>
           </div>
         </form>
       )}
 
       {isAdmin && (
-        <div
+        <section
           className="space-y-3 rounded-lg border p-3.5"
           style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
         >
-          <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-            {t('security.usersTitle')}
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+              {t('security.usersTitle')}
+            </div>
+            <span
+              className="rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums"
+              style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+            >
+              {users.length}
+            </span>
           </div>
+
           <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-            {users.map((u) => (
-              <div key={u.username} className="py-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span style={{ color: 'var(--text-primary)' }}>{u.username}</span>
-                    <span
-                      className="rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase"
+            {users.map((u) => {
+              const isEditing = editingUser === u.username;
+              return (
+                <div key={u.username} className="py-2.5 first:pt-1 last:pb-0">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className="truncate font-medium"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {u.username}
+                      </span>
+                      <span
+                        className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase"
+                        style={{
+                          background:
+                            u.role === 'admin' ? 'var(--accent-surface)' : 'var(--bg-elevated)',
+                          color: u.role === 'admin' ? 'var(--accent-fg)' : 'var(--text-muted)',
+                        }}
+                      >
+                        {u.role}
+                      </span>
+                    </div>
+                    {!readOnly && (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Edit ${u.username}`}
+                          aria-expanded={isEditing}
+                          disabled={secBusy}
+                          onClick={() => (isEditing ? setEditingUser(null) : startEditUser(u))}
+                          className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                          style={{
+                            background: isEditing ? 'var(--accent-surface)' : undefined,
+                            color: isEditing ? 'var(--accent-fg)' : 'var(--text-muted)',
+                          }}
+                        >
+                          <Pencil size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${u.username}`}
+                          disabled={secBusy}
+                          onClick={() => void handleDeleteUser(u.username)}
+                          className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {isEditing && (
+                    <div
+                      className="mt-2.5 space-y-3 rounded-lg border p-3"
                       style={{
-                        background: u.role === 'admin' ? 'var(--accent-surface)' : 'var(--bg-elevated)',
-                        color: u.role === 'admin' ? 'var(--accent-fg)' : 'var(--text-muted)',
+                        background: 'var(--bg-sidebar)',
+                        borderColor: 'var(--border)',
                       }}
                     >
-                      {u.role}
-                    </span>
-                    <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                      {u.vault_dir ? `/${u.vault_dir}` : '/ (root)'}
-                    </span>
-                  </div>
-                  {!readOnly && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Edit ${u.username}`}
-                        disabled={secBusy}
-                        onClick={() =>
-                          editingUser === u.username ? setEditingUser(null) : startEditUser(u)
-                        }
-                        className="rounded p-1 transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <Pencil size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${u.username}`}
-                        disabled={secBusy}
-                        onClick={() => void handleDeleteUser(u.username)}
-                        className="rounded p-1 transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <Field
+                          htmlFor={`edit-role-${u.username}`}
+                          label={t('security.roleLabel')}
+                        >
+                          <Select
+                            id={`edit-role-${u.username}`}
+                            surface="base"
+                            disabled={secBusy}
+                            value={editRole}
+                            onChange={(e) => setEditRole(e.target.value as AuthRole)}
+                          >
+                            <option value="member">{t('security.member')}</option>
+                            <option value="admin">{t('security.admin')}</option>
+                          </Select>
+                        </Field>
+                        <Field
+                          htmlFor={`edit-pass-${u.username}`}
+                          label={t('security.resetPasswordLabel')}
+                        >
+                          <Input
+                            id={`edit-pass-${u.username}`}
+                            surface="base"
+                            type="password"
+                            autoComplete="new-password"
+                            disabled={secBusy}
+                            value={editNewPass}
+                            onChange={(e) => setEditNewPass(e.target.value)}
+                            placeholder={t('security.resetPasswordKeepHint')}
+                          />
+                        </Field>
+                      </div>
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={secBusy}
+                          onClick={() => setEditingUser(null)}
+                        >
+                          {t('security.cancel')}
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={secBusy}
+                          onClick={() => void handleSaveEditUser(u.username)}
+                        >
+                          {t('security.save')}
+                        </Button>
+                      </div>
                     </div>
                   )}
                 </div>
-                {editingUser === u.username && (
-                  <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto]">
-                    <input
-                      type="text"
-                      disabled={secBusy}
-                      value={editVaultDir}
-                      onChange={(e) => setEditVaultDir(e.target.value)}
-                      placeholder={t('security.subfolderPlaceholder')}
-                      className="min-w-0 rounded-lg border px-2.5 py-1 text-[11px] outline-none focus:border-[var(--accent)]"
-                      style={{
-                        background: 'var(--bg-sidebar)',
-                        borderColor: 'var(--border)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      disabled={secBusy}
-                      value={editNewPass}
-                      onChange={(e) => setEditNewPass(e.target.value)}
-                      placeholder={t('security.resetPasswordPlaceholder')}
-                      className="min-w-0 rounded-lg border px-2.5 py-1 text-[11px] outline-none focus:border-[var(--accent)]"
-                      style={{
-                        background: 'var(--bg-sidebar)',
-                        borderColor: 'var(--border)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
-                    <select
-                      value={editRole}
-                      onChange={(e) => setEditRole(e.target.value as AuthRole)}
-                      className="rounded-lg border px-2 py-1 text-[11px] outline-none"
-                      style={{
-                        background: 'var(--bg-sidebar)',
-                        borderColor: 'var(--border)',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      <option value="member">Member</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                    <button
-                      type="button"
-                      disabled={secBusy}
-                      onClick={() => void handleSaveEditUser(u.username)}
-                      className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-                      style={{ background: 'var(--accent)' }}
-                    >
-                      Save
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {isAdmin && vaultPerms && vaultPerms.multi_vault && (
+        <section
+          className="space-y-3 rounded-lg border p-3.5"
+          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+        >
+          <div>
+            <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+              {t('security.vaultPermissionsTitle')}
+            </div>
+            <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              {t('security.vaultPermissionsHint')}
+            </p>
           </div>
 
-          {!readOnly && (
-            <form onSubmit={(e) => void handleAddUser(e)} className="space-y-2 pt-1">
-              <div className="grid gap-2 sm:grid-cols-2">
-                <input
-                  type="text"
-                  disabled={secBusy}
-                  value={newUserName}
-                  onChange={(e) => setNewUserName(e.target.value)}
-                  placeholder="Username"
-                  className="min-w-0 rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
-                  style={{
-                    background: 'var(--bg-sidebar)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  disabled={secBusy}
-                  value={newUserPass}
-                  onChange={(e) => setNewUserPass(e.target.value)}
-                  placeholder={t('security.passwordShortPlaceholder')}
-                  className="min-w-0 rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
-                  style={{
-                    background: 'var(--bg-sidebar)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-              </div>
-              <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-                <input
-                  type="text"
-                  disabled={secBusy}
-                  value={newUserVaultDir}
-                  onChange={(e) => setNewUserVaultDir(e.target.value)}
-                  placeholder={t('security.vaultSubfolderPlaceholder')}
-                  className="min-w-0 rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
-                  style={{
-                    background: 'var(--bg-sidebar)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-                <select
-                  value={newUserRole}
-                  onChange={(e) => setNewUserRole(e.target.value as AuthRole)}
-                  className="rounded-lg border px-2 py-1.5 text-xs outline-none"
-                  style={{
-                    background: 'var(--bg-sidebar)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <option value="member">Member</option>
-                  <option value="admin">Admin</option>
-                </select>
-                <button
-                  type="submit"
-                  disabled={secBusy}
-                  className="inline-flex items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-                  style={{ background: 'var(--accent)' }}
-                >
-                  <UserPlus size={12} /> Add
-                </button>
-              </div>
-            </form>
+          {vaultPerms.vaults.length === 0 ? (
+            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              {t('security.vaultPermissionsNoVaults')}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {vaultPerms.vaults.map((vaultName) => {
+                const rule: VaultAccessRule = vaultPerms.rules[vaultName] ?? {
+                  default: 'none',
+                  users: {},
+                };
+                return (
+                  <div
+                    key={vaultName}
+                    className="space-y-2.5 rounded-lg border p-3"
+                    style={{
+                      background: 'var(--bg-sidebar)',
+                      borderColor: 'var(--border)',
+                    }}
+                  >
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <span
+                        className="truncate font-medium"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {vaultName}
+                      </span>
+                      <div className="flex items-center gap-2 sm:w-52">
+                        <label
+                          htmlFor={`vault-default-${vaultName}`}
+                          className="shrink-0 text-[11px]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {t('security.vaultPermissionsDefault')}
+                        </label>
+                        <Select
+                          id={`vault-default-${vaultName}`}
+                          aria-label={`${vaultName} default access`}
+                          surface="base"
+                          disabled={readOnly || secBusy}
+                          value={rule.default}
+                          onChange={(e) => {
+                            const nextRule: VaultAccessRule = {
+                              default: e.target.value as VaultAccessLevel,
+                              users: { ...rule.users },
+                            };
+                            void handleSaveVaultRule(vaultName, nextRule);
+                          }}
+                        >
+                          <option value="none">{t('security.vaultAccessNone')}</option>
+                          <option value="read">{t('security.vaultAccessRead')}</option>
+                          <option value="write">{t('security.vaultAccessWrite')}</option>
+                        </Select>
+                      </div>
+                    </div>
+
+                    {vaultPerms.users.length === 0 ? (
+                      <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        {t('security.vaultPermissionsEmpty')}
+                      </p>
+                    ) : (
+                      <div
+                        className="divide-y rounded-md border"
+                        style={{
+                          background: 'var(--bg-base)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        {vaultPerms.users.map((member) => {
+                          const explicit = rule.users[member.username] ?? '';
+                          return (
+                            <div
+                              key={member.username}
+                              className="flex items-center justify-between gap-3 px-2.5 py-1.5"
+                            >
+                              <span
+                                className="truncate text-[11px]"
+                                style={{ color: 'var(--text-primary)' }}
+                              >
+                                {member.username}
+                              </span>
+                              <div className="w-36 shrink-0">
+                                <Select
+                                  aria-label={`${vaultName} access for ${member.username}`}
+                                  surface="sidebar"
+                                  disabled={readOnly || secBusy}
+                                  value={explicit}
+                                  onChange={(e) => {
+                                    const nextUsers = { ...rule.users };
+                                    if (!e.target.value) {
+                                      delete nextUsers[member.username];
+                                    } else {
+                                      nextUsers[member.username] = e.target
+                                        .value as VaultAccessLevel;
+                                    }
+                                    void handleSaveVaultRule(vaultName, {
+                                      default: rule.default,
+                                      users: nextUsers,
+                                    });
+                                  }}
+                                >
+                                  <option value="">{t('security.vaultAccessUseDefault')}</option>
+                                  <option value="none">{t('security.vaultAccessNone')}</option>
+                                  <option value="read">{t('security.vaultAccessRead')}</option>
+                                  <option value="write">{t('security.vaultAccessWrite')}</option>
+                                </Select>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           )}
-        </div>
+        </section>
       )}
     </div>
   );

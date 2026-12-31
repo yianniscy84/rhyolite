@@ -10,7 +10,7 @@ interface LoginPageProps {
   allowRegistration?: boolean;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
-  onSuccess: (username: string | null, role?: AuthRole | null) => void;
+  onSuccess: (username: string | null, role?: AuthRole | null, isNewRegistration?: boolean) => void;
 }
 
 export function LoginPage({
@@ -55,7 +55,7 @@ export function LoginPage({
         ? await api.register(username.trim(), password, remember)
         : await api.login(username.trim(), password, remember);
       if (res.authenticated) {
-        onSuccess(res.username, res.role ?? (isRegister ? 'admin' : null));
+        onSuccess(res.username, res.role ?? (isRegister ? 'admin' : null), isRegister);
       }
     } catch (err) {
       setError(

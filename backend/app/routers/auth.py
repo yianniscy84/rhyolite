@@ -46,6 +46,11 @@ class UserUpdateRequest(BaseModel):
     new_password: str | None = None
 
 
+class VaultAccessRuleRequest(BaseModel):
+    default: str = "none"
+    users: dict[str, str] = {}
+
+
 def _require_admin(request: Request) -> None:
     from app import main as state
 
@@ -276,3 +281,62 @@ def delete_auth_user(username: str, request: Request) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"users": state.auth.list_users()}
+
+
+def _vault_permissions_payload(state: Any) -> dict[str, Any]:
+    scope_dir = state.VAULTS_DIR
+    vault_names = (
+        [d.name for d in state._discover_vaults(scope_dir, include_hidden=True)]
+        if scope_dir is not None
+        else []
+    )
+    existing_rules = state.auth.list_vault_access_rules()
+    rules = {
+        name: existing_rules.get(name, {"default": "none", "users": {}})
+        for name in vault_names
+    }
+    members = [
+        {"username": u["username"], "role": u["role"]}
+        for u in state.auth.list_users()
+        if u["role"] != "admin"
+    ]
+    return {
+        "multi_vault": scope_dir is not None,
+        "vaults": vault_names,
+        "users": members,
+        "rules": rules,
+    }
+
+
+@router.get("/vault-permissions")
+def get_vault_permissions(request: Request) -> dict[str, Any]:
+    from app import main as state
+
+    _require_admin(request)
+    return _vault_permissions_payload(state)
+
+
+@router.put("/vault-permissions/{vault_name}")
+def update_vault_permissions(
+    vault_name: str,
+    body: VaultAccessRuleRequest,
+    request: Request,
+) -> dict[str, Any]:
+    from app import main as state
+
+    _require_admin(request)
+    if state.VAULTS_DIR is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Vault permissions require VAULTS_DIR to be configured.",
+        )
+    all_dirs = state._discover_vaults(state.VAULTS_DIR, include_hidden=True)
+    if not any(d.name == vault_name for d in all_dirs):
+        raise HTTPException(status_code=404, detail="Vault not found")
+    try:
+        state.auth.set_vault_access_rule(
+            vault_name, default=body.default, users=body.users
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _vault_permissions_payload(state)

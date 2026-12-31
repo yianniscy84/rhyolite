@@ -128,7 +128,11 @@ export default function App() {
   const [authUser, setAuthUser] = useState<string | null>(null);
   const [authRole, setAuthRole] = useState<'admin' | 'member' | null>(null);
   const [authAllowRegistration, setAuthAllowRegistration] = useState(false);
-  const [readOnly, setReadOnly] = useState(false);
+  const [serverReadOnly, setServerReadOnly] = useState(false);
+  const [activeVaultAccess, setActiveVaultAccess] = useState<'none' | 'read' | 'write'>('write');
+  const readOnly = serverReadOnly || activeVaultAccess !== 'write';
+  const [samplePromptOpen, setSamplePromptOpen] = useState(false);
+  const [creatingSample, setCreatingSample] = useState(false);
 
   const [tree, setTree] = useState<TreeNode[]>([]);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
@@ -314,6 +318,7 @@ export default function App() {
       setVaults(vaultsRes.vaults);
       setHiddenVaults(vaultsRes.hidden_vaults ?? []);
       setActiveVault(vaultsRes.active);
+      setActiveVaultAccess(vaultsRes.active_access ?? 'write');
       setMultiVault(vaultsRes.multi_vault);
     }
     return notesRes.notes;
@@ -431,7 +436,7 @@ export default function App() {
         setAuthUser(status.username);
         setAuthRole(status.role ?? null);
         setAuthAllowRegistration(Boolean(status.allow_registration));
-        setReadOnly(Boolean(status.read_only));
+        setServerReadOnly(Boolean(status.read_only));
         if (status.read_only) {
           setViewMode('preview');
         }
@@ -1369,12 +1374,15 @@ export default function App() {
         onToggleTheme={() =>
           updateSettings({ theme: resolvedTheme === 'dark' ? 'light' : 'dark' })
         }
-        onSuccess={(username, role) => {
+        onSuccess={(username, role, isNewRegistration) => {
           setAuthNeedsSetup(false);
           setAuthEnabled(true);
           setAuthUser(username);
           setAuthRole(role ?? null);
           setAuthenticated(true);
+          if (isNewRegistration && !serverReadOnly) {
+            setSamplePromptOpen(true);
+          }
         }}
       />
     );
@@ -2424,6 +2432,71 @@ export default function App() {
       />
 
       <AppModal modal={modal} onClose={() => setModal(null)} />
+      {samplePromptOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !creatingSample) setSamplePromptOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Create sample vault"
+            className="w-full max-w-sm rounded-2xl border p-5 shadow-2xl"
+            style={{
+              background: 'var(--bg-sidebar)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <h2 className="text-sm font-semibold">Create a sample vault?</h2>
+            <p className="mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+              Get started right away with example notes, folders, wikilinks, and tasks. You can
+              always remove it later.
+            </p>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={creatingSample}
+                onClick={() => setSamplePromptOpen(false)}
+                className="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              >
+                Skip
+              </button>
+              <button
+                type="button"
+                disabled={creatingSample}
+                onClick={() => {
+                  setCreatingSample(true);
+                  void api
+                    .createSampleVault()
+                    .then(async (res) => {
+                      setVaults(res.vaults);
+                      setHiddenVaults(res.hidden_vaults ?? []);
+                      setActiveVault(res.active);
+                      setActiveVaultAccess(res.active_access ?? 'write');
+                      setMultiVault(res.multi_vault);
+                      setSamplePromptOpen(false);
+                      await reloadActiveVaultAfterChange(res.active);
+                    })
+                    .catch((err) => {
+                      notify(
+                        err instanceof Error ? err.message : 'Failed to create sample vault',
+                      );
+                    })
+                    .finally(() => setCreatingSample(false));
+                }}
+                className="rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                style={{ background: 'var(--accent)' }}
+              >
+                {creatingSample ? 'Creating...' : 'Create sample vault'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {lightboxImage && (
         <ImageLightbox
           src={lightboxImage.src}

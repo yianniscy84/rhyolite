@@ -13,6 +13,8 @@ import type {
   TemplateItem,
   TrashItem,
   TreeNode,
+  VaultAccessRule,
+  VaultPermissionsResponse,
   VaultsResponse,
 } from './types';
 
@@ -106,6 +108,20 @@ export const api = {
   deleteUser: (username: string) =>
     request<{ users: AuthUser[] }>(`/api/auth/users/${encodeURIComponent(username)}`, {
       method: 'DELETE',
+    }),
+  getVaultPermissions: () => request<VaultPermissionsResponse>('/api/auth/vault-permissions'),
+  updateVaultPermissions: (vaultName: string, rule: VaultAccessRule) =>
+    request<VaultPermissionsResponse>(
+      `/api/auth/vault-permissions/${encodeURIComponent(vaultName)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(rule),
+      },
+    ),
+  createSampleVault: (name?: string) =>
+    request<VaultsResponse>('/api/vaults/sample', {
+      method: 'POST',
+      body: JSON.stringify(name ? { name } : {}),
     }),
   listTrash: () => request<{ items: TrashItem[] }>('/api/trash'),
   restoreTrash: (name: string) =>

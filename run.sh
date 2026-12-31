@@ -1,33 +1,38 @@
-#!/usr/bin/with-contenv bashio
+#!/usr/bin/env bash
+set -euo pipefail
 
 # ============================================================================
 # Rhyolite Entry Script (Home Assistant OS add-on + standalone Docker)
 # ============================================================================
 
+log_info() {
+    echo "[INFO]  $*" >&2
+}
+
 CONFIG_PATH="/data/options.json"
 
 if [ -f "${CONFIG_PATH}" ]; then
-    bashio::log.info "Loading Home Assistant options from ${CONFIG_PATH}"
+    log_info "Loading Home Assistant options from ${CONFIG_PATH}"
+    eval "$(python3 - "${CONFIG_PATH}" << 'EOF'
+import json, shlex, sys
 
-    HA_VAULTS_DIR=$(bashio::config 'vaults_dir')
-    HA_VAULT_DIR=$(bashio::config 'vault_dir')
-    HA_AUTH_SECRET=$(bashio::config 'auth_secret')
-    HA_AUTH_COOKIE_SECURE=$(bashio::config 'auth_cookie_secure')
-    HA_READ_ONLY=$(bashio::config 'read_only')
+with open(sys.argv[1], encoding="utf-8") as f:
+    opts = json.load(f)
 
-    if [ -n "${HA_VAULT_DIR}" ]; then
-        export VAULT_DIR="${HA_VAULT_DIR}"
-        unset VAULTS_DIR
-    elif [ -n "${HA_VAULTS_DIR}" ]; then
-        export VAULTS_DIR="${HA_VAULTS_DIR}"
-    fi
+mapping = {
+    "vaults_dir": "VAULTS_DIR",
+    "auth_cookie_secure": "AUTH_COOKIE_SECURE",
+}
 
-    [ -n "${HA_AUTH_COOKIE_SECURE}" ] && export AUTH_COOKIE_SECURE="${HA_AUTH_COOKIE_SECURE}"
-    [ -n "${HA_READ_ONLY}" ] && export READ_ONLY="${HA_READ_ONLY}"
-
-    if [ -n "${HA_AUTH_SECRET}" ]; then
-        export AUTH_SECRET="${HA_AUTH_SECRET}"
-    fi
+for key, env_name in mapping.items():
+    val = opts.get(key)
+    if val is None or val == "":
+        continue
+    if isinstance(val, bool):
+        val = str(val).lower()
+    print(f"export {env_name}={shlex.quote(str(val))}")
+EOF
+    )"
 fi
 
 # Persist a generated signing secret across restarts/rebuilds (HAOS + Docker)
@@ -35,12 +40,13 @@ if [ -z "${AUTH_SECRET:-}" ]; then
     SECRET_FILE="${AUTH_SECRET_FILE:-/data/auth_secret}"
     mkdir -p "$(dirname "${SECRET_FILE}")"
     if [ -f "${SECRET_FILE}" ]; then
-        export AUTH_SECRET="$(cat "${SECRET_FILE}")"
+        AUTH_SECRET="$(cat "${SECRET_FILE}")"
+        export AUTH_SECRET
     else
-        GENERATED_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-        printf '%s' "${GENERATED_SECRET}" > "${SECRET_FILE}"
+        AUTH_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+        printf '%s' "${AUTH_SECRET}" > "${SECRET_FILE}"
         chmod 600 "${SECRET_FILE}"
-        export AUTH_SECRET="${GENERATED_SECRET}"
+        export AUTH_SECRET
     fi
 fi
 
@@ -50,7 +56,7 @@ if [ -n "${VAULTS_DIR:-}" ]; then
     if [ -z "$(find "${VAULTS_DIR}" -mindepth 1 -maxdepth 1 -type d ! -name '.*' 2>/dev/null)" ]; then
         if [ -d "/app/sample_vault" ]; then
             cp -r /app/sample_vault "${VAULTS_DIR}/Sample"
-            bashio::log.info "Seeded sample vault at ${VAULTS_DIR}/Sample"
+            log_info "Seeded sample vault at ${VAULTS_DIR}/Sample"
         else
             mkdir -p "${VAULTS_DIR}/Default"
             if [ ! -f "${VAULTS_DIR}/Default/Welcome.md" ]; then
@@ -66,11 +72,11 @@ EOF
             fi
         fi
     fi
-    bashio::log.info "Starting Rhyolite in multi-vault mode (${VAULTS_DIR})"
+    log_info "Starting Rhyolite in multi-vault mode (${VAULTS_DIR})"
 else
     export VAULT_DIR="${VAULT_DIR:-/data/vault}"
     mkdir -p "${VAULT_DIR}"
-    bashio::log.info "Starting Rhyolite in single-vault mode (${VAULT_DIR})"
+    log_info "Starting Rhyolite in single-vault mode (${VAULT_DIR})"
 fi
 
 export STATIC_DIR="${STATIC_DIR:-/app/static}"
