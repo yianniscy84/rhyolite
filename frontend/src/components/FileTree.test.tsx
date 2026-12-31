@@ -102,4 +102,76 @@ describe('FileTree', () => {
       screen.getByText('No notes yet. Create your first note to get started.'),
     ).toBeInTheDocument();
   });
+
+  it('guards drag-and-drop moves and auto-expands the target folder', () => {
+    const onMove = vi.fn();
+    const tree: TreeNode[] = [
+      {
+        type: 'folder',
+        name: 'Projects',
+        path: 'Projects',
+        children: [
+          { type: 'folder', name: 'Sub', path: 'Projects/Sub', children: [] },
+          { type: 'note', name: 'Plan', path: 'Projects/Plan.md' },
+        ],
+      },
+      {
+        type: 'folder',
+        name: 'Archive',
+        path: 'Archive',
+        children: [{ type: 'note', name: 'Old', path: 'Archive/Old.md' }],
+      },
+      { type: 'note', name: 'Home', path: 'Home.md' },
+    ];
+    render(
+      <FileTree
+        nodes={tree}
+        activePath={null}
+        onSelectNote={vi.fn()}
+        onCreateNote={vi.fn()}
+        onCreateFolder={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+        onMove={onMove}
+      />,
+    );
+
+    const dataTransfer = {
+      data: {} as Record<string, string>,
+      effectAllowed: '',
+      dropEffect: '',
+      types: ['text/rhyolite-path'],
+      setData(type: string, value: string) {
+        this.data[type] = value;
+      },
+      getData(type: string) {
+        return this.data[type] ?? '';
+      },
+    };
+    const row = (label: string) => {
+      const el = screen.getByText(label).closest('[draggable="true"]');
+      if (!el) throw new Error(`No draggable row for ${label}`);
+      return el;
+    };
+    const drag = (label: string, target: string) => {
+      fireEvent.dragStart(row(label), { dataTransfer });
+      fireEvent.drop(row(target), { dataTransfer });
+    };
+
+    // Dropping a folder onto itself or a descendant is blocked
+    drag('Projects', 'Projects');
+    drag('Projects', 'Sub');
+    expect(onMove).not.toHaveBeenCalled();
+
+    // Dropping a note into its current folder is a no-op
+    drag('Plan', 'Projects');
+    expect(onMove).not.toHaveBeenCalled();
+
+    // Collapse Archive, then drop Home on it: it moves and the folder expands
+    fireEvent.click(screen.getByText('Archive'));
+    expect(screen.queryByText('Old')).toBeNull();
+    drag('Home', 'Archive');
+    expect(onMove).toHaveBeenCalledWith('Home.md', 'Archive');
+    expect(screen.getByText('Old')).toBeInTheDocument();
+  });
 });
