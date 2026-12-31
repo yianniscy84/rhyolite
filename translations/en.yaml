@@ -1,7 +1,0 @@
-configuration:
-  vaults_dir:
-    name: Vaults Directory
-    description: Parent folder containing one or more Markdown vaults (each subfolder is selectable in the UI). Default is /share/rhyolite.
-  auth_cookie_secure:
-    name: Secure Session Cookie
-    description: Enable when serving Rhyolite behind HTTPS (reverse proxy or TLS). Keep false for plain HTTP LAN access.

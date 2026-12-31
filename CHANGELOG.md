@@ -2,11 +2,11 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
-## [0.3.6] - 2026-12-31
+## [0.3.9] - 2026-12-31
 
 ### New Features
 - **Vault Nicknames:** Assign a custom display name to any vault under **Settings > Vault > Vault nickname** without renaming the underlying folder on disk (safe for mounted paths and sync tools).
-- **Create Sample Vault in Settings:** Added a **Create sample** button under **Settings > Vault** to spin up a fresh, deletable copy of the starter sample vault anytime. Removed the read-only bind mount for `Sample` from Docker Compose.
+- **Create Sample Vault in Settings:** Added a **Create sample** button under **Settings > Vault** to spin up a fresh, deletable copy of the starter sample vault anytime.
 - **Mount-Point Protection:** Deleting or renaming a bind-mounted vault folder now stops safely with a clear message instead of emptying its files before failing.
 - **Ignored Folders:** Exclude sync or clutter folders (such as GoodSync's `_gsdata_`) per vault by folder name or relative path from **Settings > Vault > Ignored folders** or via the one-click **Hide folder** button on folder hover. Ignored folders stay untouched on disk and are hidden from the file tree, search, tags, tasks, graph, attachments, note counts, and `.zip` exports.
 - **Expandable Mermaid Diagrams:** Click any rendered Mermaid diagram (or its hover **Expand** button) in Preview or Split mode to open it in a full-screen viewer with smooth zoom (scroll wheel, buttons, or keyboard), drag-to-pan, fit-to-screen, 100% reset, double-click zoom, SVG download, and a toggleable Mermaid source panel with one-click copy.
@@ -14,6 +14,24 @@ All notable updates and improvements to Rhyolite are listed here.
 ### Performance
 - **Faster Indexing & Tree Refreshes:** Eliminated redundant full-vault disk walks when building the file tree, looking up attachments, counting notes in inactive vaults, and rebuilding link snippets, and precomputed searchable lowercase/clean text during note indexing.
 - **Smoother Editing & Smaller Initial Load:** Deferred Markdown preview updates in Split mode, cached rendered Mermaid diagrams by content and theme, split CodeMirror and graph libraries into separate chunks, and lazy-loaded **Graph**, **Calendar**, and **Settings**.
+
+## [0.3.8] - 2026-12-31
+
+### Fixed
+- **CI Test & Lint Fixes:** Updated `LoginPage.test.tsx` for the `isNewRegistration` callback argument, updated legacy auth tests (`test_api.py`, `test_rhyolite.py`) for the per-vault ACL model, and fixed 2 `ruff` lint errors (`F401` in `main.py`, `F841` in `vault_import.py`).
+
+## [0.3.7] - 2026-12-31
+
+### Maintenance
+- **Pure Docker Repository:** Removed HAOS-specific files (`config.yaml`, `DOCS.md`, `translations/`), stripped `/data/options.json` loading from `run.sh`, and removed HAOS references from `Dockerfile`, `README.md`, and `CONTRIBUTING.md`.
+
+## [0.3.6] - 2026-12-31
+
+### Improvements
+- **Redesigned Auth Brand Panel:** Added a floating frosted note preview card with subtle graph nodes, dot-grid texture, refined typography, and grounded feature pills, with full English and Greek translations.
+- **Complete Translations:** Translated remaining UI strings in Settings (`Color Palette`, `Editor Font Size` labels, keyboard shortcuts), Vault tab index summary, sample vault onboarding modal, and note title tooltip.
+- **Greek Dropdown Layout Fix:** Prevented the **Default access** select box in **Vault permissions** from truncating longer Greek labels.
+- **On-Demand Sample Vault:** Removed the `./sample_vault` bind mount from `docker-compose.yml` and auto-seeding from `run.sh` so the Sample vault is only created during onboarding.
 
 ## [0.3.5] - 2026-12-31
 

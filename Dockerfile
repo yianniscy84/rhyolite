@@ -8,7 +8,7 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-# Stage 2: Minimal Python runtime (Home Assistant OS add-on + standalone Docker)
+# Stage 2: Minimal Python runtime (standalone Docker)
 FROM python:3.12-alpine
 WORKDIR /app
 
@@ -31,7 +31,7 @@ COPY run.sh /run.sh
 RUN sed -i 's/\r$//' /run.sh && \
     chmod +x /run.sh
 
-RUN mkdir -p /data/vault /share/rhyolite
+RUN mkdir -p /data/vault /data/vaults
 
 EXPOSE 8090
 

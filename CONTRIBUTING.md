@@ -19,14 +19,13 @@ New here? The smoothest first contribution is a small, self-contained one:
 
 ## Before Large or Core Changes
 
-For anything bigger, such as a new feature, a refactor, or a change to a core mechanism (vault indexing, wikilink rewriting, multi-vault switching, auth, settings sync, or Home Assistant add-on packaging), please open an issue to talk it through **before** writing the code. It helps confirm the idea fits Rhyolite's direction and saves you from investing time in a PR that may not land.
+For anything bigger, such as a new feature, a refactor, or a change to a core mechanism (vault indexing, wikilink rewriting, multi-vault switching, auth, or settings sync), please open an issue to talk it through **before** writing the code. It helps confirm the idea fits Rhyolite's direction and saves you from investing time in a PR that may not land.
 
 Guiding principles to keep in mind:
 
 - **Plain files first:** Notes, templates, and attachments stay ordinary files on disk with full Obsidian compatibility. No mandatory databases or proprietary formats.
 - **Keep it lightweight:** Prefer small, clean dependencies and lazy-load heavy modules (like Mermaid and KaTeX).
 - **Respect read-only mode:** Any new write endpoint or mutating UI action should be blocked when `READ_ONLY=true`.
-- **Direct LAN access for Home Assistant:** Add-on packaging uses `ingress: false` with direct host port exposure (`8090`).
 
 ## Using AI
 
@@ -111,7 +110,6 @@ docker compose up -d --build
 backend/       -> FastAPI server, indexer, auth, and unit tests
 frontend/      -> React 19 + TypeScript 7 + Vite 8 + Tailwind 4 SPA
 sample_vault/  -> Starter Markdown vault showcasing Rhyolite features
-translations/  -> Home Assistant add-on UI strings
 ```
 
 ## Reporting Issues
@@ -120,7 +118,7 @@ When opening an issue, please include:
 
 - Steps to reproduce
 - Expected vs. actual behavior
-- Whether you run standalone Docker, Home Assistant OS add-on, or local dev
+- Whether you run Docker or local dev
 - Browser/OS version and any relevant console or server logs (with secrets redacted)
 
 Check existing issues before opening a new one.
