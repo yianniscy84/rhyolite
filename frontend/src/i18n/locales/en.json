@@ -509,7 +509,9 @@
     "noteMenu": "Note menu",
     "copyContents": "Copy note contents",
     "copyPath": "Copy relative path",
-    "tabDragHint": "Drag to reorder tab"
+    "tabDragHint": "Drag to reorder tab",
+    "openFolder": "Show {{folder}} in file tree",
+    "breadcrumb": "Note path"
   },
   "errors": {
     "openNote": "Failed to open note",
