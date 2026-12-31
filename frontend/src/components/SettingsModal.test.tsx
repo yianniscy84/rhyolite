@@ -265,10 +265,13 @@ describe('SettingsModal', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Vault' }));
-    const input = screen.getByLabelText('Ignored folders');
+    const input = await screen.findByLabelText('Ignored folders');
     fireEvent.change(input, { target: { value: '/_gsdata_/' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(onUpdate).toHaveBeenCalledWith({ ignoredFolders: ['_gsdata_'] });
+    await waitFor(() => {
+      expect(screen.getByText(/Trash \(/i)).toBeInTheDocument();
+    });
 
     rerender(
       <SettingsModal
