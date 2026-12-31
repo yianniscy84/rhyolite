@@ -106,23 +106,22 @@ ALLOWED_UPLOAD_EXTS = {
 INLINE_SAFE_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif"}
 
 SETTINGS_ALLOWED_KEYS = {
-    "theme",
-    "palette",
-    "language",
     "displayName",
-    "editorFontSize",
-    "contentMaxWidth",
-    "defaultViewMode",
     "livePreview",
     "autoSaveMs",
     "spellcheck",
+    "editorFontFamily",
+    "lineHeight",
+    "lineNumbers",
+    "tabSize",
     "dailyFolder",
+    "dailyDateFormat",
+    "dailyTemplate",
+    "templatesFolder",
     "attachmentsFolder",
     "hideAttachmentsFolder",
     "ignoredFolders",
     "vaultNickname",
-    "leftWidth",
-    "rightWidth",
 }
 SETTINGS_MAX_BYTES = 64 * 1024
 UPLOAD_MAX_BYTES = 25 * 1024 * 1024
@@ -435,7 +434,7 @@ async def lifespan(_app: FastAPI):
                 pass
 
 
-app = FastAPI(title="Rhyolite", version="0.3.9", lifespan=lifespan)
+app = FastAPI(title="Rhyolite", version="0.4.0", lifespan=lifespan)
 
 CORS_ORIGINS_RAW = os.environ.get("CORS_ORIGINS", "").strip()
 if CORS_ORIGINS_RAW:

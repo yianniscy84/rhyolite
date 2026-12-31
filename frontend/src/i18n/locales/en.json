@@ -35,15 +35,24 @@
   "settings": {
     "title": "Settings",
     "close": "Close settings",
-    "syncedHint": "Synced to .rhyolite/settings.json inside your vault.",
-    "readOnlyHint": "Read-only vault: settings cannot be changed.",
+    "syncedHint": "Vault settings synced to .rhyolite/settings.json inside your vault.",
+    "deviceHint": "Stored on this device only (browser local storage).",
+    "readOnlyHint": "Read-only vault: vault settings cannot be changed.",
+    "searchPlaceholder": "Search settings...",
+    "noSearchMatches": "No matching settings.",
+    "groups": {
+      "workspace": "Workspace",
+      "vault": "Vault & Data",
+      "access": "Access"
+    },
     "tabs": {
       "appearance": "Appearance",
       "editor": "Editor",
       "vault": "Vault",
+      "trash": "Trash",
       "backup": "Backup",
       "maintenance": "Maintenance",
-      "security": "Security",
+      "security": "Account & Security",
       "shortcuts": "Shortcuts"
     },
     "appearance": {
@@ -82,13 +91,31 @@
       "livePreview": "Live Preview",
       "livePreviewHint": "Hide Markdown syntax on inactive lines in the editor",
       "spellcheck": "Spellcheck",
-      "spellcheckHint": "Enable browser spellcheck inside the Markdown editor"
+      "spellcheckHint": "Enable browser spellcheck inside the Markdown editor",
+      "fontFamily": "Editor font",
+      "fontFamilyHint": "Typeface used in the Markdown editor",
+      "fontSans": "Sans-serif",
+      "fontSerif": "Serif",
+      "fontMono": "Monospace",
+      "lineHeight": "Line spacing",
+      "lineHeightHint": "Vertical spacing between lines in the editor",
+      "lineCompact": "Compact",
+      "lineNormal": "Normal",
+      "lineRelaxed": "Relaxed",
+      "tabSize": "Indent width",
+      "tabSizeHint": "Spaces inserted when pressing Tab",
+      "lineNumbers": "Line numbers",
+      "lineNumbersHint": "Show line numbers in the editor gutter"
     },
     "vault": {
       "nickname": "Vault nickname",
       "nicknamePlaceholder": "Leave blank to use folder name",
       "nicknameHint": "Display name shown in the vault switcher without renaming the folder on disk.",
       "dailyFolder": "Daily notes folder",
+      "dailyDateFormat": "Daily note path format",
+      "templatesFolder": "Templates folder",
+      "dailyTemplate": "Daily note template",
+      "dailyTemplateNone": "Default template",
       "attachmentsFolder": "Attachments folder",
       "hideAttachmentsFolder": "Hide attachments folder",
       "ignoredFolders": "Ignored folders",
@@ -300,6 +327,8 @@
     "italic": "Wrap selection in italic (*text*)",
     "settings": "Open Settings",
     "focusMode": "Toggle Focus Mode (hide/show sidebars)",
+    "slashCommands": "Open slash commands on a blank line",
+    "wikilinkAutocomplete": "Trigger wikilink autocomplete",
     "closeModal": "Close active modal or menu"
   }
 }

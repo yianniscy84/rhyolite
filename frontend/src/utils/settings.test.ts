@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, mergeSettings, nextThemePref } from './settings';
+import {
+  DEFAULT_SETTINGS,
+  mergeSettings,
+  mergeVaultSettings,
+  nextThemePref,
+  splitSettings,
+} from './settings';
 
 describe('settings utilities', () => {
   it('returns defaults when input is empty or invalid', () => {
@@ -60,5 +66,42 @@ describe('settings utilities', () => {
     expect(mergeSettings({ vaultNickname: 'My Notes' }).vaultNickname).toBe('My Notes');
     expect(mergeSettings({ vaultNickname: 'n'.repeat(80) }).vaultNickname.length).toBe(48);
     expect(mergeSettings({ vaultNickname: 123 }).vaultNickname).toBe('');
+  });
+
+  it('splits device-local and vault-synced settings cleanly', () => {
+    const custom = mergeSettings({
+      theme: 'light',
+      palette: 'rose',
+      editorFontSize: 16,
+      dailyFolder: 'Journal',
+      editorFontFamily: 'serif',
+      lineHeight: 'relaxed',
+      lineNumbers: true,
+      tabSize: 4,
+    });
+    const { device, vault } = splitSettings(custom);
+    expect(device.theme).toBe('light');
+    expect(device.editorFontSize).toBe(16);
+    expect('dailyFolder' in device).toBe(false);
+    expect('theme' in vault).toBe(false);
+    expect(vault.dailyFolder).toBe('Journal');
+    expect(vault.editorFontFamily).toBe('serif');
+    expect(vault.lineHeight).toBe('relaxed');
+    expect(vault.lineNumbers).toBe(true);
+    expect(vault.tabSize).toBe(4);
+  });
+
+  it('merges vault settings without overwriting device-local keys', () => {
+    const local = mergeSettings({ theme: 'light', editorFontSize: 17.5, dailyFolder: 'Daily' });
+    const merged = mergeVaultSettings(local, {
+      theme: 'dark',
+      editorFontSize: 12,
+      dailyFolder: 'Logs',
+      templatesFolder: 'MyTemplates',
+    });
+    expect(merged.theme).toBe('light');
+    expect(merged.editorFontSize).toBe(17.5);
+    expect(merged.dailyFolder).toBe('Logs');
+    expect(merged.templatesFolder).toBe('MyTemplates');
   });
 });

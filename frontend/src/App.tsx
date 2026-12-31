@@ -70,10 +70,11 @@ import {
   DEFAULT_SETTINGS,
   cacheSettings,
   loadCachedSettings,
-  mergeSettings,
+  mergeVaultSettings,
   nextThemePref,
   normalizeIgnoredFolders,
   resolveTheme,
+  splitSettings,
   type RhyoliteSettings,
 } from './utils/settings';
 
@@ -230,6 +231,24 @@ export default function App() {
       '--content-max-width',
       settings.contentMaxWidth,
     );
+    const fontMap = {
+      sans: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      serif: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+      mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+    };
+    const lineHeightMap = {
+      compact: '1.45',
+      normal: '1.65',
+      relaxed: '1.85',
+    };
+    document.documentElement.style.setProperty(
+      '--editor-font-family',
+      fontMap[settings.editorFontFamily] ?? fontMap.sans,
+    );
+    document.documentElement.style.setProperty(
+      '--editor-line-height',
+      lineHeightMap[settings.lineHeight] ?? lineHeightMap.normal,
+    );
 
     if (settings.theme === 'system' && window.matchMedia) {
       const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -280,6 +299,7 @@ export default function App() {
   const updateSettings = useCallback(
     (patch: Partial<RhyoliteSettings>) => {
       const ignoredChanged = 'ignoredFolders' in patch;
+      const templatesChanged = 'templatesFolder' in patch;
       if ('vaultNickname' in patch) {
         const nextNickname = (patch.vaultNickname ?? '').trim().slice(0, 48);
         setVaults((prev) =>
@@ -293,18 +313,19 @@ export default function App() {
           if (settingsSaveTimerRef.current !== null) {
             window.clearTimeout(settingsSaveTimerRef.current);
           }
+          const { vault } = splitSettings(next);
           settingsSaveTimerRef.current = window.setTimeout(() => {
             void api
-              .saveSettings(next as unknown as Record<string, unknown>)
+              .saveSettings(vault)
               .then(() => {
-                if (ignoredChanged) {
+                if (ignoredChanged || templatesChanged) {
                   void refreshVaultRef.current?.();
                 }
               })
               .catch(() => {
                 // Keep cached locally if vault write fails
               });
-          }, ignoredChanged ? 0 : 300);
+          }, ignoredChanged || templatesChanged ? 0 : 300);
         }
         return next;
       });
@@ -511,12 +532,7 @@ export default function App() {
         .getSettings()
         .then((res) => {
           if (!mounted || !res.settings || Object.keys(res.settings).length === 0) return;
-          const merged = mergeSettings(res.settings);
-          setSettings(merged);
-          cacheSettings(merged);
-          if (!readOnly) {
-            setViewMode(merged.defaultViewMode);
-          }
+          setSettings((prev) => mergeVaultSettings(prev, res.settings));
         })
         .catch(() => {
           // Fallback to cached local settings
@@ -783,7 +799,11 @@ export default function App() {
     const dd = String(now.getDate()).padStart(2, '0');
     const dateStr = targetDateStr ?? `${yyyy}-${mm}-${dd}`;
     const folder = settings.dailyFolder.trim().replace(/^\/+|\/+$/g, '') || 'Daily';
-    const relPath = `${folder}/${dateStr}.md`;
+    const [dYear, dMonth] = dateStr.split('-');
+    const relPath =
+      settings.dailyDateFormat === 'YYYY/MM/YYYY-MM-DD' && dYear && dMonth
+        ? `${folder}/${dYear}/${dMonth}/${dateStr}.md`
+        : `${folder}/${dateStr}.md`;
     const exists = notes.some((n) => n.path.toLowerCase() === relPath.toLowerCase());
     if (exists) {
       await openNote(relPath);
@@ -793,7 +813,15 @@ export default function App() {
       setStatusError(`Daily note ${dateStr} does not exist yet (read-only mode).`);
       return;
     }
-    const content = `---\ntags: [daily]\ndate: ${dateStr}\n---\n# ${dateStr}\n\n## Tasks\n- [ ] \n\n## Notes\n\n`;
+    let content = `---\ntags: [daily]\ndate: ${dateStr}\n---\n# ${dateStr}\n\n## Tasks\n- [ ] \n\n## Notes\n\n`;
+    if (settings.dailyTemplate) {
+      try {
+        const tpl = await api.getNote(settings.dailyTemplate);
+        content = tpl.content.replace(/\{\{\s*date\s*\}\}/gi, dateStr);
+      } catch {
+        // Fallback to default daily note template if configured template was deleted
+      }
+    }
     try {
       const created = await api.createNote(relPath, content);
       await refreshVault();
@@ -806,7 +834,15 @@ export default function App() {
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Failed to create daily note');
     }
-  }, [notes, openNote, readOnly, refreshVault, settings.dailyFolder]);
+  }, [
+    notes,
+    openNote,
+    readOnly,
+    refreshVault,
+    settings.dailyDateFormat,
+    settings.dailyFolder,
+    settings.dailyTemplate,
+  ]);
 
   const handleCreateFromTemplate = useCallback(
     (tpl: TemplateItem) => {
@@ -983,9 +1019,7 @@ export default function App() {
         }
         const settingsRes = await api.getSettings().catch(() => null);
         if (settingsRes?.settings && Object.keys(settingsRes.settings).length > 0) {
-          const merged = mergeSettings(settingsRes.settings);
-          setSettings(merged);
-          cacheSettings(merged);
+          setSettings((prev) => mergeVaultSettings(prev, settingsRes.settings));
         }
         if (list.length > 0) {
           const targetPath =
@@ -2312,6 +2346,8 @@ export default function App() {
               readOnly={readOnly}
               livePreview={settings.livePreview}
               spellcheck={settings.spellcheck}
+              lineNumbers={settings.lineNumbers}
+              tabSize={settings.tabSize}
               onToggleLivePreview={() => updateSettings({ livePreview: !settings.livePreview })}
               onChange={handleDraftChange}
               onSave={() => void flushSave()}
@@ -2345,6 +2381,8 @@ export default function App() {
                   readOnly={readOnly}
                   livePreview={settings.livePreview}
                   spellcheck={settings.spellcheck}
+                  lineNumbers={settings.lineNumbers}
+                  tabSize={settings.tabSize}
                   onToggleLivePreview={() => updateSettings({ livePreview: !settings.livePreview })}
                   onChange={handleDraftChange}
                   onSave={() => void flushSave()}
@@ -2472,6 +2510,7 @@ export default function App() {
             open={settingsOpen}
             settings={settings}
             noteCount={notes.length}
+            templates={templates}
             authUser={authUser}
             authRole={authRole}
             authEnabled={authEnabled}

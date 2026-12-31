@@ -6,11 +6,11 @@ import {
 } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { searchKeymap } from '@codemirror/search';
 import { EditorState } from '@codemirror/state';
-import { EditorView, keymap } from '@codemirror/view';
+import { EditorView, keymap, lineNumbers as cmLineNumbers } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import {
   Bold,
@@ -56,6 +56,8 @@ interface MarkdownEditorProps {
   readOnly?: boolean;
   livePreview: boolean;
   spellcheck?: boolean;
+  lineNumbers?: boolean;
+  tabSize?: 2 | 4;
   onToggleLivePreview: () => void;
   onChange: (value: string) => void;
   onSave: () => void;
@@ -72,6 +74,8 @@ export function MarkdownEditor({
   readOnly = false,
   livePreview,
   spellcheck = false,
+  lineNumbers = false,
+  tabSize = 2,
   onToggleLivePreview,
   onChange,
   onSave,
@@ -230,6 +234,17 @@ export function MarkdownEditor({
       EditorView.contentAttributes.of({ spellcheck: spellcheck ? 'true' : 'false' }),
       history(),
       EditorView.lineWrapping,
+      EditorState.tabSize.of(tabSize),
+      indentUnit.of(' '.repeat(tabSize)),
+      EditorView.theme({
+        '&': {
+          fontFamily: 'var(--editor-font-family, inherit)',
+          lineHeight: 'var(--editor-line-height, 1.65)',
+        },
+        '.cm-content': {
+          lineHeight: 'var(--editor-line-height, 1.65)',
+        },
+      }),
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       syntaxHighlighting(rhyoliteHighlight),
       autocompletion({ override: [wikilinkSource, slashSource], activateOnTyping: true }),
@@ -308,6 +323,9 @@ export function MarkdownEditor({
       }),
     ];
 
+    if (lineNumbers) {
+      extensions.push(cmLineNumbers());
+    }
     if (livePreview) {
       extensions.push(livePreviewPlugin);
     }
@@ -337,9 +355,9 @@ export function MarkdownEditor({
       view.destroy();
       viewRef.current = null;
     };
-    // Recreate editor cleanly when switching notes, read-only, live preview, or spellcheck
+    // Recreate editor cleanly when switching notes or core editor options
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notePath, readOnly, livePreview, spellcheck]);
+  }, [notePath, readOnly, livePreview, spellcheck, lineNumbers, tabSize]);
 
   // Keep external updates (like checkbox toggling in preview) synced into the editor
   useEffect(() => {

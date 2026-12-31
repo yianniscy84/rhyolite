@@ -35,15 +35,24 @@
   "settings": {
     "title": "Ρυθμίσεις",
     "close": "Κλείσιμο ρυθμίσεων",
-    "syncedHint": "Συγχρονίζεται στο .rhyolite/settings.json μέσα στο vault σας.",
-    "readOnlyHint": "Vault μόνο ανάγνωσης: οι ρυθμίσεις δεν μπορούν να αλλάξουν.",
+    "syncedHint": "Οι ρυθμίσεις vault συγχρονίζονται στο .rhyolite/settings.json μέσα στο vault.",
+    "deviceHint": "Αποθηκεύεται μόνο σε αυτή τη συσκευή (local storage).",
+    "readOnlyHint": "Vault μόνο ανάγνωσης: οι ρυθμίσεις vault δεν μπορούν να αλλάξουν.",
+    "searchPlaceholder": "Αναζήτηση ρυθμίσεων...",
+    "noSearchMatches": "Δεν βρέθηκαν αντίστοιχες ρυθμίσεις.",
+    "groups": {
+      "workspace": "Χώρος εργασίας",
+      "vault": "Vault & Δεδομένα",
+      "access": "Πρόσβαση"
+    },
     "tabs": {
       "appearance": "Εμφάνιση",
       "editor": "Επεξεργαστής",
       "vault": "Vault",
+      "trash": "Κάδος",
       "backup": "Αντίγραφα",
       "maintenance": "Συντήρηση",
-      "security": "Ασφάλεια",
+      "security": "Λογαριασμός & Ασφάλεια",
       "shortcuts": "Συντομεύσεις"
     },
     "appearance": {
@@ -82,13 +91,31 @@
       "livePreview": "Ζωντανή προεπισκόπηση",
       "livePreviewHint": "Απόκρυψη σύνταξης Markdown στις ανενεργές γραμμές",
       "spellcheck": "Ορθογραφικός έλεγχος",
-      "spellcheckHint": "Ενεργοποίηση ορθογραφικού ελέγχου του browser στον επεξεργαστή"
+      "spellcheckHint": "Ενεργοποίηση ορθογραφικού ελέγχου του browser στον επεξεργαστή",
+      "fontFamily": "Γραμματοσειρά επεξεργαστή",
+      "fontFamilyHint": "Τύπος γραμματοσειράς στον επεξεργαστή Markdown",
+      "fontSans": "Sans-serif",
+      "fontSerif": "Serif",
+      "fontMono": "Monospace",
+      "lineHeight": "Διάστιχο",
+      "lineHeightHint": "Κάθετη απόσταση μεταξύ γραμμών στον επεξεργαστή",
+      "lineCompact": "Συμπαγές",
+      "lineNormal": "Κανονικό",
+      "lineRelaxed": "Άνετο",
+      "tabSize": "Πλάτος εσοχής",
+      "tabSizeHint": "Κενά που εισάγονται με το Tab",
+      "lineNumbers": "Αριθμοί γραμμών",
+      "lineNumbersHint": "Εμφάνιση αριθμών γραμμών στον επεξεργαστή"
     },
     "vault": {
       "nickname": "Ψευδώνυμο vault",
       "nicknamePlaceholder": "Αφήστε κενό για το όνομα φακέλου",
       "nicknameHint": "Εμφανιζόμενο όνομα στην εναλλαγή vault χωρίς μετονομασία του φακέλου στο δίσκο.",
       "dailyFolder": "Φάκελος ημερήσιων σημειώσεων",
+      "dailyDateFormat": "Μορφή διαδρομής ημερήσιας σημείωσης",
+      "templatesFolder": "Φάκελος προτύπων",
+      "dailyTemplate": "Πρότυπο ημερήσιας σημείωσης",
+      "dailyTemplateNone": "Προεπιλεγμένο πρότυπο",
       "attachmentsFolder": "Φάκελος συνημμένων",
       "hideAttachmentsFolder": "Απόκρυψη φακέλου συνημμένων",
       "ignoredFolders": "Αγνοημένοι φάκελοι",
@@ -300,6 +327,8 @@
     "italic": "Πλάγια γραφή επιλογής (*κείμενο*)",
     "settings": "Άνοιγμα Ρυθμίσεων",
     "focusMode": "Εναλλαγή λειτουργίας εστίασης (πλαϊνές στήλες)",
+    "slashCommands": "Άνοιγμα εντολών slash σε κενή γραμμή",
+    "wikilinkAutocomplete": "Αυτόματη συμπλήρωση wikilink",
     "closeModal": "Κλείσιμο ενεργού παραθύρου ή μενού"
   }
 }

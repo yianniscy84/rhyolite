@@ -40,7 +40,7 @@ describe('SettingsModal', () => {
     });
   });
 
-  it('updates display name, color palette, and closes on Escape', () => {
+  it('updates color palette, searches settings, and closes on Escape', async () => {
     const onUpdate = vi.fn();
     const onClose = vi.fn();
     const onReset = vi.fn();
@@ -50,6 +50,7 @@ describe('SettingsModal', () => {
         open
         settings={DEFAULT_SETTINGS}
         noteCount={20}
+        templates={[]}
         authUser="admin"
         authRole="admin"
         authEnabled
@@ -64,18 +65,26 @@ describe('SettingsModal', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Yiannis' } });
-    expect(onUpdate).toHaveBeenCalledWith({ displayName: 'Yiannis' });
+    await waitFor(() => {
+      expect(api.listTrash).toHaveBeenCalled();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Emerald' }));
     expect(onUpdate).toHaveBeenCalledWith({ palette: 'emerald' });
+
+    fireEvent.change(screen.getByPlaceholderText('Search settings...'), {
+      target: { value: 'backup' },
+    });
+    expect(screen.getByRole('button', { name: 'Backup' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Appearance' })).not.toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('manages registration toggle, disabling login, and user management in Security tab', async () => {
+  it('manages display name, registration toggle, disabling login, and user management in Account & Security tab', async () => {
     const onAuthChange = vi.fn();
+    const onUpdate = vi.fn();
     vi.mocked(api.updateAuthSettings).mockResolvedValue({
       enabled: true,
       authenticated: true,
@@ -101,6 +110,7 @@ describe('SettingsModal', () => {
         open
         settings={DEFAULT_SETTINGS}
         noteCount={20}
+        templates={[]}
         authUser="admin"
         authRole="admin"
         authEnabled
@@ -108,42 +118,37 @@ describe('SettingsModal', () => {
         readOnly={false}
         reindexing={false}
         onClose={vi.fn()}
-        onUpdate={vi.fn()}
+        onUpdate={onUpdate}
         onReset={vi.fn()}
         onReindex={vi.fn()}
         onAuthChange={onAuthChange}
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Security' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Account & Security' }));
+
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Yiannis' } });
+    expect(onUpdate).toHaveBeenCalledWith({ displayName: 'Yiannis' });
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Remove admin' })).toBeInTheDocument();
     });
 
-    // Requires password confirmation to turn off login
     fireEvent.click(screen.getByRole('button', { name: 'Turn off login' }));
     expect(screen.getByText('Enter your current password to turn authentication off.')).toBeInTheDocument();
 
-    // Toggle allow registration
     fireEvent.click(screen.getByRole('button', { name: 'Allow registration' }));
     await waitFor(() => {
       expect(api.updateAuthSettings).toHaveBeenCalledWith({ allow_registration: true });
       expect(onAuthChange).toHaveBeenCalled();
     });
 
-    // Toggle inline user edit panel and cancel
     fireEvent.click(screen.getByRole('button', { name: 'Edit admin' }));
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
 
-    // Add user form should no longer exist in Security tab
-    expect(screen.queryByPlaceholderText('Username')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
-
-    // Update vault permission for bob on Family vault
     await waitFor(() => {
       expect(screen.getByLabelText('Family access for bob')).toBeInTheDocument();
     });
@@ -157,14 +162,13 @@ describe('SettingsModal', () => {
       });
     });
 
-    // Remove user
     fireEvent.click(screen.getByRole('button', { name: 'Remove admin' }));
     await waitFor(() => {
       expect(api.deleteUser).toHaveBeenCalledWith('admin');
     });
   });
 
-  it('restores items from Trash and shows Export backup link in Vault tab', async () => {
+  it('restores items from dedicated Trash tab and exports/imports in Backup tab', async () => {
     const onReindex = vi.fn();
     vi.mocked(api.listTrash).mockResolvedValue({
       items: [
@@ -184,6 +188,7 @@ describe('SettingsModal', () => {
         open
         settings={DEFAULT_SETTINGS}
         noteCount={5}
+        templates={[]}
         authUser="admin"
         authRole="admin"
         authEnabled
@@ -198,7 +203,7 @@ describe('SettingsModal', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Vault' }));
+    fireEvent.click(screen.getByRole('button', { name: /Trash/i }));
     await waitFor(() => {
       expect(screen.getByText('Notes/Old.md')).toBeInTheDocument();
     });
@@ -250,6 +255,7 @@ describe('SettingsModal', () => {
         open
         settings={DEFAULT_SETTINGS}
         noteCount={5}
+        templates={[]}
         authUser={null}
         authRole={null}
         authEnabled={false}
@@ -269,15 +275,13 @@ describe('SettingsModal', () => {
     fireEvent.change(input, { target: { value: '/_gsdata_/' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(onUpdate).toHaveBeenCalledWith({ ignoredFolders: ['_gsdata_'] });
-    await waitFor(() => {
-      expect(screen.getByText(/Trash \(/i)).toBeInTheDocument();
-    });
 
     rerender(
       <SettingsModal
         open
         settings={{ ...DEFAULT_SETTINGS, ignoredFolders: ['_gsdata_'] }}
         noteCount={5}
+        templates={[]}
         authUser={null}
         authRole={null}
         authEnabled={false}
@@ -301,6 +305,7 @@ describe('SettingsModal', () => {
         open={false}
         settings={DEFAULT_SETTINGS}
         noteCount={0}
+        templates={[]}
         authUser={null}
         authRole={null}
         authEnabled={false}

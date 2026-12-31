@@ -12,6 +12,9 @@ import type {
 import { Button } from '../ui/button';
 
 interface MaintenanceTabProps {
+  noteCount: number;
+  authUser: string | null;
+  reindexing: boolean;
   readOnly: boolean;
   onReindex: () => void;
   onOpenBackup: () => void;
@@ -49,6 +52,9 @@ function formatDate(timestamp: number | null, locale?: string): string {
 }
 
 export function MaintenanceTab({
+  noteCount,
+  authUser,
+  reindexing,
   readOnly,
   onReindex,
   onOpenBackup,
@@ -307,6 +313,26 @@ export function MaintenanceTab({
               </div>
             </div>
           )}
+        </div>
+
+        <div
+          className="flex items-center justify-between rounded-lg border p-3.5"
+          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+        >
+          <div>
+            <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+              {t('settings.vault.vaultIndex')}
+            </div>
+            <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              {t('settings.vault.notesIndexed', { count: noteCount })}
+              {authUser ? ` · ${t('settings.vault.signedInAs', { username: authUser })}` : ''}
+              {readOnly ? ` · ${t('settings.vault.readOnlyTag')}` : ''}
+            </div>
+          </div>
+          <Button onClick={onReindex}>
+            <RefreshCw size={12} className={reindexing ? 'animate-spin' : ''} />
+            {t('settings.vault.reindex')}
+          </Button>
         </div>
       </section>
 

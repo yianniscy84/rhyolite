@@ -36,6 +36,9 @@ describe('MaintenanceTab', () => {
     const onOpenBackup = vi.fn();
     render(
       <MaintenanceTab
+        noteCount={12}
+        authUser={null}
+        reindexing={false}
         readOnly={false}
         onReindex={vi.fn()}
         onOpenBackup={onOpenBackup}
@@ -72,6 +75,9 @@ describe('MaintenanceTab', () => {
 
     render(
       <MaintenanceTab
+        noteCount={12}
+        authUser={null}
+        reindexing={false}
         readOnly={false}
         onReindex={onReindex}
         onOpenBackup={vi.fn()}
@@ -125,6 +131,9 @@ describe('MaintenanceTab', () => {
 
     render(
       <MaintenanceTab
+        noteCount={12}
+        authUser={null}
+        reindexing={false}
         readOnly={false}
         onReindex={vi.fn()}
         onOpenBackup={vi.fn()}

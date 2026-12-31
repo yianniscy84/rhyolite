@@ -327,13 +327,30 @@ def test_settings_search_tags_graph_templates_and_reindex(make_client):
         # Empty settings initially
         assert client.get("/api/settings").json() == {"settings": {}}
 
-        # Save settings and read back
+        # Device-local keys (theme, palette) are rejected from vault-synced settings
+        assert (
+            client.put("/api/settings", json={"settings": {"theme": "light", "palette": "emerald"}}).status_code
+            == 400
+        )
+
+        # Save vault-synced settings and read back
         saved = client.put(
             "/api/settings",
-            json={"settings": {"theme": "light", "palette": "emerald", "displayName": "Alex"}},
+            json={
+                "settings": {
+                    "displayName": "Alex",
+                    "editorFontFamily": "serif",
+                    "lineHeight": "relaxed",
+                    "tabSize": 4,
+                    "dailyDateFormat": "YYYY/MM/YYYY-MM-DD",
+                }
+            },
         )
         assert saved.status_code == 200
-        assert client.get("/api/settings").json()["settings"]["palette"] == "emerald"
+        loaded_settings = client.get("/api/settings").json()["settings"]
+        assert loaded_settings["displayName"] == "Alex"
+        assert loaded_settings["editorFontFamily"] == "serif"
+        assert loaded_settings["dailyDateFormat"] == "YYYY/MM/YYYY-MM-DD"
 
         # Invalid settings payload
         assert client.put("/api/settings", json={"settings": "nope"}).status_code == 400
