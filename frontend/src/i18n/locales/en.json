@@ -632,5 +632,13 @@
       "editing": "Editing",
       "view": "View"
     }
+  },
+  "externalImport": {
+    "title": "Importing files",
+    "uploading": "Uploading...",
+    "done": "Added",
+    "skipped": "Skipped: unsupported file type",
+    "failed": "Failed",
+    "dismiss": "Dismiss import results"
   }
 }

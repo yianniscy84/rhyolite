@@ -186,6 +186,33 @@ describe('FileTree', () => {
     expect(screen.getByText('Old')).toBeInTheDocument();
   });
 
+  it('imports external files dropped on a folder row', () => {
+    const onImportFiles = vi.fn();
+    render(
+      <FileTree
+        nodes={TREE}
+        activePath={null}
+        onSelectNote={vi.fn()}
+        onCreateNote={vi.fn()}
+        onCreateFolder={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+        onMove={vi.fn()}
+        onImportFiles={onImportFiles}
+      />,
+    );
+    const file = new File(['# Hi'], 'Hi.md', { type: 'text/markdown' });
+    const row = screen.getByText('Attachments').closest('[draggable="true"]') as HTMLElement;
+    const dataTransfer = {
+      files: [file],
+      types: ['Files'],
+      getData: () => '',
+    };
+    fireEvent.dragOver(row, { dataTransfer });
+    fireEvent.drop(row, { dataTransfer });
+    expect(onImportFiles).toHaveBeenCalledWith([file], 'Attachments');
+  });
+
   it('reveals and expands a folder path when revealFolder changes', () => {
     const tree: TreeNode[] = [
       {
