@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RefreshCw, Undo2 } from 'lucide-react';
+import { BookOpen, EyeOff, RefreshCw, Undo2, X } from 'lucide-react';
 import { api } from '../../api';
 import type { TrashItem } from '../../types';
-import { DEFAULT_SETTINGS, type RhyoliteSettings } from '../../utils/settings';
+import {
+  DEFAULT_SETTINGS,
+  normalizeIgnoredFolders,
+  type RhyoliteSettings,
+} from '../../utils/settings';
 import { Button } from '../ui/button';
 import { Field, SwitchRow } from '../ui/field';
 import { Input } from '../ui/input';
@@ -31,6 +35,40 @@ export function VaultTab({
   const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
   const [trashBusy, setTrashBusy] = useState(false);
   const [trashNotice, setTrashNotice] = useState<string | null>(null);
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleNotice, setSampleNotice] = useState<string | null>(null);
+  const [ignoreDraft, setIgnoreDraft] = useState('');
+
+  const handleCreateSample = async () => {
+    setSampleBusy(true);
+    setSampleNotice(null);
+    try {
+      const res = await api.createSampleVault();
+      setSampleNotice(`Created sample vault "${res.active}".`);
+      onReindex();
+    } catch {
+      setSampleNotice('Failed to create sample vault.');
+    } finally {
+      setSampleBusy(false);
+    }
+  };
+
+  const handleAddIgnoredFolder = () => {
+    const candidate = normalizeIgnoredFolders([ignoreDraft]);
+    if (candidate.length === 0) return;
+    const next = normalizeIgnoredFolders([...settings.ignoredFolders, ...candidate]);
+    setIgnoreDraft('');
+    if (next.length !== settings.ignoredFolders.length) {
+      onUpdate({ ignoredFolders: next });
+    }
+  };
+
+  const handleRemoveIgnoredFolder = (target: string) => {
+    const targetLow = target.toLowerCase();
+    onUpdate({
+      ignoredFolders: settings.ignoredFolders.filter((entry) => entry.toLowerCase() !== targetLow),
+    });
+  };
 
   useEffect(() => {
     let active = true;
@@ -78,6 +116,22 @@ export function VaultTab({
 
   return (
     <div className="space-y-5">
+      <Field
+        htmlFor="settings-vault-nickname"
+        label={t('settings.vault.nickname')}
+        hint={t('settings.vault.nicknameHint')}
+      >
+        <Input
+          id="settings-vault-nickname"
+          type="text"
+          value={settings.vaultNickname}
+          disabled={readOnly}
+          maxLength={48}
+          onChange={(e) => onUpdate({ vaultNickname: e.target.value })}
+          placeholder={t('settings.vault.nicknamePlaceholder')}
+        />
+      </Field>
+
       <Field htmlFor="settings-daily-folder" label={t('settings.vault.dailyFolder')}>
         <Input
           id="settings-daily-folder"
@@ -111,6 +165,74 @@ export function VaultTab({
       </div>
 
       <div
+        className="space-y-2.5 rounded-lg border p-3.5"
+        style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+      >
+        <div className="space-y-1">
+          <div className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
+            <EyeOff size={13} style={{ color: 'var(--text-muted)' }} />
+            <span>{t('settings.vault.ignoredFolders')}</span>
+          </div>
+          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            {t('settings.vault.ignoredFoldersHint')}
+          </div>
+        </div>
+
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleAddIgnoredFolder();
+          }}
+        >
+          <Input
+            id="settings-ignored-folders"
+            type="text"
+            value={ignoreDraft}
+            disabled={readOnly}
+            onChange={(e) => setIgnoreDraft(e.target.value)}
+            placeholder={t('settings.vault.ignoredFoldersPlaceholder')}
+            aria-label={t('settings.vault.ignoredFolders')}
+          />
+          <Button type="submit" disabled={readOnly || !ignoreDraft.trim()}>
+            {t('settings.vault.ignoredFoldersAdd')}
+          </Button>
+        </form>
+
+        {settings.ignoredFolders.length === 0 ? (
+          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            {t('settings.vault.ignoredFoldersEmpty')}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {settings.ignoredFolders.map((folder) => (
+              <span
+                key={folder}
+                className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]"
+                style={{
+                  background: 'var(--bg-sidebar)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <span>{folder}</span>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveIgnoredFolder(folder)}
+                    aria-label={`Remove ignored folder ${folder}`}
+                    className="rounded p-0.5 transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]"
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div
         className="flex items-center justify-between rounded-lg border p-3.5"
         style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
       >
@@ -127,6 +249,33 @@ export function VaultTab({
         <Button onClick={onReindex}>
           <RefreshCw size={12} className={reindexing ? 'animate-spin' : ''} />
           {t('settings.vault.reindex')}
+        </Button>
+      </div>
+
+      <div
+        className="flex items-center justify-between gap-3 rounded-lg border p-3.5"
+        style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
+            <BookOpen size={13} style={{ color: 'var(--text-muted)' }} />
+            <span>{t('settings.vault.sampleVault')}</span>
+          </div>
+          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            {t('settings.vault.sampleVaultHint')}
+          </div>
+          {sampleNotice && (
+            <div className="mt-1 text-[11px]" style={{ color: 'var(--accent)' }}>
+              {sampleNotice}
+            </div>
+          )}
+        </div>
+        <Button
+          disabled={sampleBusy}
+          className="shrink-0"
+          onClick={() => void handleCreateSample()}
+        >
+          {sampleBusy ? t('settings.vault.creatingSample') : t('settings.vault.createSample')}
         </Button>
       </div>
 

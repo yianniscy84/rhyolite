@@ -243,6 +243,58 @@ describe('SettingsModal', () => {
     expect(onReindex).toHaveBeenCalledTimes(2);
   });
 
+  it('adds and removes ignored folders in the Vault tab', async () => {
+    const onUpdate = vi.fn();
+    const { rerender } = render(
+      <SettingsModal
+        open
+        settings={DEFAULT_SETTINGS}
+        noteCount={5}
+        authUser={null}
+        authRole={null}
+        authEnabled={false}
+        allowRegistration={false}
+        readOnly={false}
+        reindexing={false}
+        onClose={vi.fn()}
+        onUpdate={onUpdate}
+        onReset={vi.fn()}
+        onReindex={vi.fn()}
+        onAuthChange={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vault' }));
+    const input = await screen.findByLabelText('Ignored folders');
+    fireEvent.change(input, { target: { value: '/_gsdata_/' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(onUpdate).toHaveBeenCalledWith({ ignoredFolders: ['_gsdata_'] });
+    await waitFor(() => {
+      expect(screen.getByText(/Trash \(/i)).toBeInTheDocument();
+    });
+
+    rerender(
+      <SettingsModal
+        open
+        settings={{ ...DEFAULT_SETTINGS, ignoredFolders: ['_gsdata_'] }}
+        noteCount={5}
+        authUser={null}
+        authRole={null}
+        authEnabled={false}
+        allowRegistration={false}
+        readOnly={false}
+        reindexing={false}
+        onClose={vi.fn()}
+        onUpdate={onUpdate}
+        onReset={vi.fn()}
+        onReindex={vi.fn()}
+        onAuthChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Remove ignored folder _gsdata_' }));
+    expect(onUpdate).toHaveBeenCalledWith({ ignoredFolders: [] });
+  });
+
   it('renders nothing when closed', () => {
     const { container } = render(
       <SettingsModal

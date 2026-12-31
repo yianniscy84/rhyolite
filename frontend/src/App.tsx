@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   CheckSquare,
@@ -31,16 +31,23 @@ import {
 } from 'lucide-react';
 import { ConflictError, api, setUnauthorizedHandler } from './api';
 import { AppModal, type ModalState } from './components/AppModal';
-import { CalendarView } from './components/CalendarView';
+const CalendarView = lazy(() =>
+  import('./components/CalendarView').then((m) => ({ default: m.CalendarView })),
+);
 import { FileTree } from './components/FileTree';
-import { GraphView } from './components/GraphView';
+const GraphView = lazy(() =>
+  import('./components/GraphView').then((m) => ({ default: m.GraphView })),
+);
 import { ImageLightbox } from './components/ImageLightbox';
+import { DiagramLightbox, type DiagramLightboxData } from './components/DiagramLightbox';
 import { LoginPage } from './components/LoginPage';
 import { MarkdownEditor } from './components/MarkdownEditor';
 import { MarkdownPreview } from './components/MarkdownPreview';
 import { QuickSwitcher, type PaletteAction } from './components/QuickSwitcher';
 import { RightInspector } from './components/RightInspector';
-import { SettingsModal } from './components/SettingsModal';
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
+);
 import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
 import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
@@ -65,6 +72,7 @@ import {
   loadCachedSettings,
   mergeSettings,
   nextThemePref,
+  normalizeIgnoredFolders,
   resolveTheme,
   type RhyoliteSettings,
 } from './utils/settings';
@@ -107,6 +115,7 @@ export default function App() {
   const [showGraph, setShowGraph] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null);
+  const [lightboxDiagram, setLightboxDiagram] = useState<DiagramLightboxData | null>(null);
   const [leftOpen, setLeftOpen] = useState(() => window.innerWidth > 900);
   const [rightOpen, setRightOpen] = useState(() => window.innerWidth > 1180);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('explorer');
@@ -187,6 +196,7 @@ export default function App() {
 
   const saveTimerRef = useRef<number | null>(null);
   const settingsSaveTimerRef = useRef<number | null>(null);
+  const refreshVaultRef = useRef<(() => Promise<NoteSummary[]>) | null>(null);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const templateMenuRef = useRef<HTMLDivElement | null>(null);
   const latestDraftRef = useRef('');
@@ -269,6 +279,13 @@ export default function App() {
 
   const updateSettings = useCallback(
     (patch: Partial<RhyoliteSettings>) => {
+      const ignoredChanged = 'ignoredFolders' in patch;
+      if ('vaultNickname' in patch) {
+        const nextNickname = (patch.vaultNickname ?? '').trim().slice(0, 48);
+        setVaults((prev) =>
+          prev.map((v) => (v.active ? { ...v, nickname: nextNickname } : v)),
+        );
+      }
       setSettings((prev) => {
         const next = { ...prev, ...patch };
         cacheSettings(next);
@@ -279,15 +296,34 @@ export default function App() {
           settingsSaveTimerRef.current = window.setTimeout(() => {
             void api
               .saveSettings(next as unknown as Record<string, unknown>)
+              .then(() => {
+                if (ignoredChanged) {
+                  void refreshVaultRef.current?.();
+                }
+              })
               .catch(() => {
                 // Keep cached locally if vault write fails
               });
-          }, 300);
+          }, ignoredChanged ? 0 : 300);
         }
         return next;
       });
     },
     [authenticated, readOnly],
+  );
+
+  const handleIgnoreFolder = useCallback(
+    (folderPath: string) => {
+      const next = normalizeIgnoredFolders([...settings.ignoredFolders, folderPath]);
+      if (next.length === settings.ignoredFolders.length) return;
+      updateSettings({ ignoredFolders: next });
+      const msg = `Ignored "${folderPath}" (manage in Settings > Vault)`;
+      setStatusNotice(msg);
+      window.setTimeout(() => {
+        setStatusNotice((prev) => (prev === msg ? null : prev));
+      }, 3600);
+    },
+    [settings.ignoredFolders, updateSettings],
   );
 
   const resetSettings = useCallback(() => {
@@ -302,13 +338,13 @@ export default function App() {
     }, 3200);
   }, []);
 
-  const refreshVault = useCallback(async () => {
+  const refreshVault = useCallback(async (includeVaults = false) => {
     const [treeRes, notesRes, tagsRes, tplRes, vaultsRes] = await Promise.all([
       api.tree(),
       api.notes(),
       api.tags(),
       api.templates().catch(() => ({ templates: [] as TemplateItem[] })),
-      api.vaults().catch(() => null),
+      includeVaults ? api.vaults().catch(() => null) : Promise.resolve(null),
     ]);
     setTree(treeRes.tree);
     setNotes(notesRes.notes);
@@ -323,6 +359,8 @@ export default function App() {
     }
     return notesRes.notes;
   }, []);
+
+  refreshVaultRef.current = refreshVault;
 
   const syncUrl = useCallback((vaultName: string, notePath: string | null, replace = false) => {
     const params = new URLSearchParams(window.location.search);
@@ -485,7 +523,7 @@ export default function App() {
         });
 
       try {
-        const list = await refreshVault();
+        const list = await refreshVault(true);
         if (!mounted || list.length === 0) return;
         const last = localStorage.getItem(LS_LAST_NOTE);
         const match =
@@ -939,7 +977,7 @@ export default function App() {
         setSelectedTag(null);
         setConflict(null);
         setStatusError(null);
-        const list = await refreshVault();
+        const list = await refreshVault(true);
         if (sidebarTab === 'tasks') {
           void refreshTasks(showCompletedTasks);
         }
@@ -986,7 +1024,7 @@ export default function App() {
             setSearchQuery('');
             setSelectedTag(null);
             setConflict(null);
-            const list = await refreshVault();
+            const list = await refreshVault(true);
             if (sidebarTab === 'tasks') {
               void refreshTasks(showCompletedTasks);
             }
@@ -1192,7 +1230,7 @@ export default function App() {
     setReindexing(true);
     try {
       await api.reindex();
-      await refreshVault();
+      await refreshVault(true);
       if (activeNote) {
         const refreshed = await api.getNote(activeNote.path);
         setActiveNote(refreshed);
@@ -1693,6 +1731,7 @@ export default function App() {
                   onCreateFolder={(parent) => void handleCreateFolder(parent)}
                   onRename={(n) => void handleRename(n)}
                   onDelete={(n) => void handleDelete(n)}
+                  onIgnoreFolder={handleIgnoreFolder}
                   onMove={(src, folder) => void handleMove(src, folder)}
                 />
               </>
@@ -2213,21 +2252,37 @@ export default function App() {
         {/* Workspace content */}
         <div className="min-h-0 flex-1 overflow-hidden">
           {showGraph ? (
-            <GraphView
-              key={activeVault}
-              activePath={activeNote?.path ?? null}
-              onSelectNote={(p) => void openNote(p)}
-              theme={resolvedTheme}
-            />
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Loading graph...
+                </div>
+              }
+            >
+              <GraphView
+                key={activeVault}
+                activePath={activeNote?.path ?? null}
+                onSelectNote={(p) => void openNote(p)}
+                theme={resolvedTheme}
+              />
+            </Suspense>
           ) : showCalendar ? (
-            <CalendarView
-              notes={notes}
-              dailyFolder={settings.dailyFolder}
-              activePath={activeNote?.path ?? null}
-              readOnly={readOnly}
-              onOpenDate={(d) => void handleOpenDailyNote(d)}
-              onSelectNote={(p) => void openNote(p)}
-            />
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Loading calendar...
+                </div>
+              }
+            >
+              <CalendarView
+                notes={notes}
+                dailyFolder={settings.dailyFolder}
+                activePath={activeNote?.path ?? null}
+                readOnly={readOnly}
+                onOpenDate={(d) => void handleOpenDailyNote(d)}
+                onSelectNote={(p) => void openNote(p)}
+              />
+            </Suspense>
           ) : !activeNote ? (
             <div
               className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center"
@@ -2275,6 +2330,7 @@ export default function App() {
               onSelectTag={handleSelectTag}
               onToggleTask={handleToggleTask}
               onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
+              onOpenDiagram={setLightboxDiagram}
             />
           ) : (
             <div className="grid h-full grid-cols-1 lg:grid-cols-2">
@@ -2310,6 +2366,7 @@ export default function App() {
                   onSelectTag={handleSelectTag}
                   onToggleTask={handleToggleTask}
                   onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
+                  onOpenDiagram={setLightboxDiagram}
                 />
               </div>
             </div>
@@ -2409,29 +2466,33 @@ export default function App() {
         onCreateNote={(name) => void handleCreateNote(undefined, name)}
       />
 
-      <SettingsModal
-        open={settingsOpen}
-        settings={settings}
-        noteCount={notes.length}
-        authUser={authUser}
-        authRole={authRole}
-        authEnabled={authEnabled}
-        allowRegistration={authAllowRegistration}
-        readOnly={readOnly}
-        reindexing={reindexing}
-        onClose={() => setSettingsOpen(false)}
-        onUpdate={updateSettings}
-        onReset={resetSettings}
-        onReindex={() => void handleReindex()}
-        onAuthChange={(status) => {
-          setAuthEnabled(status.enabled);
-          setAuthNeedsSetup(Boolean(status.needs_setup));
-          setAuthenticated(status.authenticated);
-          setAuthUser(status.username);
-          setAuthRole(status.role ?? null);
-          setAuthAllowRegistration(Boolean(status.allow_registration));
-        }}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            open={settingsOpen}
+            settings={settings}
+            noteCount={notes.length}
+            authUser={authUser}
+            authRole={authRole}
+            authEnabled={authEnabled}
+            allowRegistration={authAllowRegistration}
+            readOnly={readOnly}
+            reindexing={reindexing}
+            onClose={() => setSettingsOpen(false)}
+            onUpdate={updateSettings}
+            onReset={resetSettings}
+            onReindex={() => void handleReindex()}
+            onAuthChange={(status) => {
+              setAuthEnabled(status.enabled);
+              setAuthNeedsSetup(Boolean(status.needs_setup));
+              setAuthenticated(status.authenticated);
+              setAuthUser(status.username);
+              setAuthRole(status.role ?? null);
+              setAuthAllowRegistration(Boolean(status.allow_registration));
+            }}
+          />
+        </Suspense>
+      )}
 
       <AppModal modal={modal} onClose={() => setModal(null)} />
       {samplePromptOpen && (
@@ -2503,6 +2564,12 @@ export default function App() {
           src={lightboxImage.src}
           alt={lightboxImage.alt}
           onClose={() => setLightboxImage(null)}
+        />
+      )}
+      {lightboxDiagram && (
+        <DiagramLightbox
+          diagram={lightboxDiagram}
+          onClose={() => setLightboxDiagram(null)}
         />
       )}
     </div>

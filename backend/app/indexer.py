@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
@@ -24,8 +25,75 @@ FENCE_RE = re.compile(r"```[\s\S]*?```|~~~[\s\S]*?~~~")
 INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 # YAML frontmatter at top of file
 FRONTMATTER_RE = re.compile(r"\A---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|\Z)")
+# Precompiled task and fence regexes for search/tasks aggregation
+TASK_LINE_RE = re.compile(r"^\s*[-*+]\s+\[([ xX])\]\s+(.+)$")
+TASK_ANY_RE = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s+", re.MULTILINE)
+FENCE_LINE_RE = re.compile(r"^\s*(```|~~~)")
 
 IGNORED_DIRS = {".obsidian", ".git", ".trash", ".rhyolite", "node_modules", "__pycache__"}
+SETTINGS_FILE_REL = ".rhyolite/settings.json"
+
+
+def normalize_ignored_patterns(raw: Any) -> list[str]:
+    """Normalize user-configured ignored folder names or relative paths."""
+    if not isinstance(raw, list):
+        return []
+    result: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        cleaned = normalize_rel(item.strip())
+        if not cleaned or len(cleaned) > 200:
+            continue
+        parts = [p for p in cleaned.split("/") if p]
+        if not parts or any(p in {".", ".."} for p in parts):
+            continue
+        normalized = "/".join(parts)
+        key = normalized.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(normalized)
+        if len(result) >= 100:
+            break
+    return result
+
+
+def load_vault_ignored_folders(vault_dir: Path) -> list[str]:
+    """Read ignoredFolders from vault_dir/.rhyolite/settings.json safely."""
+    path = vault_dir / SETTINGS_FILE_REL
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return normalize_ignored_patterns(data.get("ignoredFolders"))
+    except Exception:
+        pass
+    return []
+
+
+def is_path_user_ignored(rel: Path, patterns: list[str]) -> bool:
+    """Return True if a relative folder or file path matches any ignoredFolders entry.
+
+    - Single folder name (no '/'): matches any directory segment at any depth (case-insensitive).
+    - Relative path (contains '/'): matches that path or any descendant (case-insensitive).
+    Note: callers may pass pre-lowercased patterns for hot loops.
+    """
+    if not patterns:
+        return False
+    parts_low = [p.lower() for p in rel.parts]
+    rel_low = "/".join(parts_low)
+    for pat in patterns:
+        pat_low = pat.lower() if any(c.isupper() for c in pat) else pat
+        if "/" in pat_low:
+            if rel_low == pat_low or rel_low.startswith(pat_low + "/"):
+                return True
+        else:
+            if pat_low in parts_low:
+                return True
+    return False
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif"}
 
 
@@ -75,6 +143,10 @@ class NoteRecord:
     tags: list[str] = field(default_factory=list)
     raw_links: list[str] = field(default_factory=list)
     resolved_links: list[str] = field(default_factory=list)
+    link_snippets: dict[str, str] = field(default_factory=dict)
+    content_low: str = ""
+    clean_text: str = ""
+    has_task: bool = False
     mtime: float = 0.0
     size: int = 0
 
@@ -90,8 +162,40 @@ class VaultIndex:
         self.by_path_no_ext: dict[str, str] = {}
         self.backlinks: dict[str, list[dict[str, str]]] = {}
         self.tags: dict[str, list[str]] = {}
+        self.attachments: list[str] = []
+        self.attachments_by_name: dict[str, list[str]] = {}
+        self.empty_folders: list[tuple[str, ...]] = []
+        self.custom_ignored: list[str] = []
+        self.custom_ignored_low: list[str] = []
         self.last_indexed: float = 0.0
+        self.reload_ignored_folders()
         self.reindex()
+
+    def reload_ignored_folders(self) -> list[str]:
+        """Reload user-configured ignoredFolders from .rhyolite/settings.json."""
+        with self._lock:
+            self.custom_ignored = load_vault_ignored_folders(self.vault_dir)
+            self.custom_ignored_low = [p.lower() for p in self.custom_ignored]
+            return list(self.custom_ignored)
+
+    def _is_dir_ignored(self, rel: Path) -> bool:
+        if any(part in IGNORED_DIRS or part.startswith(".") for part in rel.parts):
+            return True
+        return is_path_user_ignored(rel, self.custom_ignored_low)
+
+    def register_attachment(self, rel_path: str) -> None:
+        """Incrementally add an uploaded attachment path to the in-memory cache."""
+        norm = normalize_rel(rel_path)
+        if not norm:
+            return
+        with self._lock:
+            if norm not in self.attachments:
+                self.attachments.append(norm)
+                self.attachments.sort()
+            name_low = Path(norm).name.lower()
+            bucket = self.attachments_by_name.setdefault(name_low, [])
+            if norm not in bucket:
+                bucket.append(norm)
 
     def safe_path(self, rel_path: str) -> Path:
         """Resolve a user-supplied relative path safely inside vault_dir."""
@@ -107,7 +211,7 @@ class VaultIndex:
         return full
 
     def _is_ignored(self, rel: Path) -> bool:
-        return any(part in IGNORED_DIRS or part.startswith(".") for part in rel.parts)
+        return self._is_dir_ignored(rel)
 
     def _parse_file(self, full: Path) -> NoteRecord | None:
         rel = full.relative_to(self.vault_dir)
@@ -143,7 +247,7 @@ class VaultIndex:
                 seen_tags.add(tl)
                 tag_set.append(t)
 
-        # Extract wikilinks
+        # Extract wikilinks + precompute snippets once during parse
         raw_links: list[str] = []
         seen_links: set[str] = set()
         for m in WIKILINK_RE.finditer(clean_body):
@@ -151,6 +255,12 @@ class VaultIndex:
             if target and target not in seen_links:
                 seen_links.add(target)
                 raw_links.append(target)
+
+        lines = content.splitlines() if raw_links else []
+        link_snippets = {t: self._find_snippet(lines, t) for t in raw_links}
+        content_low = content.lower()
+        clean_text = WIKILINK_RE.sub(" ", strip_code(content))
+        has_task = bool(TASK_ANY_RE.search(clean_body))
 
         stem = full.stem
         folder = rel.parent.as_posix() if rel.parent != Path(".") else ""
@@ -162,6 +272,10 @@ class VaultIndex:
             frontmatter=meta,
             tags=tag_set,
             raw_links=raw_links,
+            link_snippets=link_snippets,
+            content_low=content_low,
+            clean_text=clean_text,
+            has_task=has_task,
             mtime=stat.st_mtime,
             size=stat.st_size,
         )
@@ -186,13 +300,12 @@ class VaultIndex:
                 tags_map.setdefault(tag, []).append(src_path)
 
             resolved: list[str] = []
-            lines = rec.content.splitlines()
             for target in rec.raw_links:
                 dst = self.resolve_link(target)
                 if dst and dst != src_path:
                     if dst not in resolved:
                         resolved.append(dst)
-                    snippet = self._find_snippet(lines, target)
+                    snippet = rec.link_snippets.get(target, "")
                     backlinks.setdefault(dst, []).append(
                         {
                             "source": src_path,
@@ -234,23 +347,43 @@ class VaultIndex:
         with self._lock:
             self.vault_dir.mkdir(parents=True, exist_ok=True)
             notes: dict[str, NoteRecord] = {}
+            attachments: list[str] = []
+            attachments_by_name: dict[str, list[str]] = {}
+            folders: list[tuple[str, ...]] = []
 
             for root, dirs, files in os.walk(self.vault_dir):
                 # Prune hidden / ignored directories in-place
-                dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not d.startswith("."))
                 root_path = Path(root)
+                rel_root = root_path.relative_to(self.vault_dir) if root_path != self.vault_dir else Path()
+                if root_path != self.vault_dir:
+                    folders.append(rel_root.parts)
+                dirs[:] = sorted(
+                    d
+                    for d in dirs
+                    if d not in IGNORED_DIRS
+                    and not d.startswith(".")
+                    and not is_path_user_ignored(rel_root / d, self.custom_ignored_low)
+                )
                 for fname in sorted(files):
-                    if not fname.lower().endswith(".md") or fname.startswith("."):
+                    if fname.startswith("."):
                         continue
                     full = root_path / fname
                     rel = full.relative_to(self.vault_dir)
                     if self._is_ignored(rel):
                         continue
-                    rec = self._parse_file(full)
-                    if rec is not None:
-                        notes[rec.path] = rec
+                    if fname.lower().endswith(".md"):
+                        rec = self._parse_file(full)
+                        if rec is not None:
+                            notes[rec.path] = rec
+                    else:
+                        rel_str = rel.as_posix()
+                        attachments.append(rel_str)
+                        attachments_by_name.setdefault(fname.lower(), []).append(rel_str)
 
             self.notes = notes
+            self.attachments = attachments
+            self.attachments_by_name = attachments_by_name
+            self.empty_folders = folders
             self._rebuild_relations()
 
     def _find_snippet(self, lines: list[str], target: str) -> str:
@@ -297,14 +430,9 @@ class VaultIndex:
                     cur = cur["children"][p]
                 return cur
 
-            # Include empty folders on disk too
-            for root, dirs, _files in os.walk(self.vault_dir):
-                dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not d.startswith("."))
-                root_path = Path(root)
-                if root_path != self.vault_dir:
-                    rel = root_path.relative_to(self.vault_dir)
-                    if not self._is_ignored(rel):
-                        ensure_dir(rel.parts)
+            # Include cached folders (including empty folders) without walking disk twice
+            for folder_parts in self.empty_folders:
+                ensure_dir(folder_parts)
 
             for rel_str, rec in self.notes.items():
                 parts = Path(rel_str).parts
@@ -317,7 +445,7 @@ class VaultIndex:
                     "mtime": rec.mtime,
                 }
 
-            for rel_str in self.list_attachments():
+            for rel_str in self.attachments:
                 p = Path(rel_str)
                 parts = p.parts
                 parent = ensure_dir(parts[:-1]) if len(parts) > 1 else root_node
@@ -398,7 +526,7 @@ class VaultIndex:
                 for other_path, other_rec in self.notes.items():
                     if other_path == rec.path or other_path in already_linked:
                         continue
-                    cleaned = WIKILINK_RE.sub(" ", strip_code(other_rec.content))
+                    cleaned = other_rec.clean_text
                     m = pat.search(cleaned)
                     if not m:
                         continue
@@ -435,18 +563,19 @@ class VaultIndex:
 
     def list_tasks(self, include_completed: bool = False) -> list[dict[str, Any]]:
         """Aggregate markdown task checkboxes across all vault notes."""
-        task_re = re.compile(r"^\s*[-*+]\s+\[([ xX])\]\s+(.+)$")
         items: list[dict[str, Any]] = []
         with self._lock:
             for rel_str, rec in sorted(self.notes.items(), key=lambda x: x[0].lower()):
+                if not rec.has_task:
+                    continue
                 in_fence = False
                 for line_idx, line in enumerate(rec.content.splitlines()):
-                    if re.match(r"^\s*(```|~~~)", line):
+                    if FENCE_LINE_RE.match(line):
                         in_fence = not in_fence
                         continue
                     if in_fence:
                         continue
-                    m = task_re.match(line)
+                    m = TASK_LINE_RE.match(line)
                     if not m:
                         continue
                     checked = m.group(1).lower() == "x"
@@ -512,8 +641,6 @@ class VaultIndex:
         if not q and not has_filters:
             return []
 
-        task_line_re = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s+", re.MULTILINE)
-
         with self._lock:
             results: list[dict[str, Any]] = []
             for rec in self.notes.values():
@@ -524,23 +651,24 @@ class VaultIndex:
                     continue
                 if path_filters and not all(pf in rec.path.lower() for pf in path_filters):
                     continue
-                if require_task and not task_line_re.search(strip_code(rec.content)):
+                if require_task and not rec.has_task:
                     continue
 
                 score = 10 if has_filters and not q else 0
                 snippet = ""
                 if q:
-                    if q == rec.title.lower():
+                    title_low = rec.title.lower()
+                    if q == title_low:
                         score += 100
-                    elif q in rec.title.lower():
+                    elif q in title_low:
                         score += 40
                     if q in rec.path.lower():
                         score += 15
                     if any(q in rt for rt in rec_tags_low):
                         score += 20
-                    idx = rec.content.lower().find(q)
+                    idx = rec.content_low.find(q)
                     if idx != -1:
-                        score += 10 + min(rec.content.lower().count(q), 10)
+                        score += 10 + min(rec.content_low.count(q), 10)
                         start = max(0, idx - 50)
                         end = min(len(rec.content), idx + len(q) + 90)
                         snippet = rec.content[start:end].replace("\n", " ").strip()
@@ -724,16 +852,8 @@ class VaultIndex:
             return items
 
     def list_attachments(self) -> list[str]:
-        items: list[str] = []
-        for root, dirs, files in os.walk(self.vault_dir):
-            dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not d.startswith("."))
-            root_path = Path(root)
-            for fname in sorted(files):
-                if fname.startswith(".") or fname.lower().endswith(".md"):
-                    continue
-                full = root_path / fname
-                items.append(full.relative_to(self.vault_dir).as_posix())
-        return items
+        with self._lock:
+            return list(self.attachments)
 
     def find_attachment(self, name_or_path: str) -> Path | None:
         cleaned = normalize_rel(name_or_path)
@@ -744,9 +864,10 @@ class VaultIndex:
         except ValueError:
             pass
         target_low = Path(cleaned).name.lower()
-        for rel in self.list_attachments():
-            if Path(rel).name.lower() == target_low:
-                resolved = (self.vault_dir / rel).resolve()
-                if resolved.is_file() and self.vault_dir in resolved.parents:
-                    return resolved
+        with self._lock:
+            candidates = list(self.attachments_by_name.get(target_low, []))
+        for rel in candidates:
+            resolved = (self.vault_dir / rel).resolve()
+            if resolved.is_file() and self.vault_dir in resolved.parents:
+                return resolved
         return None

@@ -44,4 +44,21 @@ describe('settings utilities', () => {
     expect(mergeSettings({ hideAttachmentsFolder: true }).hideAttachmentsFolder).toBe(true);
     expect(mergeSettings({ hideAttachmentsFolder: 'yes' }).hideAttachmentsFolder).toBe(false);
   });
+
+  it('normalizes and deduplicates ignoredFolders', () => {
+    expect(DEFAULT_SETTINGS.ignoredFolders).toEqual([]);
+    expect(
+      mergeSettings({
+        ignoredFolders: ['/_gsdata_/', '  Archive\\Old  ', '_GSDATA_', '..', '', 42],
+      }).ignoredFolders,
+    ).toEqual(['_gsdata_', 'Archive/Old']);
+    expect(mergeSettings({ ignoredFolders: '_gsdata_' }).ignoredFolders).toEqual([]);
+  });
+
+  it('merges vaultNickname and caps length at 48 chars', () => {
+    expect(DEFAULT_SETTINGS.vaultNickname).toBe('');
+    expect(mergeSettings({ vaultNickname: 'My Notes' }).vaultNickname).toBe('My Notes');
+    expect(mergeSettings({ vaultNickname: 'n'.repeat(80) }).vaultNickname.length).toBe(48);
+    expect(mergeSettings({ vaultNickname: 123 }).vaultNickname).toBe('');
+  });
 });

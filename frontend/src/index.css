@@ -658,6 +658,70 @@ mark.search-mark {
   cursor: zoom-in;
 }
 
+/* Interactive Mermaid diagrams */
+.markdown-preview .mermaid-diagram {
+  position: relative;
+  cursor: zoom-in;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.markdown-preview .mermaid-diagram:hover,
+.markdown-preview .mermaid-diagram:focus-visible {
+  border-color: var(--accent) !important;
+  outline: none;
+}
+
+.markdown-preview .mermaid-diagram:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.markdown-preview .mermaid-diagram > svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown-preview .mermaid-expand-btn {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-sidebar);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.markdown-preview .mermaid-diagram:hover .mermaid-expand-btn,
+.markdown-preview .mermaid-diagram:focus-within .mermaid-expand-btn {
+  opacity: 1;
+}
+
+.markdown-preview .mermaid-expand-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+@media (hover: none) {
+  .markdown-preview .mermaid-expand-btn {
+    opacity: 0.9;
+  }
+}
+
+.diagram-lightbox-canvas svg {
+  display: block;
+  max-width: none !important;
+}
+
 /* Obsidian Callouts */
 .markdown-preview .callout {
   margin: 1.1em 0;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
+  EyeOff,
   FilePlus,
   FileText,
   Folder,
@@ -25,6 +26,7 @@ interface FileTreeProps {
   onCreateFolder: (parent?: string) => void;
   onRename: (node: TreeNode) => void;
   onDelete: (node: TreeNode) => void;
+  onIgnoreFolder?: (path: string) => void;
   onMove: (sourcePath: string, targetFolder: string) => void;
 }
 
@@ -39,6 +41,7 @@ export function FileTree({
   onCreateFolder,
   onRename,
   onDelete,
+  onIgnoreFolder,
   onMove,
 }: FileTreeProps) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -178,6 +181,20 @@ export function FileTree({
                   >
                     <Pencil size={12} />
                   </button>
+                  {onIgnoreFolder && (
+                    <button
+                      type="button"
+                      title="Hide folder (add to ignored folders)"
+                      aria-label={`Hide folder ${node.name}`}
+                      className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onIgnoreFolder(node.path);
+                      }}
+                    >
+                      <EyeOff size={12} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     title="Delete folder"

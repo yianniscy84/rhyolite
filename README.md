@@ -9,7 +9,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/version-0.3.8-6366f1?style=flat-square" alt="Version 0.3.8" />
+  <img src="https://img.shields.io/badge/version-0.3.9-6366f1?style=flat-square" alt="Version 0.3.9" />
   <img src="https://img.shields.io/badge/license-AGPL--3.0-8b5cf6?style=flat-square" alt="License AGPL-3.0" />
   <img src="https://img.shields.io/badge/python-3.12+-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.12+" />
   <img src="https://img.shields.io/badge/react-19-087ea4?style=flat-square&logo=react&logoColor=white" alt="React 19" />
@@ -56,7 +56,7 @@ Obsidian is great on the desktop, yet accessing your vault from another machine 
   <tr>
     <td width="50%" valign="top">
       <h4>Multi-Vault Management</h4>
-      Point <code>VAULTS_DIR</code> at a parent folder to switch, create, rename, close/reopen (hide without deleting), export/import <code>.zip</code> archives, and delete vaults (with recoverable <code>.trash/</code> restore under <strong>Settings &gt; Vault</strong>).
+      Point <code>VAULTS_DIR</code> at a parent folder to switch, create, rename, close/reopen (hide without deleting), export/import <code>.zip</code> archives, ignore sync folders (like <code>_gsdata_</code>) per vault, and delete vaults (with recoverable <code>.trash/</code> restore under <strong>Settings &gt; Vault</strong>).
     </td>
     <td width="50%" valign="top">
       <h4>Automatic Link Refactoring</h4>
@@ -70,7 +70,7 @@ Obsidian is great on the desktop, yet accessing your vault from another machine 
     </td>
     <td width="50%" valign="top">
       <h4>Calendar, Attachments & Extras</h4>
-      Built-in month calendar with day preview panel, writing streaks, quick month/year jump, ISO week numbers, keyboard navigation, and <code>YYYY-MM-DD.md</code> daily notes from <code>Templates/</code>. Paste or drag-and-drop uploads (<code>POST /api/upload</code>, 25 MB limit) with a zoomable lightbox. Mermaid diagrams and KaTeX math load on demand only when used.
+      Built-in month calendar with day preview panel, writing streaks, quick month/year jump, ISO week numbers, keyboard navigation, and <code>YYYY-MM-DD.md</code> daily notes from <code>Templates/</code>. Paste or drag-and-drop uploads (<code>POST /api/upload</code>, 25 MB limit) with a zoomable lightbox. Mermaid diagrams and KaTeX math load on demand only when used, and diagrams open in an interactive full-screen viewer with zoom, pan, fit-to-screen, SVG download, and a source panel.
     </td>
   </tr>
   <tr>

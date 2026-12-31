@@ -63,6 +63,13 @@ export function VaultSwitcher({
 
   const canManage = multiVault && !readOnly;
   const totalCount = vaults.length + hiddenVaults.length;
+  const displayNameFor = (v: VaultItem) => v.nickname?.trim() || v.name;
+  const activeItem = vaults.find((v) => v.active || v.name === activeVault);
+  const activeLabel = activeItem ? displayNameFor(activeItem) : activeVault || 'Vault';
+  const activeTitle =
+    activeItem && activeItem.nickname?.trim()
+      ? `${activeItem.nickname.trim()} (${activeItem.name})`
+      : undefined;
 
   return (
     <div
@@ -80,10 +87,11 @@ export function VaultSwitcher({
           color: 'var(--text-primary)',
         }}
         aria-expanded={open}
+        title={activeTitle}
       >
         <span className="flex min-w-0 items-center gap-2">
           <Database size={13} className="shrink-0" style={{ color: 'var(--accent)' }} />
-          <span className="truncate font-medium">{activeVault || 'Vault'}</span>
+          <span className="truncate font-medium">{activeLabel}</span>
         </span>
         <ChevronsUpDown size={13} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
       </button>
@@ -106,7 +114,10 @@ export function VaultSwitcher({
             Vaults
           </div>
           <div className="max-h-56 space-y-0.5 overflow-y-auto">
-            {vaults.map((v) => (
+            {vaults.map((v) => {
+              const label = displayNameFor(v);
+              const itemTitle = v.nickname?.trim() ? `${label} (${v.name})` : undefined;
+              return (
               <div
                 key={v.name}
                 className="group relative flex items-center justify-between gap-1 rounded-lg px-2 py-1.5 transition-colors hover:bg-[var(--bg-hover)]"
@@ -117,6 +128,7 @@ export function VaultSwitcher({
               >
                 <button
                   type="button"
+                  title={itemTitle}
                   onClick={() => {
                     setOpen(false);
                     if (!v.active) onSelect(v.name);
@@ -128,7 +140,7 @@ export function VaultSwitcher({
                   ) : (
                     <span className="w-3 shrink-0" />
                   )}
-                  <span className="truncate font-medium">{v.name}</span>
+                  <span className="truncate font-medium">{label}</span>
                 </button>
 
                 {/* Note count at rest; hover actions on hover/focus */}
@@ -190,7 +202,8 @@ export function VaultSwitcher({
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {canManage && hiddenVaults.length > 0 && (

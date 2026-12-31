@@ -22,11 +22,16 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
           if (id.includes('/react/') || id.includes('/react-dom/')) return 'react-vendor';
+          if (id.includes('/@codemirror/view/')) return 'cm-view';
+          if (id.includes('/@codemirror/state/')) return 'cm-state';
+          if (id.includes('/@codemirror/lang-markdown/')) return 'cm-markdown';
+          if (id.includes('/d3-force/') || id.includes('/d3-quadtree/') || id.includes('/d3-dispatch/') || id.includes('/d3-timer/')) return 'd3-graph';
           if (id.includes('/marked/') || id.includes('/dompurify/')) return 'markdown';
           if (id.includes('/lucide-react/')) return 'icons';
           return undefined;

@@ -87,4 +87,34 @@ describe('VaultSwitcher', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByText('Vaults')).not.toBeInTheDocument();
   });
+
+  it('displays vault nicknames with folder tooltip while preserving canonical name callbacks', () => {
+    const onSelect = vi.fn();
+    render(
+      <VaultSwitcher
+        activeVault="Vault"
+        vaults={[
+          { name: 'Vault', nickname: 'My Notes', active: true, note_count: 10 },
+          { name: 'WorkDir', nickname: 'Work', active: false, note_count: 4 },
+        ]}
+        multiVault
+        readOnly={false}
+        onSelect={onSelect}
+        onCreate={vi.fn()}
+        onRename={vi.fn()}
+        onClose={vi.fn()}
+        onReopen={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'My Notes' });
+    expect(trigger).toHaveAttribute('title', 'My Notes (Vault)');
+
+    fireEvent.click(trigger);
+    const workBtn = screen.getByRole('button', { name: 'Work' });
+    expect(workBtn).toHaveAttribute('title', 'Work (WorkDir)');
+    fireEvent.click(workBtn);
+    expect(onSelect).toHaveBeenCalledWith('WorkDir');
+  });
 });
