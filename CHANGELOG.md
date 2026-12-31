@@ -2,6 +2,11 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [0.3.5] - 2026-12-31
+
+### Maintenance
+- Updated `lucide-react` from `1.97.0` to `1.98.0`.
+
 ## [0.3.4] - 2026-12-31
 
 ### New Features
