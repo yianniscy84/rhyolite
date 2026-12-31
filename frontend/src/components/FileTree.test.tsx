@@ -186,6 +186,38 @@ describe('FileTree', () => {
     expect(screen.getByText('Old')).toBeInTheDocument();
   });
 
+  it('reveals and expands a folder path when revealFolder changes', () => {
+    const tree: TreeNode[] = [
+      {
+        type: 'folder',
+        name: 'Projects',
+        path: 'Projects',
+        children: [
+          {
+            type: 'folder',
+            name: 'Sub',
+            path: 'Projects/Sub',
+            children: [{ type: 'note', name: 'Deep', path: 'Projects/Sub/Deep.md' }],
+          },
+        ],
+      },
+    ];
+    const props = {
+      nodes: tree,
+      activePath: null,
+      onSelectNote: vi.fn(),
+      onCreateNote: vi.fn(),
+      onCreateFolder: vi.fn(),
+      onRename: vi.fn(),
+      onDelete: vi.fn(),
+      onMove: vi.fn(),
+    };
+    const { rerender } = render(<FileTree {...props} expandSignal={{ mode: 'collapse', seq: 1 }} />);
+    expect(screen.queryByText('Deep')).toBeNull();
+    rerender(<FileTree {...props} revealFolder={{ path: 'Projects/Sub', seq: 1 }} />);
+    expect(screen.getByText('Deep')).toBeInTheDocument();
+  });
+
   it('auto-expands a collapsed folder after hovering for 600ms while dragging', () => {
     vi.useFakeTimers();
     try {

@@ -22,6 +22,7 @@ interface FileTreeProps {
   activePath: string | null;
   readOnly?: boolean;
   expandSignal?: { mode: 'expand' | 'collapse'; seq: number } | null;
+  revealFolder?: { path: string; seq: number } | null;
   onSelectNote: (path: string) => void;
   onOpenAttachment?: (node: TreeNode) => void;
   onCreateNote: (folder?: string) => void;
@@ -37,6 +38,7 @@ export function FileTree({
   activePath,
   readOnly = false,
   expandSignal = null,
+  revealFolder = null,
   onSelectNote,
   onOpenAttachment,
   onCreateNote,
@@ -58,6 +60,25 @@ export function FileTree({
   nodesRef.current = nodes;
   const expandTimerRef = useRef<number | null>(null);
   const expandTargetRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!revealFolder || !revealFolder.path) return;
+    const parts = revealFolder.path.split('/').filter(Boolean);
+    const next: Record<string, boolean> = {};
+    let prefix = '';
+    for (const part of parts) {
+      prefix = prefix ? `${prefix}/${part}` : part;
+      next[prefix] = true;
+    }
+    setExpanded((prev) => ({ ...prev, ...next }));
+    const timer = window.setTimeout(() => {
+      const row = document.querySelector(
+        `[data-node-path="${revealFolder.path.replace(/"/g, '\\"')}"]`,
+      ) as HTMLElement | null;
+      row?.scrollIntoView?.({ block: 'nearest' });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [revealFolder]);
 
   useEffect(() => {
     if (!expandSignal) return;
@@ -178,6 +199,7 @@ export function FileTree({
         return (
           <div key={node.path}>
             <div
+              data-node-path={node.path}
               draggable={!readOnly}
               onDragStart={(e) => handleDragStart(e, node.path)}
               onDragEnd={clearDragState}

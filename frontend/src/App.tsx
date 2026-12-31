@@ -169,6 +169,7 @@ export default function App() {
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const [foldersCollapsed, setFoldersCollapsed] = useState(false);
   const [expandSignal, setExpandSignal] = useState<{ mode: 'expand' | 'collapse'; seq: number } | null>(null);
+  const [revealFolder, setRevealFolder] = useState<{ path: string; seq: number } | null>(null);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -1989,6 +1990,7 @@ export default function App() {
                   activePath={activeNote?.path ?? null}
                   readOnly={readOnly}
                   expandSignal={expandSignal}
+                  revealFolder={revealFolder}
                   onSelectNote={(p) => void openNote(p)}
                   onOpenAttachment={(node) => {
                     const url = `/api/attachment?path=${encodeURIComponent(node.path)}`;
@@ -2245,12 +2247,42 @@ export default function App() {
               ) : activeNote ? (
                 <>
                   {activeNote.folder && (
-                    <span
-                      className="hidden truncate sm:inline"
-                      style={{ color: 'var(--text-muted)' }}
+                    <nav
+                      aria-label={t('app.breadcrumb')}
+                      className="flex min-w-0 items-center gap-0.5 overflow-hidden"
                     >
-                      {activeNote.folder} /
-                    </span>
+                      {(() => {
+                        const segments = activeNote.folder.split('/').filter(Boolean);
+                        let prefix = '';
+                        return segments.map((segment) => {
+                          prefix = prefix ? `${prefix}/${segment}` : segment;
+                          const folderPath = prefix;
+                          return (
+                            <span key={folderPath} className="flex min-w-0 items-center gap-0.5">
+                              <button
+                                type="button"
+                                title={t('app.openFolder', { folder: folderPath })}
+                                onClick={() => {
+                                  setShowGraph(false);
+                                  setShowCalendar(false);
+                                  setSidebarTab('explorer');
+                                  setLeftOpen(true);
+                                  setRevealFolder((prev) => ({
+                                    path: folderPath,
+                                    seq: (prev?.seq ?? 0) + 1,
+                                  }));
+                                }}
+                                className="max-w-[140px] truncate rounded px-1 py-0.5 transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                {segment}
+                              </button>
+                              <span style={{ color: 'var(--text-muted)' }}>/</span>
+                            </span>
+                          );
+                        });
+                      })()}
+                    </nav>
                   )}
                   {editingTitle && !readOnly ? (
                     <input
