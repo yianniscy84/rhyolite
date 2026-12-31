@@ -36,7 +36,7 @@ export function VaultTab({
   const [trashBusy, setTrashBusy] = useState(false);
   const [trashNotice, setTrashNotice] = useState<string | null>(null);
   const [sampleBusy, setSampleBusy] = useState(false);
-  const [sampleNotice, setSampleNotice] = useState<string | null>(null);
+  const [sampleNotice, setSampleNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [ignoreDraft, setIgnoreDraft] = useState('');
 
   const handleCreateSample = async () => {
@@ -44,10 +44,10 @@ export function VaultTab({
     setSampleNotice(null);
     try {
       const res = await api.createSampleVault();
-      setSampleNotice(`Created sample vault "${res.active}".`);
+      setSampleNotice({ text: `Created sample vault "${res.active}".` });
       onReindex();
     } catch {
-      setSampleNotice('Failed to create sample vault.');
+      setSampleNotice({ text: 'Failed to create sample vault.', isError: true });
     } finally {
       setSampleBusy(false);
     }
@@ -193,6 +193,7 @@ export function VaultTab({
             onChange={(e) => setIgnoreDraft(e.target.value)}
             placeholder={t('settings.vault.ignoredFoldersPlaceholder')}
             aria-label={t('settings.vault.ignoredFolders')}
+            style={{ background: 'var(--bg-sidebar)' }}
           />
           <Button type="submit" disabled={readOnly || !ignoreDraft.trim()}>
             {t('settings.vault.ignoredFoldersAdd')}
@@ -265,8 +266,11 @@ export function VaultTab({
             {t('settings.vault.sampleVaultHint')}
           </div>
           {sampleNotice && (
-            <div className="mt-1 text-[11px]" style={{ color: 'var(--accent)' }}>
-              {sampleNotice}
+            <div
+              className="mt-1 text-[11px]"
+              style={{ color: sampleNotice.isError ? 'var(--danger)' : 'var(--accent)' }}
+            >
+              {sampleNotice.text}
             </div>
           )}
         </div>

@@ -1016,3 +1016,10 @@ def test_vault_nickname_setting_and_vaults_payload(make_client):
         vaults_after = client.get("/api/vaults").json()["vaults"]
         active_after = next(v for v in vaults_after if v["active"])
         assert active_after["nickname"] == ""
+
+
+def test_create_sample_vault_accepts_empty_json_body(make_client):
+    with make_client() as client:
+        res = client.post("/api/vaults/sample", json={})
+        assert res.status_code == 200
+        assert res.json()["active"] == "Sample"
