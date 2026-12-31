@@ -31,6 +31,7 @@ interface FileTreeProps {
   onDelete: (node: TreeNode) => void;
   onIgnoreFolder?: (path: string) => void;
   onMove: (sourcePath: string, targetFolder: string) => void;
+  onImportFiles?: (files: File[], targetFolder: string) => void;
 }
 
 export function FileTree({
@@ -47,6 +48,7 @@ export function FileTree({
   onDelete,
   onIgnoreFolder,
   onMove,
+  onImportFiles,
 }: FileTreeProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -156,10 +158,13 @@ export function FileTree({
 
   const handleDragOverTarget = (e: React.DragEvent, folder: string) => {
     if (readOnly) return;
-    if (!Array.from(e.dataTransfer.types ?? []).includes(TREE_DRAG_TYPE)) return;
+    const types = Array.from(e.dataTransfer.types ?? []);
+    const isTreeDrag = types.includes(TREE_DRAG_TYPE);
+    const isFileDrag = types.includes('Files');
+    if (!isTreeDrag && !isFileDrag) return;
     e.preventDefault();
     e.stopPropagation();
-    e.dataTransfer.dropEffect = 'move';
+    e.dataTransfer.dropEffect = isFileDrag ? 'copy' : 'move';
     showDragTarget(e, folder);
   };
 
@@ -175,7 +180,13 @@ export function FileTree({
     clearDragState();
     if (readOnly) return;
     const sourcePath = e.dataTransfer.getData(TREE_DRAG_TYPE);
-    if (!sourcePath) return;
+    if (!sourcePath) {
+      const files = Array.from(e.dataTransfer.files ?? []);
+      if (files.length > 0) {
+        onImportFiles?.(files, targetFolder);
+      }
+      return;
+    }
     // Prevent dropping folder into itself or a descendant
     if (targetFolder && (targetFolder === sourcePath || targetFolder.startsWith(`${sourcePath}/`))) {
       return;

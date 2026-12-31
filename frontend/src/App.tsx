@@ -57,6 +57,7 @@ import { useTranslation } from 'react-i18next';
 import { formatClockTime } from './utils/time';
 import { clearRecentNotes, loadRecentNotes, recordRecentNote } from './utils/recentNotes';
 import { TAB_DRAG_TYPE, pushClosedTab, reorderTabs } from './utils/tabOrder';
+import { importKind } from './utils/externalImport';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { setAppLanguage } from './i18n';
 import { IconToggle } from './components/ui/icon-toggle';
@@ -216,6 +217,9 @@ export default function App() {
   } | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [undoMove, setUndoMove] = useState<{ from: string; to: string } | null>(null);
+  const [importRows, setImportRows] = useState<
+    Array<{ id: number; name: string; status: 'uploading' | 'done' | 'skipped' | 'error' }> | null
+  >(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [reindexing, setReindexing] = useState(false);
 
@@ -1039,6 +1043,44 @@ export default function App() {
       }
     },
     [moveWithRename, performMove, t],
+  );
+
+  const handleImportFiles = useCallback(
+    async (files: File[], targetFolder: string) => {
+      if (readOnly || files.length === 0) return;
+      const baseId = Date.now();
+      setImportRows(
+        files.map((file, idx) => ({ id: baseId + idx, name: file.name, status: 'uploading' as const })),
+      );
+      let imported = 0;
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        const id = baseId + i;
+        const kind = importKind(file.name);
+        let status: 'done' | 'skipped' | 'error' = 'done';
+        if (kind === 'unsupported') {
+          status = 'skipped';
+        } else {
+          try {
+            if (kind === 'note') {
+              const content = await file.text();
+              const rel = targetFolder ? `${targetFolder}/${file.name}` : file.name;
+              await api.createNote(rel, content);
+            } else {
+              await api.uploadAttachment(file, targetFolder || settings.attachmentsFolder);
+            }
+            imported += 1;
+          } catch {
+            status = 'error';
+          }
+        }
+        setImportRows((prev) =>
+          prev ? prev.map((row) => (row.id === id ? { ...row, status } : row)) : prev,
+        );
+      }
+      if (imported > 0) await refreshVault();
+    },
+    [readOnly, refreshVault, settings.attachmentsFolder],
   );
 
   const handleUndoMove = useCallback(async () => {
@@ -2116,6 +2158,7 @@ export default function App() {
                   onDelete={(n) => void handleDelete(n)}
                   onIgnoreFolder={handleIgnoreFolder}
                   onMove={(src, folder) => void handleMove(src, folder)}
+                  onImportFiles={(files, folder) => void handleImportFiles(files, folder)}
                 />
               </>
             )}
@@ -3062,6 +3105,56 @@ export default function App() {
             }}
           />
         </Suspense>
+      )}
+
+      {importRows && (
+        <div
+          role="status"
+          data-testid="import-progress"
+          className="fixed bottom-4 right-4 z-50 w-72 rounded-xl border p-2.5 text-xs shadow-xl"
+          style={{
+            background: 'var(--bg-sidebar)',
+            borderColor: 'var(--border)',
+            boxShadow: 'var(--shadow-modal)',
+          }}
+        >
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {t('externalImport.title')}
+            </span>
+            <button
+              type="button"
+              aria-label={t('externalImport.dismiss')}
+              onClick={() => setImportRows(null)}
+              className="rounded p-0.5 transition-colors hover:bg-[var(--bg-hover)]"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X size={12} />
+            </button>
+          </div>
+          <div className="space-y-1">
+            {importRows.map((row) => (
+              <div key={row.id} className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate" style={{ color: 'var(--text-secondary)' }}>
+                  {row.name}
+                </span>
+                <span
+                  className="shrink-0 text-[11px]"
+                  style={{
+                    color:
+                      row.status === 'done'
+                        ? 'var(--accent)'
+                        : row.status === 'uploading'
+                          ? 'var(--text-muted)'
+                          : 'var(--warning)',
+                  }}
+                >
+                  {t(`externalImport.${row.status === 'error' ? 'failed' : row.status}`)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
 
       <ShortcutHelpModal open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} />
