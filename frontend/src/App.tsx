@@ -14,9 +14,11 @@ import {
   FolderOpen,
   FolderPlus,
   Hash,
+  Copy,
   LogOut,
   Monitor,
   Moon,
+  MoreHorizontal,
   Network,
   PanelLeft,
   PanelRight,
@@ -131,6 +133,7 @@ export default function App() {
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('explorer');
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+  const [noteMenuOpen, setNoteMenuOpen] = useState(false);
   const [leftWidth, setLeftWidth] = useState<number>(() =>
     loadStoredWidth(LS_LEFT_WIDTH, DEFAULT_SETTINGS.leftWidth, 190, 420),
   );
@@ -217,6 +220,7 @@ export default function App() {
   const sampleDialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(samplePromptOpen, sampleDialogRef);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const noteMenuRef = useRef<HTMLDivElement | null>(null);
   const templateMenuRef = useRef<HTMLDivElement | null>(null);
   const latestDraftRef = useRef('');
   const latestPathRef = useRef<string | null>(null);
@@ -307,6 +311,25 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [userMenuOpen]);
+
+  // Close note menu on click outside or Escape
+  useEffect(() => {
+    if (!noteMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (noteMenuRef.current && !noteMenuRef.current.contains(e.target as Node)) {
+        setNoteMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNoteMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [noteMenuOpen]);
 
   // Close templates popup on click outside or Escape
   useEffect(() => {
@@ -1391,6 +1414,18 @@ export default function App() {
     [activeNote],
   );
 
+  const copyToClipboard = useCallback(
+    async (text: string, successKey: string, vars?: Record<string, string>) => {
+      try {
+        await navigator.clipboard.writeText(text);
+        notify(vars ? t(successKey, vars) : t(successKey));
+      } catch {
+        setStatusError(t('errors.copyFailed'));
+      }
+    },
+    [notify, t],
+  );
+
   const handleReindex = useCallback(async () => {
     setReindexing(true);
     try {
@@ -2330,6 +2365,63 @@ export default function App() {
                 );
               })}
             </div>
+
+            {activeNote && !showGraph && !showCalendar && (
+              <div ref={noteMenuRef} className="relative">
+                <button
+                  type="button"
+                  title={t('app.noteMenu')}
+                  aria-label={t('app.noteMenu')}
+                  aria-haspopup="menu"
+                  aria-expanded={noteMenuOpen}
+                  onClick={() => setNoteMenuOpen((v) => !v)}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <MoreHorizontal size={15} />
+                </button>
+                {noteMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-50 mt-1 w-52 rounded-lg border p-1 text-xs"
+                    style={{
+                      background: 'var(--bg-sidebar)',
+                      borderColor: 'var(--border)',
+                      boxShadow: 'var(--shadow-modal)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setNoteMenuOpen(false);
+                        void copyToClipboard(draft, 'notices.copiedContents');
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      <Copy size={13} style={{ color: 'var(--text-muted)' }} />
+                      {t('app.copyContents')}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setNoteMenuOpen(false);
+                        void copyToClipboard(activeNote.path, 'notices.copiedPath', {
+                          path: activeNote.path,
+                        });
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      <Copy size={13} style={{ color: 'var(--text-muted)' }} />
+                      {t('app.copyPath')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {!rightOpen && (
               <IconToggle
