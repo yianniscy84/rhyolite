@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { TreeNode } from '../types';
+import { TREE_DRAG_TYPE } from '../utils/dropLink';
 
 interface FileTreeProps {
   nodes: TreeNode[];
@@ -48,6 +49,11 @@ export function FileTree({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
+  const [dragPill, setDragPill] = useState<{
+    label: string;
+    left: number;
+    top: number;
+  } | null>(null);
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
 
@@ -75,21 +81,55 @@ export function FileTree({
     setExpanded((prev) => ({ ...prev, [path]: !isExpanded(path) }));
   };
 
+  const clearDragState = () => {
+    setDragOverFolder(null);
+    setDragPill(null);
+  };
+
+  const parentFolder = (path: string) => {
+    const idx = path.lastIndexOf('/');
+    return idx === -1 ? '' : path.slice(0, idx);
+  };
+
+  const showDragTarget = (e: React.DragEvent, folder: string) => {
+    setDragOverFolder(folder);
+    setDragPill({
+      label: folder || t('sidebarPanels.root'),
+      left: e.clientX + 12,
+      top: e.clientY + 16,
+    });
+  };
+
   const handleDragStart = (e: React.DragEvent, path: string) => {
     if (readOnly) {
       e.preventDefault();
       return;
     }
-    e.dataTransfer.setData('text/rhyolite-path', path);
+    e.dataTransfer.setData(TREE_DRAG_TYPE, path);
     e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleDragOverTarget = (e: React.DragEvent, folder: string) => {
+    if (readOnly) return;
+    if (!Array.from(e.dataTransfer.types ?? []).includes(TREE_DRAG_TYPE)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    showDragTarget(e, folder);
+  };
+
+  const handleDragLeaveTarget = (e: React.DragEvent, folder: string) => {
+    const next = e.relatedTarget as Node | null;
+    if (next && e.currentTarget.contains(next)) return;
+    if (dragOverFolder === folder) clearDragState();
   };
 
   const handleDropOnFolder = (e: React.DragEvent, targetFolder: string) => {
     e.preventDefault();
     e.stopPropagation();
-    setDragOverFolder(null);
+    clearDragState();
     if (readOnly) return;
-    const sourcePath = e.dataTransfer.getData('text/rhyolite-path');
+    const sourcePath = e.dataTransfer.getData(TREE_DRAG_TYPE);
     if (!sourcePath) return;
     // Prevent dropping folder into itself or a descendant
     if (targetFolder && (targetFolder === sourcePath || targetFolder.startsWith(`${sourcePath}/`))) {
@@ -116,17 +156,9 @@ export function FileTree({
             <div
               draggable={!readOnly}
               onDragStart={(e) => handleDragStart(e, node.path)}
-              onDragOver={(e) => {
-                if (readOnly) return;
-                if (e.dataTransfer.types.includes('text/rhyolite-path')) {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  setDragOverFolder(node.path);
-                }
-              }}
-              onDragLeave={() => {
-                if (dragOverFolder === node.path) setDragOverFolder(null);
-              }}
+              onDragEnd={clearDragState}
+              onDragOver={(e) => handleDragOverTarget(e, node.path)}
+              onDragLeave={(e) => handleDragLeaveTarget(e, node.path)}
               onDrop={(e) => handleDropOnFolder(e, node.path)}
               className="group flex cursor-pointer items-center gap-1 rounded-md py-1 pr-1.5 text-[13px] transition-colors hover:bg-[var(--bg-hover)]"
               style={{
@@ -220,11 +252,16 @@ export function FileTree({
 
       if (node.type === 'attachment') {
         const isImg = Boolean(node.is_image);
+        const targetFolder = parentFolder(node.path);
         return (
           <div
             key={node.path}
             draggable={!readOnly}
             onDragStart={(e) => handleDragStart(e, node.path)}
+            onDragEnd={clearDragState}
+            onDragOver={(e) => handleDragOverTarget(e, targetFolder)}
+            onDragLeave={(e) => handleDragLeaveTarget(e, targetFolder)}
+            onDrop={(e) => handleDropOnFolder(e, targetFolder)}
             className="group flex cursor-pointer items-center gap-2 rounded-lg py-1.5 pr-1.5 text-[13px] transition-colors hover:bg-[var(--bg-hover)]"
             style={{
               paddingLeft: paddingLeft + 16,
@@ -249,11 +286,16 @@ export function FileTree({
       }
 
       const active = node.path === activePath;
+      const targetFolder = parentFolder(node.path);
       return (
         <div
           key={node.path}
           draggable={!readOnly}
           onDragStart={(e) => handleDragStart(e, node.path)}
+          onDragEnd={clearDragState}
+          onDragOver={(e) => handleDragOverTarget(e, targetFolder)}
+          onDragLeave={(e) => handleDragLeaveTarget(e, targetFolder)}
+          onDrop={(e) => handleDropOnFolder(e, targetFolder)}
           className="group flex cursor-pointer items-center gap-2 rounded-lg py-1.5 pr-1.5 text-[13px] transition-colors"
           style={{
             paddingLeft: paddingLeft + 16,
@@ -315,28 +357,36 @@ export function FileTree({
   }
 
   return (
-    <div
-      className="min-h-full space-y-0.5 px-1.5 py-1"
-      onDragOver={(e) => {
-        if (readOnly) return;
-        if (e.dataTransfer.types.includes('text/rhyolite-path')) {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'move';
-          setDragOverFolder('');
-        }
-      }}
-      onDragLeave={(e) => {
-        if (e.currentTarget === e.target && dragOverFolder === '') {
-          setDragOverFolder(null);
-        }
-      }}
-      onDrop={(e) => handleDropOnFolder(e, '')}
-      style={{
-        outline: dragOverFolder === '' ? '1px dashed var(--accent)' : undefined,
-        outlineOffset: '-2px',
-      }}
-    >
-      {renderNodes(nodes, 0)}
-    </div>
+    <>
+      <div
+        className="min-h-full space-y-0.5 px-1.5 py-1"
+        onDragOver={(e) => handleDragOverTarget(e, '')}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target && dragOverFolder === '') clearDragState();
+        }}
+        onDrop={(e) => handleDropOnFolder(e, '')}
+        style={{
+          outline: dragOverFolder === '' ? '1px dashed var(--accent)' : undefined,
+          outlineOffset: '-2px',
+        }}
+      >
+        {renderNodes(nodes, 0)}
+      </div>
+      {dragPill && (
+        <div
+          data-testid="drag-target-pill"
+          className="pointer-events-none fixed z-50 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+          style={{
+            left: dragPill.left,
+            top: dragPill.top,
+            background: 'var(--accent)',
+            color: 'var(--accent-fg, #fff)',
+            boxShadow: 'var(--shadow-modal)',
+          }}
+        >
+          {dragPill.label}
+        </div>
+      )}
+    </>
   );
 }
