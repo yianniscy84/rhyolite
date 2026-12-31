@@ -395,7 +395,9 @@
     "slashCommands": "Open slash commands on a blank line",
     "wikilinkAutocomplete": "Trigger wikilink autocomplete",
     "closeModal": "Close active modal or menu",
-    "focusModeDistraction": "Distraction-free writing: hide or show the sidebar and inspector"
+    "focusModeDistraction": "Distraction-free writing: hide or show the sidebar and inspector",
+    "reopenClosedTab": "Reopen last closed tab",
+    "moveCursorInTable": "Move between table cells in Live Preview"
   },
   "toolbar": {
     "ariaLabel": "Editor formatting toolbar",
@@ -506,7 +508,8 @@
     "resizeInspector": "Drag to resize inspector",
     "noteMenu": "Note menu",
     "copyContents": "Copy note contents",
-    "copyPath": "Copy relative path"
+    "copyPath": "Copy relative path",
+    "tabDragHint": "Drag to reorder tab"
   },
   "errors": {
     "openNote": "Failed to open note",
