@@ -444,6 +444,42 @@ h1, h2, h3 {
   margin: 0.5em 0;
 }
 
+.cm-lp-image-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.cm-lp-image-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(15, 17, 23, 0.8);
+  color: #f8fafc;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.cm-lp-image-wrap:hover .cm-lp-image-remove,
+.cm-lp-image-remove:focus-visible {
+  opacity: 1;
+}
+
+.cm-lp-image-remove:hover {
+  background: var(--danger, #e11d48);
+  border-color: transparent;
+}
+
 .cm-lp-image {
   display: block;
   max-width: min(100%, 480px);

@@ -62,16 +62,24 @@ class ImageWidget extends WidgetType {
   constructor(
     readonly src: string,
     readonly alt: string,
+    readonly from: number,
+    readonly to: number,
     readonly width?: string,
   ) {
     super();
   }
 
   eq(other: ImageWidget): boolean {
-    return other.src === this.src && other.alt === this.alt && other.width === this.width;
+    return (
+      other.src === this.src &&
+      other.alt === this.alt &&
+      other.width === this.width &&
+      other.from === this.from &&
+      other.to === this.to
+    );
   }
 
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement('div');
     wrap.className = 'cm-lp-image-wrap';
     const img = document.createElement('img');
@@ -81,11 +89,44 @@ class ImageWidget extends WidgetType {
     img.className = 'cm-lp-image';
     if (this.width) img.style.maxWidth = `${this.width}px`;
     wrap.appendChild(img);
+
+    if (!view.state.readOnly) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cm-lp-image-remove';
+      btn.title = 'Remove image from note';
+      btn.setAttribute('aria-label', 'Remove image from note');
+      btn.textContent = '×';
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const doc = view.state.doc;
+        const line = doc.lineAt(this.from);
+        let delFrom = this.from;
+        let delTo = this.to;
+        // Remove the full line (including trailing newline) if the image is alone on it
+        if (line.text.trim() === doc.sliceString(this.from, this.to).trim()) {
+          delFrom = line.from;
+          delTo = line.number < doc.lines ? line.to + 1 : line.to;
+          if (line.number === doc.lines && line.from > 0) {
+            delFrom = line.from - 1;
+          }
+        }
+        view.dispatch({ changes: { from: delFrom, to: delTo, insert: '' } });
+        view.focus();
+      });
+      wrap.appendChild(btn);
+    }
     return wrap;
   }
 
-  ignoreEvent(): boolean {
-    return false;
+  ignoreEvent(event: Event): boolean {
+    const target = event.target as HTMLElement | null;
+    return Boolean(target?.closest('.cm-lp-image-remove'));
   }
 }
 
@@ -210,7 +251,7 @@ function buildDecorations(view: EditorView): DecorationSet {
       const width = widthRaw && /^\d+$/.test(widthRaw) ? widthRaw : undefined;
       if (/\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(filePath)) {
         const src = `/api/attachment?path=${encodeURIComponent(filePath)}`;
-        push(start, end, Decoration.replace({ widget: new ImageWidget(src, filePath, width) }));
+        push(start, end, Decoration.replace({ widget: new ImageWidget(src, filePath, start, end, width) }));
       }
     }
 
@@ -226,7 +267,7 @@ function buildDecorations(view: EditorView): DecorationSet {
       const src = /^(https?:|data:|\/api\/)/i.test(rawUrl)
         ? rawUrl
         : `/api/attachment?path=${encodeURIComponent(rawUrl.replace(/^\.\//, ''))}`;
-      push(start, end, Decoration.replace({ widget: new ImageWidget(src, alt) }));
+      push(start, end, Decoration.replace({ widget: new ImageWidget(src, alt, start, end) }));
     }
 
     // Wikilinks: [[Target]] or [[Target|Alias]]

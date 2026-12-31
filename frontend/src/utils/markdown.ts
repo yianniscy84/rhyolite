@@ -93,6 +93,10 @@ export function renderMarkdown(rawContent: string, notes: NoteSummary[]): string
     return `<img src="${src}" alt="${escapeAttr(alt)}" data-attachment="${escapeAttr(cleaned)}" loading="lazy" />`;
   });
 
+  // Prevent standalone <img> HTML tags from swallowing the next non-blank line
+  // as a CommonMark HTML block (e.g. a Markdown link caption right below an embed).
+  body = body.replace(/^(<img\b[^>]*\/>)(?=\r?\n[^\r\n])/gm, '$1\n');
+
   // Obsidian wikilinks: [[Target]], [[Target|Alias]], [[Target#Heading|Alias]]
   body = body.replace(/(?<!!)\[\[([^[\]\n]+)\]\]/g, (_match, inner: string) => {
     const [rawTarget, rawAlias] = inner.split('|', 2);

@@ -44,4 +44,13 @@ describe('renderMarkdown', () => {
     expect(html).toContain('callout');
     expect(html).toContain('Heads up');
   });
+
+  it('parses a Markdown link on the line immediately after an Obsidian image embed', () => {
+    const md =
+      '![[shot.png]]\n[r/homeassistant - Caption](https://preview.redd.it/example.png "Caption")';
+    const html = renderMarkdown(md, NOTES);
+    expect(html).toContain('src="/api/attachment?path=shot.png"');
+    expect(html).toContain('<a href="https://preview.redd.it/example.png"');
+    expect(html).toContain('>r/homeassistant - Caption</a>');
+  });
 });

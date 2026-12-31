@@ -106,6 +106,10 @@ function loadStoredWidth(key: string, fallback: number, min: number, max: number
 
 const LS_LAST_NOTE = 'rhyolite_last_note';
 
+function lastNoteKey(vaultName: string): string {
+  return vaultName ? `${LS_LAST_NOTE}:${vaultName}` : LS_LAST_NOTE;
+}
+
 export default function App() {
   const { t } = useTranslation();
   const [settings, setSettings] = useState<RhyoliteSettings>(loadCachedSettings);
@@ -197,6 +201,7 @@ export default function App() {
 
   const saveTimerRef = useRef<number | null>(null);
   const settingsSaveTimerRef = useRef<number | null>(null);
+  const activeVaultRef = useRef('');
   const refreshVaultRef = useRef<(() => Promise<NoteSummary[]>) | null>(null);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const templateMenuRef = useRef<HTMLDivElement | null>(null);
@@ -372,6 +377,7 @@ export default function App() {
     setTags(tagsRes.tags);
     setTemplates(tplRes.templates);
     if (vaultsRes) {
+      activeVaultRef.current = vaultsRes.active;
       setVaults(vaultsRes.vaults);
       setHiddenVaults(vaultsRes.hidden_vaults ?? []);
       setActiveVault(vaultsRes.active);
@@ -416,9 +422,10 @@ export default function App() {
         setSettingsOpen(false);
         setEditingTitle(false);
         setOpenTabs((prev) => (prev.includes(detail.path) ? prev : [...prev.slice(-7), detail.path]));
-        localStorage.setItem(LS_LAST_NOTE, detail.path);
+        const currentVault = activeVaultRef.current || activeVault;
+        localStorage.setItem(lastNoteKey(currentVault), detail.path);
         if (pushHistory) {
-          syncUrl(activeVault, detail.path);
+          syncUrl(currentVault, detail.path);
         }
         if (window.innerWidth < 768) {
           setLeftOpen(false);
@@ -527,6 +534,7 @@ export default function App() {
         } catch {
           // ignore invalid vault param
         }
+        if (!mounted) return;
       }
       api
         .getSettings()
@@ -541,13 +549,19 @@ export default function App() {
       try {
         const list = await refreshVault(true);
         if (!mounted || list.length === 0) return;
-        const last = localStorage.getItem(LS_LAST_NOTE);
+        const resolvedVault = activeVaultRef.current || urlVault || '';
+        const last = localStorage.getItem(lastNoteKey(resolvedVault));
         const match =
           (urlNote ? list.find((n) => n.path === urlNote) : undefined) ??
-          list.find((n) => n.path === last) ??
+          (last ? list.find((n) => n.path === last) : undefined) ??
           list.find((n) => n.title.toLowerCase() === 'welcome') ??
           list[0];
-        if (match) await openNote(match.path, false);
+        if (match) {
+          await openNote(match.path, false);
+          if (!urlNote && resolvedVault) {
+            syncUrl(resolvedVault, match.path, true);
+          }
+        }
       } catch (err) {
         if (mounted) {
           setStatusError(err instanceof Error ? err.message : 'Failed to load vault');
@@ -678,7 +692,7 @@ export default function App() {
         setDraft(created.content);
         setSaveState('saved');
         setShowGraph(false);
-        localStorage.setItem(LS_LAST_NOTE, created.path);
+        localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
         if (window.innerWidth < 768) {
           setLeftOpen(false);
         }
@@ -830,7 +844,7 @@ export default function App() {
       setSaveState('saved');
       setShowGraph(false);
       setShowCalendar(false);
-      localStorage.setItem(LS_LAST_NOTE, created.path);
+      localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Failed to create daily note');
     }
@@ -869,7 +883,7 @@ export default function App() {
               setDraft(created.content);
               setSaveState('saved');
               setShowGraph(false);
-              localStorage.setItem(LS_LAST_NOTE, created.path);
+              localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
               if (window.innerWidth < 768) {
                 setLeftOpen(false);
               }
@@ -1022,8 +1036,11 @@ export default function App() {
           setSettings((prev) => mergeVaultSettings(prev, settingsRes.settings));
         }
         if (list.length > 0) {
+          const last = localStorage.getItem(lastNoteKey(name));
           const targetPath =
-            list.find((n) => n.title.toLowerCase() === 'welcome')?.path ?? list[0].path;
+            (last ? list.find((n) => n.path === last)?.path : undefined) ??
+            list.find((n) => n.title.toLowerCase() === 'welcome')?.path ??
+            list[0].path;
           syncUrl(name, targetPath);
           await openNote(targetPath, false);
         } else {
