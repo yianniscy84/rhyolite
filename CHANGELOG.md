@@ -2,6 +2,13 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [0.3.1] - 2026-12-31
+
+### Improvements
+- **Full-Screen Settings:** Settings now opens as a dedicated full-screen page instead of a popup window, making options easier to browse and manage.
+- **Hide Attachments Folder:** Added a toggle in **Settings > Vault** to hide the attachments folder from the **Files** sidebar while keeping images and uploads working normally.
+- **Smoother Maintenance & Reliability:** Reorganized the settings screens, sidebar panels, and backend services into smaller, more focused modules to make future updates safer and easier to maintain.
+
 ## [0.3.0] - 2026-12-31
 
 ### New Features

@@ -23,8 +23,10 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from app.auth import COOKIE_NAME, AuthManager
+from app.auth import AuthManager
 from app.indexer import VaultIndex, normalize_rel
+from app.routers.auth import router as auth_router
+from app.routers.trash import move_to_trash, router as trash_router
 
 logger = logging.getLogger("rhyolite")
 
@@ -92,6 +94,7 @@ SETTINGS_ALLOWED_KEYS = {
     "spellcheck",
     "dailyFolder",
     "attachmentsFolder",
+    "hideAttachmentsFolder",
     "leftWidth",
     "rightWidth",
 }
@@ -311,7 +314,7 @@ async def lifespan(_app: FastAPI):
                 pass
 
 
-app = FastAPI(title="Rhyolite", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="Rhyolite", version="0.3.1", lifespan=lifespan)
 
 CORS_ORIGINS_RAW = os.environ.get("CORS_ORIGINS", "").strip()
 if CORS_ORIGINS_RAW:
@@ -371,43 +374,6 @@ async def security_and_auth_middleware(request: Request, call_next):
     return response
 
 
-class LoginRequest(BaseModel):
-    username: str
-    password: str
-    remember: bool = False
-
-
-class RegisterRequest(BaseModel):
-    username: str
-    password: str
-    remember: bool = True
-
-
-class AuthSettingsRequest(BaseModel):
-    enabled: bool | None = None
-    allow_registration: bool | None = None
-    current_password: str | None = None
-    new_username: str | None = None
-    new_password: str | None = None
-
-
-class UserCreateRequest(BaseModel):
-    username: str
-    password: str
-    role: str = "member"
-    vault_dir: str | None = None
-
-
-class UserUpdateRequest(BaseModel):
-    role: str | None = None
-    vault_dir: str | None = None
-    new_password: str | None = None
-
-
-class TrashItemRequest(BaseModel):
-    name: str
-
-
 class NoteWriteRequest(BaseModel):
     path: str
     content: str = ""
@@ -450,209 +416,8 @@ def _ensure_md_path(rel_path: str) -> str:
     return norm
 
 
-def _require_admin(request: Request) -> None:
-    if auth.enabled:
-        user = auth.current_user(request)
-        if not user or auth.get_role(user) != "admin":
-            raise HTTPException(status_code=403, detail="Admin privileges required")
-
-
-@app.get("/api/auth/status")
-def auth_status(request: Request) -> dict[str, Any]:
-    return auth.status_dict(request, read_only=READ_ONLY)
-
-
-def _get_client_ip(request: Request) -> str:
-    if os.environ.get("TRUST_CF_CONNECTING_IP", "").lower() in {"1", "true", "yes"}:
-        cf_ip = request.headers.get("cf-connecting-ip", "").strip()
-        if cf_ip:
-            return cf_ip
-    return request.client.host if request.client else "unknown"
-
-
-@app.post("/api/auth/register")
-def auth_register(body: RegisterRequest, request: Request, response: Response) -> dict[str, Any]:
-    if READ_ONLY:
-        raise HTTPException(status_code=403, detail="Vault is in read-only mode")
-    if auth.needs_setup:
-        try:
-            user = auth.register_first_admin(body.username, body.password)
-        except FileExistsError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-    elif auth.allow_registration:
-        client_ip = _get_client_ip(request)
-        limited, retry_after = auth.limiter.is_limited(client_ip)
-        if limited:
-            raise HTTPException(
-                status_code=429,
-                detail="Too many attempts. Try again later.",
-                headers={"Retry-After": str(retry_after)},
-            )
-        try:
-            user = auth.register_member(body.username, body.password)
-        except PermissionError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
-        except FileExistsError as exc:
-            auth.limiter.record_failure(client_ip)
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-    else:
-        raise HTTPException(status_code=403, detail="New user registration is disabled")
-    auth.set_session_cookie(response, user["username"], remember=body.remember)
-    return {"authenticated": True, "username": user["username"], "role": user["role"]}
-
-
-@app.post("/api/auth/login")
-def auth_login(body: LoginRequest, request: Request, response: Response) -> dict[str, Any]:
-    if auth.needs_setup:
-        raise HTTPException(status_code=400, detail="Create an account first")
-    if not auth.enabled:
-        return {"authenticated": True, "username": None, "role": "admin"}
-    client_ip = _get_client_ip(request)
-    limited, retry_after = auth.limiter.is_limited(client_ip)
-    if limited:
-        raise HTTPException(
-            status_code=429,
-            detail="Too many failed login attempts. Try again later.",
-            headers={"Retry-After": str(retry_after)},
-        )
-    if not auth.verify_credentials(body.username, body.password):
-        auth.limiter.record_failure(client_ip)
-        raise HTTPException(status_code=401, detail="Invalid username or password")
-    auth.limiter.reset(client_ip)
-    found = auth._find_user(body.username.strip())
-    actual_user = found["username"] if found else body.username.strip()
-    auth.set_session_cookie(response, actual_user, remember=body.remember)
-    return {
-        "authenticated": True,
-        "username": actual_user,
-        "role": auth.get_role(actual_user),
-    }
-
-
-@app.post("/api/auth/logout")
-def auth_logout(request: Request, response: Response) -> dict[str, Any]:
-    auth.revoke_token(request.cookies.get(COOKIE_NAME))
-    auth.clear_session_cookie(response)
-    return {"authenticated": False}
-
-
-@app.put("/api/auth/settings")
-def update_auth_settings(
-    body: AuthSettingsRequest,
-    request: Request,
-    response: Response,
-) -> dict[str, Any]:
-    if auth.needs_setup:
-        raise HTTPException(status_code=400, detail="Create an account first")
-
-    current_user = auth.current_user(request)
-    client_ip = _get_client_ip(request)
-
-    def _verify_current_password() -> None:
-        assert current_user is not None
-        limited, retry_after = auth.limiter.is_limited(client_ip)
-        if limited:
-            raise HTTPException(
-                status_code=429,
-                detail="Too many failed attempts. Try again later.",
-                headers={"Retry-After": str(retry_after)},
-            )
-        if not body.current_password or not auth.verify_credentials(current_user, body.current_password):
-            auth.limiter.record_failure(client_ip)
-            raise HTTPException(status_code=401, detail="Current password is incorrect")
-        auth.limiter.reset(client_ip)
-
-    if body.new_username is not None or body.new_password is not None:
-        if not auth.enabled or not current_user:
-            raise HTTPException(status_code=400, detail="Sign in while authentication is enabled to change credentials")
-        _verify_current_password()
-        try:
-            updated = auth.update_user_credentials(
-                current_user,
-                new_username=body.new_username,
-                new_password=body.new_password,
-            )
-        except FileExistsError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        auth.set_session_cookie(response, updated["username"], remember=True)
-        current_user = updated["username"]
-
-    if body.allow_registration is not None:
-        _require_admin(request)
-        auth.set_allow_registration(body.allow_registration)
-
-    if body.enabled is not None:
-        if auth.enabled:
-            _require_admin(request)
-            if not body.enabled:
-                _verify_current_password()
-        try:
-            auth.set_enabled(body.enabled)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        if not body.enabled:
-            auth.revoke_token(request.cookies.get(COOKIE_NAME))
-            auth.clear_session_cookie(response)
-
-    status = auth.status_dict(request, read_only=READ_ONLY)
-    if auth.enabled and current_user and body.enabled is not False:
-        status["authenticated"] = True
-        status["username"] = current_user
-        status["role"] = auth.get_role(current_user)
-    return status
-
-
-@app.get("/api/auth/users")
-def list_auth_users(request: Request) -> dict[str, Any]:
-    _require_admin(request)
-    return {"users": auth.list_users()}
-
-
-@app.post("/api/auth/users")
-def create_auth_user(body: UserCreateRequest, request: Request) -> dict[str, Any]:
-    _require_admin(request)
-    try:
-        user = auth.add_user(body.username, body.password, role=body.role, vault_dir=body.vault_dir)
-    except FileExistsError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"user": user, "users": auth.list_users()}
-
-
-@app.put("/api/auth/users/{username}")
-def update_auth_user(username: str, body: UserUpdateRequest, request: Request) -> dict[str, Any]:
-    _require_admin(request)
-    try:
-        user = auth.admin_update_user(
-            username,
-            role=body.role,
-            vault_dir=body.vault_dir,
-            new_password=body.new_password,
-        )
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"user": user, "users": auth.list_users()}
-
-
-@app.delete("/api/auth/users/{username}")
-def delete_auth_user(username: str, request: Request) -> dict[str, Any]:
-    _require_admin(request)
-    try:
-        auth.delete_user(username)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"users": auth.list_users()}
+app.include_router(auth_router)
+app.include_router(trash_router)
 
 
 @app.get("/api/health")
@@ -742,35 +507,6 @@ def save_note(body: NoteWriteRequest, request: Request) -> dict[str, Any]:
     return note or {"path": norm, "content": body.content}
 
 
-def _move_to_trash(vault_dir: Path, full: Path, rel_path: str) -> str:
-    """Move a note or folder into vault_dir/.trash/ preserving name + timestamp on collision."""
-    trash_dir = (vault_dir / ".trash").resolve()
-    trash_dir.mkdir(parents=True, exist_ok=True)
-    # Encode relative path safely using __ separator so restore knows original path
-    safe_base = normalize_rel(rel_path).replace("/", "__")
-    dest = (trash_dir / safe_base).resolve()
-    if trash_dir not in dest.parents:
-        raise ValueError("Invalid trash target")
-    if dest.exists():
-        stamp = int(time.time())
-        if full.is_file():
-            dest = (trash_dir / f"{dest.stem}-{stamp}{dest.suffix}").resolve()
-        else:
-            dest = (trash_dir / f"{dest.name}-{stamp}").resolve()
-    shutil.move(str(full), str(dest))
-    return dest.name
-
-
-def _trash_safe_entry(vault_dir: Path, name: str) -> Path:
-    if not name or "/" in name or "\\" in name or name in {".", ".."} or name.startswith("."):
-        raise ValueError("Invalid trash item name")
-    trash_dir = (vault_dir / ".trash").resolve()
-    target = (trash_dir / name).resolve()
-    if trash_dir not in target.parents:
-        raise ValueError("Invalid trash item path")
-    return target
-
-
 @app.delete("/api/note")
 def delete_note(request: Request, path: str = Query(...)) -> dict[str, Any]:
     idx = _get_index(request)
@@ -781,7 +517,7 @@ def delete_note(request: Request, path: str = Query(...)) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not full.is_file():
         raise HTTPException(status_code=404, detail="Note not found")
-    trashed_as = _move_to_trash(idx.vault_dir, full, norm)
+    trashed_as = move_to_trash(idx.vault_dir, full, norm)
     idx.remove_note(norm)
     return {"deleted": norm, "trashed_as": trashed_as}
 
@@ -811,67 +547,9 @@ def delete_folder(request: Request, path: str = Query(...)) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Invalid folder path")
     if not full.is_dir():
         raise HTTPException(status_code=404, detail="Folder not found")
-    trashed_as = _move_to_trash(idx.vault_dir, full, norm)
+    trashed_as = move_to_trash(idx.vault_dir, full, norm)
     idx.reindex()
     return {"deleted": norm, "trashed_as": trashed_as}
-
-
-@app.get("/api/trash")
-def list_trash(request: Request) -> dict[str, Any]:
-    idx = _get_index(request)
-    trash_dir = idx.vault_dir / ".trash"
-    if not trash_dir.is_dir():
-        return {"items": []}
-    items = []
-    for entry in sorted(trash_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-        if entry.name.startswith("."):
-            continue
-        stat = entry.stat()
-        items.append(
-            {
-                "name": entry.name,
-                "display_path": entry.name.replace("__", "/"),
-                "type": "folder" if entry.is_dir() else "file",
-                "size": stat.st_size if entry.is_file() else 0,
-                "deleted_at": stat.st_mtime,
-            }
-        )
-    return {"items": items}
-
-
-@app.post("/api/trash/restore")
-def restore_trash(body: TrashItemRequest, request: Request) -> dict[str, Any]:
-    idx = _get_index(request)
-    try:
-        src = _trash_safe_entry(idx.vault_dir, body.name)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if not src.exists():
-        raise HTTPException(status_code=404, detail="Trash item not found")
-    rel_guess = body.name.replace("__", "/")
-    try:
-        dest = idx.safe_path(rel_guess)
-    except ValueError:
-        dest = idx.safe_path(src.name)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.exists():
-        stamp = int(time.time())
-        if src.is_file():
-            dest = dest.with_name(f"{dest.stem}-restored-{stamp}{dest.suffix}")
-        else:
-            dest = dest.with_name(f"{dest.name}-restored-{stamp}")
-    shutil.move(str(src), str(dest))
-    idx.reindex()
-    return {"restored": dest.relative_to(idx.vault_dir).as_posix()}
-
-
-@app.delete("/api/trash")
-def empty_trash(request: Request) -> dict[str, Any]:
-    idx = _get_index(request)
-    trash_dir = (idx.vault_dir / ".trash").resolve()
-    if trash_dir.is_dir() and idx.vault_dir in trash_dir.parents:
-        shutil.rmtree(trash_dir)
-    return {"emptied": True}
 
 
 @app.get("/api/vaults/export")

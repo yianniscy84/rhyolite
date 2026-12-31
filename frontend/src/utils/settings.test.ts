@@ -38,4 +38,10 @@ describe('settings utilities', () => {
     expect(mergeSettings({ displayName: 'Yiannis' }).displayName).toBe('Yiannis');
     expect(mergeSettings({ displayName: 'x'.repeat(100) }).displayName.length).toBe(48);
   });
+
+  it('merges hideAttachmentsFolder boolean and defaults to false', () => {
+    expect(DEFAULT_SETTINGS.hideAttachmentsFolder).toBe(false);
+    expect(mergeSettings({ hideAttachmentsFolder: true }).hideAttachmentsFolder).toBe(true);
+    expect(mergeSettings({ hideAttachmentsFolder: 'yes' }).hideAttachmentsFolder).toBe(false);
+  });
 });

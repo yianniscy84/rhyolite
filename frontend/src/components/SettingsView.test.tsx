@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api';
-import { SettingsModal } from './SettingsModal';
+import { SettingsView } from './SettingsView';
 import { DEFAULT_SETTINGS } from '../utils/settings';
 
 vi.mock('../api', () => ({
@@ -17,7 +17,7 @@ vi.mock('../api', () => ({
   },
 }));
 
-describe('SettingsModal', () => {
+describe('SettingsView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.listUsers).mockResolvedValue({
@@ -34,7 +34,7 @@ describe('SettingsModal', () => {
     const onReset = vi.fn();
 
     render(
-      <SettingsModal
+      <SettingsView
         open
         settings={DEFAULT_SETTINGS}
         noteCount={20}
@@ -83,7 +83,7 @@ describe('SettingsModal', () => {
     });
 
     render(
-      <SettingsModal
+      <SettingsView
         open
         settings={DEFAULT_SETTINGS}
         noteCount={20}
@@ -156,7 +156,7 @@ describe('SettingsModal', () => {
     vi.mocked(api.restoreTrash).mockResolvedValue({ restored: 'Notes/Old.md' });
 
     render(
-      <SettingsModal
+      <SettingsView
         open
         settings={DEFAULT_SETTINGS}
         noteCount={5}
@@ -191,7 +191,7 @@ describe('SettingsModal', () => {
 
   it('renders nothing when closed', () => {
     const { container } = render(
-      <SettingsModal
+      <SettingsView
         open={false}
         settings={DEFAULT_SETTINGS}
         noteCount={0}
