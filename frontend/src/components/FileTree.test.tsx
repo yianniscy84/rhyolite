@@ -185,4 +185,77 @@ describe('FileTree', () => {
     expect(onMove).toHaveBeenCalledWith('Home.md', 'Archive');
     expect(screen.getByText('Old')).toBeInTheDocument();
   });
+
+  it('highlights the parent folder and shows a pill when hovering a file row', () => {
+    const onMove = vi.fn();
+    const tree: TreeNode[] = [
+      {
+        type: 'folder',
+        name: 'Projects',
+        path: 'Projects',
+        children: [{ type: 'note', name: 'Plan', path: 'Projects/Plan.md' }],
+      },
+      { type: 'note', name: 'Home', path: 'Home.md' },
+      { type: 'note', name: 'Other', path: 'Other.md' },
+    ];
+    render(
+      <FileTree
+        nodes={tree}
+        activePath={null}
+        onSelectNote={vi.fn()}
+        onCreateNote={vi.fn()}
+        onCreateFolder={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+        onMove={onMove}
+      />,
+    );
+
+    const dataTransfer = {
+      data: {} as Record<string, string>,
+      effectAllowed: '',
+      dropEffect: '',
+      types: ['text/rhyolite-path'],
+      setData(type: string, value: string) {
+        this.data[type] = value;
+      },
+      getData(type: string) {
+        return this.data[type] ?? '';
+      },
+    };
+    const row = (label: string) => {
+      const el = Array.from(document.querySelectorAll('[draggable="true"]')).find(
+        (candidate) => candidate.textContent?.trim() === label,
+      );
+      if (!el) throw new Error(`No draggable row for ${label}`);
+      return el;
+    };
+
+    const dragOver = (el: Element, x: number, y: number) => {
+      const ev = new Event('dragover', { bubbles: true, cancelable: true });
+      Object.assign(ev, { clientX: x, clientY: y, dataTransfer });
+      fireEvent(el, ev);
+    };
+
+    // Hovering a note row targets its parent folder
+    fireEvent.dragStart(row('Home'), { dataTransfer });
+    dragOver(row('Plan'), 100, 200);
+    const pill = screen.getByTestId('drag-target-pill');
+    expect(pill).toHaveTextContent('Projects');
+    expect(pill.style.left).toBe('112px');
+    expect(pill.style.top).toBe('216px');
+    expect((row('Projects') as HTMLElement).style.background).toBe('var(--bg-active)');
+
+    fireEvent.drop(row('Plan'), { dataTransfer });
+    expect(onMove).toHaveBeenCalledWith('Home.md', 'Projects');
+    expect(screen.queryByTestId('drag-target-pill')).toBeNull();
+
+    // Hovering a root note row targets the vault root
+    fireEvent.dragStart(row('Plan'), { dataTransfer });
+    dragOver(row('Other'), 50, 60);
+    expect(screen.getByTestId('drag-target-pill')).toHaveTextContent('root');
+    fireEvent.drop(row('Other'), { dataTransfer });
+    expect(onMove).toHaveBeenLastCalledWith('Projects/Plan.md', '');
+    expect(screen.queryByTestId('drag-target-pill')).toBeNull();
+  });
 });
