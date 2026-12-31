@@ -1023,3 +1023,5 @@ def test_create_sample_vault_accepts_empty_json_body(make_client):
         res = client.post("/api/vaults/sample", json={})
         assert res.status_code == 200
         assert res.json()["active"] == "Sample"
+        tree = client.get("/api/tree").json()["tree"]
+        assert any(node["name"] == "Tour" for node in tree)

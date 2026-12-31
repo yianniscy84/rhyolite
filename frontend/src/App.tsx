@@ -2482,6 +2482,7 @@ export default function App() {
             onUpdate={updateSettings}
             onReset={resetSettings}
             onReindex={() => void handleReindex()}
+            onOpenNote={(path) => void openNote(path)}
             onAuthChange={(status) => {
               setAuthEnabled(status.enabled);
               setAuthNeedsSetup(Boolean(status.needs_setup));

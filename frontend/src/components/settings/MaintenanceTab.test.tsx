@@ -1,0 +1,143 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../../api';
+import { MaintenanceTab } from './MaintenanceTab';
+
+vi.mock('../../api', () => ({
+  api: {
+    vaultMaintenanceInfo: vi.fn(),
+    analyzeVaultSpace: vi.fn(),
+    cleanupVault: vi.fn(),
+    checkVaultConsistency: vi.fn(),
+    fixVaultConsistency: vi.fn(),
+    checkVaultIntegrity: vi.fn(),
+  },
+}));
+
+const mockedApi = vi.mocked(api);
+
+describe('MaintenanceTab', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedApi.vaultMaintenanceInfo.mockResolvedValue({
+      location: '/data/vaults/Sample',
+      note_count: 12,
+      attachment_count: 3,
+      folder_count: 4,
+      trash_count: 2,
+      created_at: 1795910400,
+      total_bytes: 20480,
+      trash_bytes: 1024,
+      last_indexed: 1798720000,
+    });
+  });
+
+  it('loads vault info and opens backup tab when clicking backup link', async () => {
+    const onOpenBackup = vi.fn();
+    render(
+      <MaintenanceTab
+        readOnly={false}
+        onReindex={vi.fn()}
+        onOpenBackup={onOpenBackup}
+      />,
+    );
+
+    expect(await screen.findByText('/data/vaults/Sample')).toBeInTheDocument();
+    expect(screen.getByText('12 notes, 3 attachments')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Export .zip or manage backups' }));
+    expect(onOpenBackup).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs space analysis and cleanup preview confirmation', async () => {
+    const onReindex = vi.fn();
+    mockedApi.analyzeVaultSpace.mockResolvedValue({
+      total_bytes: 20480,
+      categories: [
+        { id: 'notes', bytes: 10240, count: 12 },
+        { id: 'attachments', bytes: 9216, count: 3 },
+        { id: 'trash', bytes: 1024, count: 2 },
+        { id: 'metadata', bytes: 0, count: 0 },
+        { id: 'other', bytes: 0, count: 0 },
+      ],
+      largest_notes: [{ path: 'Welcome.md', bytes: 2048 }],
+      largest_attachments: [{ path: 'Attachments/pic.png', bytes: 8192 }],
+    });
+    mockedApi.cleanupVault.mockResolvedValue({
+      trash_items_removed: 2,
+      trash_bytes_freed: 1024,
+      empty_folders_removed: ['Empty'],
+      reindexed: true,
+      note_count: 12,
+    });
+
+    render(
+      <MaintenanceTab
+        readOnly={false}
+        onReindex={onReindex}
+        onOpenBackup={vi.fn()}
+      />,
+    );
+
+    await screen.findByText('/data/vaults/Sample');
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+    expect(await screen.findByText('Largest notes')).toBeInTheDocument();
+    expect(screen.getByText('Welcome.md')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clean up' }));
+    expect(screen.getByRole('button', { name: 'Run cleanup' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Run cleanup' }));
+
+    await waitFor(() => {
+      expect(mockedApi.cleanupVault).toHaveBeenCalledWith({
+        empty_trash: true,
+        remove_empty_folders: true,
+        reindex: true,
+      });
+    });
+    expect(onReindex).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Removed 2 trash items (1.00 KiB), 1 empty folders.')).toBeInTheDocument();
+  });
+
+  it('scans consistency with clickable note links and checks integrity', async () => {
+    const onOpenNote = vi.fn();
+    mockedApi.checkVaultConsistency.mockResolvedValue({
+      broken_links_count: 1,
+      broken_links: [{ source: 'Tour/Guide.md', target: 'Missing' }],
+      missing_embeds_count: 0,
+      missing_embeds: [],
+      invalid_frontmatter_count: 0,
+      invalid_frontmatter: [],
+      duplicate_stems_count: 0,
+      duplicate_stems: [],
+      orphaned_notes_count: 0,
+      orphaned_notes: [],
+      empty_folders_count: 0,
+      empty_folders: [],
+      index_drift_count: 0,
+      index_drift: [],
+    });
+    mockedApi.checkVaultIntegrity.mockResolvedValue({
+      ok: true,
+      checked_files: 12,
+      checked_at: 1798720000,
+      issues: [],
+    });
+
+    render(
+      <MaintenanceTab
+        readOnly={false}
+        onReindex={vi.fn()}
+        onOpenBackup={vi.fn()}
+        onOpenNote={onOpenNote}
+      />,
+    );
+
+    await screen.findByText('/data/vaults/Sample');
+    fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tour/Guide.md' }));
+    expect(onOpenNote).toHaveBeenCalledWith('Tour/Guide.md');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check integrity' }));
+    expect(await screen.findByText('All 12 files passed integrity checks.')).toBeInTheDocument();
+  });
+});

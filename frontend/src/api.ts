@@ -2,18 +2,25 @@ import type {
   AuthRole,
   AuthStatus,
   AuthUser,
+  CleanupRequest,
+  CleanupResult,
+  ConsistencyFixResult,
+  ConsistencyReport,
   GraphData,
   HealthInfo,
   ImportZipResult,
+  IntegrityReport,
   NoteDetail,
   NoteSummary,
   SearchResult,
+  SpaceUsageReport,
   TagItem,
   TaskItem,
   TemplateItem,
   TrashItem,
   TreeNode,
   VaultAccessRule,
+  VaultMaintenanceInfo,
   VaultPermissionsResponse,
   VaultsResponse,
 } from './types';
@@ -313,4 +320,21 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ path, line }),
     }),
+  vaultMaintenanceInfo: () =>
+    request<VaultMaintenanceInfo>('/api/vault/maintenance/info'),
+  analyzeVaultSpace: () =>
+    request<SpaceUsageReport>('/api/vault/maintenance/analyze'),
+  cleanupVault: (payload: CleanupRequest) =>
+    request<CleanupResult>('/api/vault/maintenance/cleanup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  checkVaultConsistency: () =>
+    request<ConsistencyReport>('/api/vault/maintenance/consistency'),
+  fixVaultConsistency: () =>
+    request<ConsistencyFixResult>('/api/vault/maintenance/consistency/fix', {
+      method: 'POST',
+    }),
+  checkVaultIntegrity: () =>
+    request<IntegrityReport>('/api/vault/maintenance/integrity'),
 };

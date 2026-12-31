@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Shield,
   Sun,
+  Wrench,
   X,
 } from 'lucide-react';
 import { SUPPORTED_LANGUAGES } from '../i18n';
@@ -23,6 +24,7 @@ import {
   type ThemePreference,
 } from '../utils/settings';
 import { BackupTab } from './settings/BackupTab';
+import { MaintenanceTab } from './settings/MaintenanceTab';
 import { SecurityTab } from './settings/SecurityTab';
 import { VaultTab } from './settings/VaultTab';
 import { Button } from './ui/button';
@@ -30,7 +32,7 @@ import { Field, SwitchRow } from './ui/field';
 import { Input } from './ui/input';
 import { Select } from './ui/select';
 
-type SettingsTab = 'appearance' | 'editor' | 'vault' | 'backup' | 'security' | 'shortcuts';
+type SettingsTab = 'appearance' | 'editor' | 'vault' | 'backup' | 'maintenance' | 'security' | 'shortcuts';
 
 interface SettingsModalProps {
   open: boolean;
@@ -47,6 +49,7 @@ interface SettingsModalProps {
   onReset: () => void;
   onReindex: () => void;
   onAuthChange: (status: AuthStatus) => void;
+  onOpenNote?: (path: string) => void;
 }
 
 const SHORTCUTS: Array<{ keys: string; descKey: string }> = [
@@ -74,6 +77,7 @@ export function SettingsModal({
   onReset,
   onReindex,
   onAuthChange,
+  onOpenNote,
 }: SettingsModalProps) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<SettingsTab>('appearance');
@@ -97,6 +101,7 @@ export function SettingsModal({
     { id: 'editor', label: t('settings.tabs.editor'), Icon: PenLine },
     { id: 'vault', label: t('settings.tabs.vault'), Icon: FolderCog },
     { id: 'backup', label: t('settings.tabs.backup'), Icon: Archive },
+    { id: 'maintenance', label: t('settings.tabs.maintenance'), Icon: Wrench },
     { id: 'security', label: t('settings.tabs.security'), Icon: Shield },
     { id: 'shortcuts', label: t('settings.tabs.shortcuts'), Icon: Keyboard },
   ];
@@ -413,6 +418,22 @@ export function SettingsModal({
             )}
 
             {tab === 'backup' && <BackupTab readOnly={readOnly} onReindex={onReindex} />}
+
+            {tab === 'maintenance' && (
+              <MaintenanceTab
+                readOnly={readOnly}
+                onReindex={onReindex}
+                onOpenBackup={() => setTab('backup')}
+                onOpenNote={
+                  onOpenNote
+                    ? (path) => {
+                        onClose();
+                        onOpenNote(path);
+                      }
+                    : undefined
+                }
+              />
+            )}
 
             {tab === 'security' && (
               <SecurityTab

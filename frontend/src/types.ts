@@ -170,5 +170,100 @@ export interface ImportZipResult {
   warnings: string[];
 }
 
+export interface VaultMaintenanceInfo {
+  location: string;
+  note_count: number;
+  attachment_count: number;
+  folder_count: number;
+  trash_count: number;
+  created_at: number | null;
+  total_bytes: number;
+  trash_bytes: number;
+  last_indexed: number;
+}
+
+export interface SpaceCategoryItem {
+  id: 'notes' | 'attachments' | 'trash' | 'metadata' | 'other';
+  bytes: number;
+  count: number;
+}
+
+export interface SpaceFileItem {
+  path: string;
+  bytes: number;
+}
+
+export interface SpaceUsageReport {
+  total_bytes: number;
+  categories: SpaceCategoryItem[];
+  largest_notes: SpaceFileItem[];
+  largest_attachments: SpaceFileItem[];
+}
+
+export interface CleanupRequest {
+  empty_trash: boolean;
+  remove_empty_folders: boolean;
+  reindex: boolean;
+}
+
+export interface CleanupResult {
+  trash_items_removed: number;
+  trash_bytes_freed: number;
+  empty_folders_removed: string[];
+  reindexed: boolean;
+  note_count: number;
+}
+
+export interface ConsistencyLinkIssue {
+  source: string;
+  target: string;
+}
+
+export interface ConsistencyFrontmatterIssue {
+  path: string;
+  error: string;
+}
+
+export interface ConsistencyDuplicateStem {
+  stem: string;
+  paths: string[];
+}
+
+export interface ConsistencyReport {
+  broken_links_count: number;
+  broken_links: ConsistencyLinkIssue[];
+  missing_embeds_count: number;
+  missing_embeds: ConsistencyLinkIssue[];
+  invalid_frontmatter_count: number;
+  invalid_frontmatter: ConsistencyFrontmatterIssue[];
+  duplicate_stems_count: number;
+  duplicate_stems: ConsistencyDuplicateStem[];
+  orphaned_notes_count: number;
+  orphaned_notes: string[];
+  empty_folders_count: number;
+  empty_folders: string[];
+  index_drift_count: number;
+  index_drift: string[];
+}
+
+export interface ConsistencyFixResult {
+  empty_folders_removed: string[];
+  reindexed: boolean;
+  report: ConsistencyReport;
+}
+
+export interface IntegrityIssue {
+  kind: string;
+  path: string;
+  detail: string;
+}
+
+export interface IntegrityReport {
+  ok: boolean;
+  checked_files: number;
+  checked_at: number;
+  issues: IntegrityIssue[];
+}
+
 export type ViewMode = 'edit' | 'split' | 'preview';
 export type SidebarTab = 'explorer' | 'search' | 'tags' | 'tasks';
