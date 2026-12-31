@@ -121,15 +121,31 @@ export interface TemplateItem {
   title: string;
 }
 
+export type VaultAccessLevel = 'none' | 'read' | 'write';
+
+export interface VaultAccessRule {
+  default: VaultAccessLevel;
+  users: Record<string, VaultAccessLevel>;
+}
+
+export interface VaultPermissionsResponse {
+  multi_vault: boolean;
+  vaults: string[];
+  users: Array<{ username: string; role: AuthRole }>;
+  rules: Record<string, VaultAccessRule>;
+}
+
 export interface VaultItem {
   name: string;
   active: boolean;
   note_count: number;
+  access?: VaultAccessLevel;
 }
 
 export interface VaultsResponse {
   multi_vault: boolean;
   active: string;
+  active_access?: VaultAccessLevel;
   vaults: VaultItem[];
   hidden_vaults?: string[];
 }

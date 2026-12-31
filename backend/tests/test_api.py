@@ -844,3 +844,75 @@ def test_import_zip_modes_strip_root_new_vault_and_security(make_client):
             files={"file": ("ro.zip", b"PK\x05\x06" + b"\x00" * 18, "application/zip")},
         )
         assert ro_res.status_code == 403
+
+
+def test_per_vault_permissions(make_client) -> None:
+    with make_client(auth_username="admin", auth_password="admin-password", multi_vault=True) as client:
+        # Admin logs in and creates two extra vaults
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "admin-password"},
+        ).status_code == 200
+        assert client.post("/api/vaults", json={"name": "Shared"}).status_code == 200
+        assert client.post("/api/vaults", json={"name": "Secret"}).status_code == 200
+        assert client.post("/api/vaults", json={"name": "ReadOnly"}).status_code == 200
+
+        # Enable registration, register alice, disable registration
+        assert client.put("/api/auth/settings", json={"allow_registration": True}).status_code == 200
+        assert client.post(
+            "/api/auth/register",
+            json={"username": "alice", "password": "alice-password"},
+        ).status_code == 200
+
+        # Switch back to admin to configure permissions
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "admin-password"},
+        ).status_code == 200
+        assert client.put("/api/auth/settings", json={"allow_registration": False}).status_code == 200
+
+        # Shared -> write for alice, ReadOnly -> read for alice, Secret -> none (default)
+        assert client.put(
+            "/api/auth/vault-permissions/Shared",
+            json={"default": "none", "users": {"alice": "write"}},
+        ).status_code == 200
+        assert client.put(
+            "/api/auth/vault-permissions/ReadOnly",
+            json={"default": "none", "users": {"alice": "read"}},
+        ).status_code == 200
+        assert client.put(
+            "/api/auth/vault-permissions/Secret",
+            json={"default": "none", "users": {}},
+        ).status_code == 200
+
+        # Log in as alice
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "alice", "password": "alice-password"},
+        ).status_code == 200
+
+        vaults_res = client.get("/api/vaults")
+        assert vaults_res.status_code == 200
+        names = {v["name"]: v["access"] for v in vaults_res.json()["vaults"]}
+        assert names == {"ReadOnly": "read", "Shared": "write"}
+        assert "Secret" not in names
+
+        # Secret vault cannot be selected
+        assert client.post("/api/vaults/select", json={"name": "Secret"}).status_code == 403
+
+        # ReadOnly vault allows read but blocks writes
+        assert client.post("/api/vaults/select", json={"name": "ReadOnly"}).status_code == 200
+        assert client.get("/api/notes").status_code == 200
+        assert client.post("/api/note", json={"path": "Nope.md", "content": "hi"}).status_code == 403
+
+        # Shared vault allows writes
+        assert client.post("/api/vaults/select", json={"name": "Shared"}).status_code == 200
+        assert client.post("/api/note", json={"path": "Team.md", "content": "# Team"}).status_code == 200
+
+        # Member cannot manage vault lifecycle or permissions
+        assert client.post("/api/vaults", json={"name": "MemberVault"}).status_code == 403
+        assert client.delete("/api/vaults/Shared").status_code == 403
+        assert client.put(
+            "/api/auth/vault-permissions/Secret",
+            json={"default": "write", "users": {}},
+        ).status_code == 403

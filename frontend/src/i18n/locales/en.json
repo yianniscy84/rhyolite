@@ -36,7 +36,7 @@
     "title": "Settings",
     "close": "Close settings",
     "syncedHint": "Synced to .rhyolite/settings.json inside your vault.",
-    "readOnlyHint": "Read-only vault: changes apply in this browser only.",
+    "readOnlyHint": "Read-only vault: settings cannot be changed.",
     "tabs": {
       "appearance": "Appearance",
       "editor": "Editor",
@@ -177,13 +177,22 @@
     "newPassword": "New password (optional)",
     "currentPasswordRequired": "Current password (required)",
     "saveChanges": "Save changes",
-    "usersTitle": "Users & vault directories",
-    "subfolderPlaceholder": "Subfolder (blank = root)",
-    "resetPasswordPlaceholder": "Reset password (optional)",
-    "passwordShortPlaceholder": "Password (6+ chars)",
-    "vaultSubfolderPlaceholder": "Vault subfolder (default: username)",
+    "usersTitle": "Users",
+    "resetPasswordLabel": "Reset password (optional)",
+    "resetPasswordKeepHint": "Leave blank to keep current password",
+    "roleLabel": "Role",
     "member": "Member",
     "admin": "Admin",
-    "add": "Add"
+    "save": "Save",
+    "cancel": "Cancel",
+    "vaultPermissionsTitle": "Vault permissions",
+    "vaultPermissionsHint": "Control which vaults are hidden, read-only, or shared for each member. Admins always have full access.",
+    "vaultPermissionsEmpty": "No member accounts yet. Enable registration above so users can sign up.",
+    "vaultPermissionsNoVaults": "No vaults discovered under VAULTS_DIR.",
+    "vaultPermissionsDefault": "Default access",
+    "vaultAccessUseDefault": "Use default",
+    "vaultAccessNone": "Hidden",
+    "vaultAccessRead": "Read only",
+    "vaultAccessWrite": "Read & write"
   }
 }

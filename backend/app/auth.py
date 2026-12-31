@@ -30,6 +30,7 @@ LOGIN_RATE_LIMIT_WINDOW_SECONDS = 15 * 60  # 15 minutes
 MIN_PASSWORD_LENGTH = 6
 MAX_USERNAME_LENGTH = 64
 VALID_ROLES = {"admin", "member"}
+VALID_ACCESS_LEVELS = {"none", "read", "write"}
 
 
 def _b64url_encode(data: bytes) -> str:
@@ -179,6 +180,7 @@ class AuthManager:
         self._file_enabled: bool = True
         self._file_allow_registration: bool = False
         self._users: list[dict[str, Any]] = []
+        self._vault_access: dict[str, dict[str, Any]] = {}
         self._load_file()
 
     def _load_file(self) -> None:
@@ -217,12 +219,33 @@ class AuthManager:
                                 }
                             )
                 self._users = users
+                raw_va = data.get("vault_access", {})
+                vault_access: dict[str, dict[str, Any]] = {}
+                if isinstance(raw_va, dict):
+                    for vault_name, rule in raw_va.items():
+                        if not isinstance(vault_name, str) or not isinstance(rule, dict):
+                            continue
+                        default_level = rule.get("default", "none")
+                        if default_level not in VALID_ACCESS_LEVELS:
+                            default_level = "none"
+                        raw_rule_users = rule.get("users", {})
+                        rule_users: dict[str, str] = {}
+                        if isinstance(raw_rule_users, dict):
+                            for u_name, level in raw_rule_users.items():
+                                if isinstance(u_name, str) and level in VALID_ACCESS_LEVELS:
+                                    rule_users[u_name] = level
+                        vault_access[vault_name] = {
+                            "default": default_level,
+                            "users": rule_users,
+                        }
+                self._vault_access = vault_access
                 self._file_enabled = bool(data.get("enabled", True))
                 self._file_allow_registration = bool(data.get("allow_registration", False))
             except Exception:
                 self._file_enabled = True
                 self._file_allow_registration = False
                 self._users = []
+                self._vault_access = {}
 
     def _save_file(self) -> None:
         with self._state_lock:
@@ -231,6 +254,7 @@ class AuthManager:
                 "enabled": self._file_enabled,
                 "allow_registration": self._file_allow_registration,
                 "users": self._users,
+                "vault_access": self._vault_access,
                 "updated_at": int(time.time()),
             }
             fd, tmp_name = tempfile.mkstemp(
@@ -356,7 +380,7 @@ class AuthManager:
         clean_pass = validate_password(password)
         clean_role = role if role in VALID_ROLES else "member"
         if vault_dir is None:
-            clean_vd = "" if clean_role == "admin" else sanitize_user_vault_dir(clean_user)
+            clean_vd = ""
         else:
             clean_vd = sanitize_user_vault_dir(vault_dir)
         with self._state_lock:
@@ -388,6 +412,12 @@ class AuthManager:
                 if admin_count <= 1:
                     raise ValueError("Cannot delete the last admin account")
             self._users = [u for u in self._users if u["username"].lower() != target["username"].lower()]
+            target_lower = target["username"].lower()
+            for rule in self._vault_access.values():
+                rule_users = rule.get("users", {})
+                for key in list(rule_users.keys()):
+                    if key.lower() == target_lower:
+                        rule_users.pop(key, None)
             self._save_file()
 
     def admin_update_user(
@@ -444,11 +474,95 @@ class AuthManager:
                 existing = self._find_user(clean_new)
                 if existing is not None and existing is not user:
                     raise FileExistsError("Username already exists")
+                old_lower = user["username"].lower()
                 user["username"] = clean_new
+                for rule in self._vault_access.values():
+                    rule_users = rule.get("users", {})
+                    for key in list(rule_users.keys()):
+                        if key.lower() == old_lower:
+                            level = rule_users.pop(key)
+                            rule_users[clean_new] = level
             if new_password is not None and new_password != "":
                 user["password_hash"] = hash_password(validate_password(new_password))
             self._save_file()
             return {"username": user["username"], "role": user["role"]}
+
+    def get_vault_access_rule(self, vault_name: str) -> dict[str, Any]:
+        with self._state_lock:
+            rule = self._vault_access.get(vault_name)
+            if not rule:
+                return {"default": "none", "users": {}}
+            return {
+                "default": rule.get("default", "none"),
+                "users": dict(rule.get("users", {})),
+            }
+
+    def list_vault_access_rules(self) -> dict[str, dict[str, Any]]:
+        with self._state_lock:
+            return {
+                name: {
+                    "default": rule.get("default", "none"),
+                    "users": dict(rule.get("users", {})),
+                }
+                for name, rule in self._vault_access.items()
+            }
+
+    def set_vault_access_rule(
+        self, vault_name: str, *, default: str, users: dict[str, str]
+    ) -> dict[str, Any]:
+        if default not in VALID_ACCESS_LEVELS:
+            raise ValueError(f"Invalid access level: {default}")
+        cleaned_users: dict[str, str] = {}
+        with self._state_lock:
+            for raw_user, level in users.items():
+                if not isinstance(raw_user, str) or not raw_user.strip():
+                    continue
+                if level not in VALID_ACCESS_LEVELS:
+                    raise ValueError(f"Invalid access level: {level}")
+                found = self._find_user(raw_user)
+                canonical = found["username"] if found else raw_user.strip()
+                cleaned_users[canonical] = level
+            self._vault_access[vault_name] = {
+                "default": default,
+                "users": cleaned_users,
+            }
+            self._save_file()
+            return self.get_vault_access_rule(vault_name)
+
+    def rename_vault_access_rule(self, old_name: str, new_name: str) -> None:
+        with self._state_lock:
+            if old_name in self._vault_access:
+                rule = self._vault_access.pop(old_name)
+                self._vault_access[new_name] = rule
+                self._save_file()
+
+    def delete_vault_access_rule(self, vault_name: str) -> None:
+        with self._state_lock:
+            if vault_name in self._vault_access:
+                self._vault_access.pop(vault_name, None)
+                self._save_file()
+
+    def effective_vault_access(self, username: str | None, vault_name: str) -> str:
+        """Return 'none' | 'read' | 'write' for the given user and vault."""
+        if not self.enabled:
+            return "write"
+        if not username:
+            return "none"
+        with self._state_lock:
+            user = self._find_user(username)
+            if not user:
+                return "none"
+            if user["role"] == "admin":
+                return "write"
+            rule = self._vault_access.get(vault_name)
+            if not rule:
+                return "none"
+            target_lower = user["username"].lower()
+            for key, level in rule.get("users", {}).items():
+                if key.lower() == target_lower and level in VALID_ACCESS_LEVELS:
+                    return level
+            default_level = rule.get("default", "none")
+            return default_level if default_level in VALID_ACCESS_LEVELS else "none"
 
     def _token_digest(self, token: str) -> str:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()

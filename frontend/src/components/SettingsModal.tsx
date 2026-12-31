@@ -176,7 +176,7 @@ export function SettingsModal({
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
             <div className="space-y-5 text-xs">
             {tab === 'appearance' && (
-              <div className="space-y-6">
+              <fieldset disabled={readOnly} className="min-w-0 space-y-6 disabled:opacity-60">
                 <Field
                   htmlFor="settings-display-name"
                   label={t('settings.appearance.displayName')}
@@ -330,11 +330,11 @@ export function SettingsModal({
                     })}
                   </div>
                 </div>
-              </div>
+              </fieldset>
             )}
 
             {tab === 'editor' && (
-              <div className="space-y-5">
+              <fieldset disabled={readOnly} className="min-w-0 space-y-5 disabled:opacity-60">
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
@@ -386,6 +386,7 @@ export function SettingsModal({
                   label={t('settings.editor.livePreview')}
                   description={t('settings.editor.livePreviewHint')}
                   checked={settings.livePreview}
+                  disabled={readOnly}
                   onCheckedChange={(checked) => onUpdate({ livePreview: checked })}
                 />
 
@@ -393,9 +394,10 @@ export function SettingsModal({
                   label={t('settings.editor.spellcheck')}
                   description={t('settings.editor.spellcheckHint')}
                   checked={settings.spellcheck}
+                  disabled={readOnly}
                   onCheckedChange={(checked) => onUpdate({ spellcheck: checked })}
                 />
-              </div>
+              </fieldset>
             )}
 
             {tab === 'vault' && (
@@ -459,7 +461,7 @@ export function SettingsModal({
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-base)' }}
         >
           <div className="flex items-center gap-3">
-            <Button variant="ghost" onClick={onReset}>
+            <Button variant="ghost" disabled={readOnly} onClick={onReset}>
               <RotateCcw size={12} /> {t('common.resetDefaults')}
             </Button>
             <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>

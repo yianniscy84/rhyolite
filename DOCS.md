@@ -6,25 +6,25 @@ Lightweight, self-hosted, browser-based Markdown knowledge base designed as a pl
 
 1. Install and start the **Rhyolite** add-on.
 2. Click **Open Web UI** (routes directly to `http://<HA-HOST>:8090/`, no Ingress).
-3. By default, vaults live inside `/share/rhyolite` (accessible via Samba/Syncthing/SSH on Home Assistant OS).
+3. On first launch, create your admin account directly in the web UI.
+4. By default, vaults live inside `/share/rhyolite` (accessible via Samba, Syncthing, or SSH on Home Assistant OS). If the folder is empty on first boot, Rhyolite automatically seeds a `Sample` vault.
 
-### Using an Existing Obsidian Vault
+### Using Existing Obsidian Vaults
 
-- **Single vault:** Set **Single Vault Directory** to `/share/obsidian` (or your vault's path under `/share`).
-- **Multiple vaults:** Place each vault as a subfolder inside `/share/rhyolite` (for example `/share/rhyolite/Personal` and `/share/rhyolite/Work`). Rhyolite discovers them automatically in the sidebar vault switcher.
+Place each vault as a subfolder inside `/share/rhyolite` (for example `/share/rhyolite/Personal` and `/share/rhyolite/Work`). Rhyolite discovers them automatically in the sidebar vault switcher.
 
 ## Configuration
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `vaults_dir` | `/share/rhyolite` | Parent directory for multi-vault discovery |
-| `vault_dir` | `""` | Optional single-vault path override (e.g. `/share/obsidian`) |
-| `auth_username` | `""` | Enables login page when set with `auth_password` |
-| `auth_password` | `""` | Password for login authentication |
-| `auth_secret` | `""` | Cookie signing secret (auto-generated and persisted under `/data/auth_secret` when empty) |
+| `vaults_dir` | `/share/rhyolite` | Parent directory for vault discovery |
 | `auth_cookie_secure` | `false` | Set `true` when behind HTTPS |
-| `read_only` | `false` | Disable all write operations and editing UI |
 
 ## Security Note
 
-If you expose Rhyolite outside your trusted LAN (via Nginx Proxy Manager, Cloudflare Tunnel, etc.), set both `auth_username` and `auth_password`, and enable `auth_cookie_secure: true` for HTTPS.
+Accounts are managed inside the app (stored as `scrypt`-hashed credentials in `/data/auth.json`), not in the add-on configuration.
+
+If you expose Rhyolite outside your trusted LAN (via Nginx Proxy Manager, Cloudflare Tunnel, etc.):
+1. Ensure sign-in is enabled in **Settings > Security**.
+2. Keep **Allow new user registration** disabled after creating the accounts you need.
+3. Set `auth_cookie_secure: true` for HTTPS.

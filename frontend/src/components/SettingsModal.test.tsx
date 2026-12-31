@@ -11,6 +11,8 @@ vi.mock('../api', () => ({
     updateUser: vi.fn(),
     deleteUser: vi.fn(),
     updateAuthSettings: vi.fn(),
+    getVaultPermissions: vi.fn(),
+    updateVaultPermissions: vi.fn(),
     listTrash: vi.fn(),
     restoreTrash: vi.fn(),
     emptyTrash: vi.fn(),
@@ -23,6 +25,15 @@ describe('SettingsModal', () => {
     vi.clearAllMocks();
     vi.mocked(api.listUsers).mockResolvedValue({
       users: [{ username: 'admin', role: 'admin', vault_dir: '', created_at: 1700000000 }],
+    });
+    vi.mocked(api.getVaultPermissions).mockResolvedValue({
+      multi_vault: true,
+      vaults: ['Family', 'Private'],
+      users: [{ username: 'bob', role: 'member' }],
+      rules: {
+        Family: { default: 'read', users: { bob: 'write' } },
+        Private: { default: 'none', users: {} },
+      },
     });
     vi.mocked(api.listTrash).mockResolvedValue({
       items: [],
@@ -72,12 +83,14 @@ describe('SettingsModal', () => {
       role: 'admin',
       allow_registration: true,
     });
-    vi.mocked(api.createUser).mockResolvedValue({
-      user: { username: 'bob', role: 'member', vault_dir: 'bob', created_at: 1700000001 },
-      users: [
-        { username: 'admin', role: 'admin', vault_dir: '', created_at: 1700000000 },
-        { username: 'bob', role: 'member', vault_dir: 'bob', created_at: 1700000001 },
-      ],
+    vi.mocked(api.updateVaultPermissions).mockResolvedValue({
+      multi_vault: true,
+      vaults: ['Family', 'Private'],
+      users: [{ username: 'bob', role: 'member' }],
+      rules: {
+        Family: { default: 'read', users: { bob: 'read' } },
+        Private: { default: 'none', users: {} },
+      },
     });
     vi.mocked(api.deleteUser).mockResolvedValue({
       users: [{ username: 'admin', role: 'admin', vault_dir: '', created_at: 1700000000 }],
@@ -119,25 +132,35 @@ describe('SettingsModal', () => {
       expect(onAuthChange).toHaveBeenCalled();
     });
 
-    // Add a user with custom vault subfolder
-    fireEvent.change(screen.getByPlaceholderText('Username'), { target: { value: 'bob' } });
-    fireEvent.change(screen.getByPlaceholderText('Password (6+ chars)'), {
-      target: { value: 'bob-secret' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('Vault subfolder (default: username)'), {
-      target: { value: 'bob' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    // Toggle inline user edit panel and cancel
+    fireEvent.click(screen.getByRole('button', { name: 'Edit admin' }));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
 
+    // Add user form should no longer exist in Security tab
+    expect(screen.queryByPlaceholderText('Username')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+
+    // Update vault permission for bob on Family vault
     await waitFor(() => {
-      expect(api.createUser).toHaveBeenCalledWith('bob', 'bob-secret', 'member', 'bob');
-      expect(screen.getByText('bob')).toBeInTheDocument();
+      expect(screen.getByLabelText('Family access for bob')).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText('Family access for bob'), {
+      target: { value: 'read' },
+    });
+    await waitFor(() => {
+      expect(api.updateVaultPermissions).toHaveBeenCalledWith('Family', {
+        default: 'read',
+        users: { bob: 'read' },
+      });
     });
 
     // Remove user
-    fireEvent.click(screen.getByRole('button', { name: 'Remove bob' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove admin' }));
     await waitFor(() => {
-      expect(api.deleteUser).toHaveBeenCalledWith('bob');
+      expect(api.deleteUser).toHaveBeenCalledWith('admin');
     });
   });
 

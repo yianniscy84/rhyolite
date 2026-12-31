@@ -27,11 +27,9 @@ COPY backend/app ./app
 COPY sample_vault ./sample_vault
 COPY --from=frontend-builder /build/frontend/dist ./static
 
-COPY bashio_stub.sh /usr/local/lib/bashio_stub.sh
-COPY with-contenv /usr/bin/with-contenv
 COPY run.sh /run.sh
-RUN sed -i 's/\r$//' /usr/local/lib/bashio_stub.sh /usr/bin/with-contenv /run.sh && \
-    chmod +x /usr/local/lib/bashio_stub.sh /usr/bin/with-contenv /run.sh
+RUN sed -i 's/\r$//' /run.sh && \
+    chmod +x /run.sh
 
 RUN mkdir -p /data/vault /share/rhyolite
 

@@ -2,6 +2,18 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [0.3.4] - 2026-12-31
+
+### New Features
+- **Per-Vault Permissions:** Admins can now configure each vault under **Settings > Security > Vault permissions** with default access and per-member overrides (`Hidden`, `Read only`, `Read & write`), enforced in the API, middleware, and UI.
+- **Per-User Active Vault:** Authenticated users track their active vault independently so switching vaults does not affect other users.
+- **Sample Vault Onboarding:** Newly registered users are prompted to create a starter sample vault (`POST /api/vaults/sample`), automatically scoped to their account.
+
+### Improvements
+- **Simplified Security Settings:** Removed the inline **Add user** form in favor of self-registration and the registration toggle; cleaned up the **Users** card with shared UI primitives, labels, and a framed inline edit panel.
+- **Minimal HAOS Configuration:** Trimmed `config.yaml` and `translations/en.yaml` down to `vaults_dir` and `auth_cookie_secure`, removed stale `auth_username`/`auth_password` references from `DOCS.md`, removed `bashio_stub.sh` and `with-contenv`, and updated `run.sh` to load `/data/options.json` directly via Python.
+- **Read-Only Settings Lock:** Disabled Appearance, Editor, and **Reset defaults** controls in **Settings** when a vault is read-only.
+
 ## [0.3.3] - 2026-12-31
 
 ### Improvements
