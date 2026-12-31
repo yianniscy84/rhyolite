@@ -51,6 +51,7 @@ const SettingsModal = lazy(() =>
 import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
 import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
+import { formatClockTime } from './utils/time';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { setAppLanguage } from './i18n';
 import { IconToggle } from './components/ui/icon-toggle';
@@ -195,6 +196,7 @@ export default function App() {
   const [activeNote, setActiveNote] = useState<NoteDetail | null>(null);
   const [draft, setDraft] = useState('');
   const [saveState, setSaveState] = useState<SaveState>('saved');
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [conflict, setConflict] = useState<{
     path: string;
     currentMtime: number;
@@ -438,6 +440,7 @@ export default function App() {
         setActiveNote(detail);
         setDraft(detail.content);
         setSaveState('saved');
+        setLastSavedAt(detail.mtime ? detail.mtime * 1000 : null);
         setShowGraph(false);
         setShowCalendar(false);
         setSettingsOpen(false);
@@ -498,6 +501,7 @@ export default function App() {
             );
             setConflict(null);
             setStatusError(null);
+            setLastSavedAt(saved.mtime * 1000);
           }
 
           const queued = pendingSaveRef.current;
@@ -745,6 +749,7 @@ export default function App() {
         setActiveNote(created);
         setDraft(created.content);
         setSaveState('saved');
+        setLastSavedAt(created.mtime ? created.mtime * 1000 : null);
         setShowGraph(false);
         localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
         if (window.innerWidth < 768) {
@@ -896,6 +901,7 @@ export default function App() {
       setActiveNote(created);
       setDraft(created.content);
       setSaveState('saved');
+      setLastSavedAt(created.mtime ? created.mtime * 1000 : null);
       setShowGraph(false);
       setShowCalendar(false);
       localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
@@ -936,6 +942,7 @@ export default function App() {
               setActiveNote(created);
               setDraft(created.content);
               setSaveState('saved');
+              setLastSavedAt(created.mtime ? created.mtime * 1000 : null);
               setShowGraph(false);
               localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
               if (window.innerWidth < 768) {
@@ -2561,6 +2568,11 @@ export default function App() {
               <span className="hidden sm:inline">{wordStats.chars} chars</span>
               {wordStats.mins > 0 && (
                 <span className="hidden sm:inline">{wordStats.mins} min read</span>
+              )}
+              {lastSavedAt !== null && (
+                <span className="hidden sm:inline">
+                  {t('statusBar.savedAt', { time: formatClockTime(lastSavedAt) })}
+                </span>
               )}
             </div>
             <div className="flex items-center gap-3">
