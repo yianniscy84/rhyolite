@@ -366,13 +366,13 @@ export default function App() {
       const next = normalizeIgnoredFolders([...settings.ignoredFolders, folderPath]);
       if (next.length === settings.ignoredFolders.length) return;
       updateSettings({ ignoredFolders: next });
-      const msg = `Ignored "${folderPath}" (manage in Settings > Vault)`;
+      const msg = t('notices.ignoredFolder', { folder: folderPath });
       setStatusNotice(msg);
       window.setTimeout(() => {
         setStatusNotice((prev) => (prev === msg ? null : prev));
       }, 3600);
     },
-    [settings.ignoredFolders, updateSettings],
+    [settings.ignoredFolders, t, updateSettings],
   );
 
   const resetSettings = useCallback(() => {
@@ -471,7 +471,7 @@ export default function App() {
           setLeftOpen(false);
         }
       } catch (err) {
-        setStatusError(err instanceof Error ? err.message : 'Failed to open note');
+        setStatusError(err instanceof Error ? err.message : t('errors.openNote'));
       }
     },
     [activeVault, syncUrl, rememberRecentNote],
@@ -549,7 +549,7 @@ export default function App() {
           return;
         }
         setSaveState('error');
-        setStatusError(err instanceof Error ? err.message : 'Failed to save note');
+        setStatusError(err instanceof Error ? err.message : t('errors.saveNote'));
       } finally {
         saveInFlightRef.current = false;
       }
@@ -638,7 +638,7 @@ export default function App() {
         }
       } catch (err) {
         if (mounted) {
-          setStatusError(err instanceof Error ? err.message : 'Failed to load vault');
+          setStatusError(err instanceof Error ? err.message : t('errors.loadVault'));
         }
       }
     })();
@@ -773,7 +773,7 @@ export default function App() {
           setLeftOpen(false);
         }
       } catch (err) {
-        setStatusError(err instanceof Error ? err.message : 'Failed to create note');
+        setStatusError(err instanceof Error ? err.message : t('errors.createNote'));
       }
     },
     [refreshVault, rememberRecentNote],
@@ -787,33 +787,37 @@ export default function App() {
       }
       setModal({
         kind: 'prompt',
-        title: 'New note',
-        description: folder ? `Inside ${folder}/` : 'At vault root',
-        placeholder: 'Note name (without .md)',
+        title: t('modals.newNoteTitle'),
+        description: folder
+          ? t('modals.insideFolder', { folder })
+          : t('modals.atVaultRoot'),
+        placeholder: t('modals.noteNamePlaceholder'),
         defaultValue: '',
-        confirmLabel: 'Create',
+        confirmLabel: t('modals.create'),
         onConfirm: (name) => void createNoteAt(folder, name),
       });
     },
-    [createNoteAt],
+    [createNoteAt, t],
   );
 
   const handleCreateFolder = useCallback(
     (parent?: string) => {
       setModal({
         kind: 'prompt',
-        title: 'New folder',
-        description: parent ? `Inside ${parent}/` : 'At vault root',
-        placeholder: 'Folder name',
+        title: t('modals.newFolderTitle'),
+        description: parent
+          ? t('modals.insideFolder', { folder: parent })
+          : t('modals.atVaultRoot'),
+        placeholder: t('modals.folderNamePlaceholder'),
         defaultValue: '',
-        confirmLabel: 'Create',
+        confirmLabel: t('modals.create'),
         onConfirm: (name) => {
           const rel = parent ? `${parent}/${name}` : name;
           void api
             .createFolder(rel)
             .then(() => refreshVault())
             .catch((err) =>
-              setStatusError(err instanceof Error ? err.message : 'Failed to create folder'),
+              setStatusError(err instanceof Error ? err.message : t('errors.createFolder')),
             );
         },
       });
@@ -825,19 +829,21 @@ export default function App() {
     (node: TreeNode) => {
       setModal({
         kind: 'prompt',
-        title: `Rename ${node.type}`,
-        placeholder: node.type === 'note' ? 'New note path (without .md)' : 'New folder path',
+        title:
+          node.type === 'note' ? t('modals.renameNoteTitle') : t('modals.renameFolderTitle'),
+        placeholder:
+          node.type === 'note'
+            ? t('modals.newNotePathPlaceholder')
+            : t('modals.newFolderPathPlaceholder'),
         defaultValue: node.type === 'note' ? node.path.replace(/\.md$/i, '') : node.path,
-        confirmLabel: 'Rename',
+        confirmLabel: t('modals.rename'),
         onConfirm: (next) => {
           void (async () => {
             try {
               const res = await api.rename(node.path, next);
               await refreshVault();
               if (res.updated_links > 0) {
-                notify(
-                  `Renamed and updated links in ${res.updated_links} note${res.updated_links === 1 ? '' : 's'}.`,
-                );
+                notify(t('notices.renamedUpdatedLinks', { count: res.updated_links }));
               }
               if (activeNote?.path === node.path) {
                 await openNote(res.new_path);
@@ -849,7 +855,7 @@ export default function App() {
                 await openNote(updatedPath);
               }
             } catch (err) {
-              setStatusError(err instanceof Error ? err.message : 'Failed to rename item');
+              setStatusError(err instanceof Error ? err.message : t('errors.renameItem'));
             }
           })();
         },
@@ -867,7 +873,7 @@ export default function App() {
         const res = await api.rename(sourcePath, newPath);
         await refreshVault();
         if (res.updated_links > 0) {
-          notify(`Moved and updated links in ${res.updated_links} note${res.updated_links === 1 ? '' : 's'}.`);
+          notify(t('notices.movedUpdatedLinks', { count: res.updated_links }));
         }
         if (activeNote?.path === sourcePath) {
           await openNote(res.new_path);
@@ -876,7 +882,7 @@ export default function App() {
           await openNote(updatedPath);
         }
       } catch (err) {
-        setStatusError(err instanceof Error ? err.message : 'Failed to move item');
+        setStatusError(err instanceof Error ? err.message : t('errors.moveItem'));
       }
     },
     [activeNote, notify, openNote, refreshVault],
@@ -900,7 +906,7 @@ export default function App() {
       return;
     }
     if (readOnly) {
-      setStatusError(`Daily note ${dateStr} does not exist yet (read-only mode).`);
+      setStatusError(t('errors.dailyReadOnly', { date: dateStr }));
       return;
     }
     let content = `---\ntags: [daily]\ndate: ${dateStr}\n---\n# ${dateStr}\n\n## Tasks\n- [ ] \n\n## Notes\n\n`;
@@ -924,7 +930,7 @@ export default function App() {
       localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
       rememberRecentNote(created.path);
     } catch (err) {
-      setStatusError(err instanceof Error ? err.message : 'Failed to create daily note');
+      setStatusError(err instanceof Error ? err.message : t('errors.createDailyNote'));
     }
   }, [
     notes,
@@ -935,6 +941,7 @@ export default function App() {
     settings.dailyFolder,
     settings.dailyTemplate,
     rememberRecentNote,
+    t,
   ]);
 
   const handleCreateFromTemplate = useCallback(
@@ -942,10 +949,10 @@ export default function App() {
       setTemplateMenuOpen(false);
       setModal({
         kind: 'prompt',
-        title: `New note from "${tpl.title}"`,
-        placeholder: 'Note name (without .md)',
+        title: t('modals.fromTemplateTitle', { title: tpl.title }),
+        placeholder: t('modals.noteNamePlaceholder'),
         defaultValue: '',
-        confirmLabel: 'Create',
+        confirmLabel: t('modals.create'),
         onConfirm: (cleanName) => {
           void (async () => {
             const title = cleanName.split('/').pop()?.replace(/\.md$/i, '') ?? cleanName;
@@ -970,7 +977,7 @@ export default function App() {
               }
             } catch (err) {
               setStatusError(
-                err instanceof Error ? err.message : 'Failed to create note from template',
+                err instanceof Error ? err.message : t('errors.createFromTemplate'),
               );
             }
           })();
@@ -984,26 +991,29 @@ export default function App() {
     async (file: File): Promise<string | null> => {
       try {
         const res = await api.uploadAttachment(file, settings.attachmentsFolder);
-        notify(`Uploaded ${res.filename}`);
+        notify(t('notices.uploaded', { filename: res.filename }));
         return res.path;
       } catch (err) {
-        setStatusError(err instanceof Error ? err.message : 'Failed to upload file');
+        setStatusError(err instanceof Error ? err.message : t('errors.uploadFile'));
         return null;
       }
     },
-    [notify, settings.attachmentsFolder],
+    [notify, settings.attachmentsFolder, t],
   );
 
   const handleDelete = useCallback(
     (node: TreeNode) => {
       setModal({
         kind: 'confirm',
-        title: node.type === 'folder' ? 'Move folder to Trash' : 'Move note to Trash',
+        title:
+          node.type === 'folder'
+            ? t('modals.moveFolderToTrashTitle')
+            : t('modals.moveNoteToTrashTitle'),
         description:
           node.type === 'folder'
-            ? `Move "${node.path}" and all notes inside to Trash? You can restore it from Settings > Vault.`
-            : `Move "${node.path}" to Trash? You can restore it from Settings > Vault.`,
-        confirmLabel: 'Move to Trash',
+            ? t('modals.moveFolderToTrashDesc', { path: node.path })
+            : t('modals.moveNoteToTrashDesc', { path: node.path }),
+        confirmLabel: t('modals.moveToTrash'),
         danger: true,
         onConfirm: () => {
           void (async () => {
@@ -1027,7 +1037,7 @@ export default function App() {
                 }
               }
             } catch (err) {
-              setStatusError(err instanceof Error ? err.message : 'Failed to delete item');
+              setStatusError(err instanceof Error ? err.message : t('errors.deleteItem'));
             }
           })();
         },
@@ -1047,8 +1057,8 @@ export default function App() {
         if (matches.length > 1) {
           setModal({
             kind: 'pick',
-            title: `Multiple notes match "${target}"`,
-            description: 'Choose which note to open.',
+            title: t('modals.multipleNotesMatchTitle', { target }),
+            description: t('modals.multipleNotesMatchDesc'),
             options: matches.map((m) => ({
               label: m.title,
               detail: m.folder || 'root',
@@ -1073,15 +1083,15 @@ export default function App() {
       }
 
       if (readOnly) {
-        setStatusError(`Note "${target}" does not exist (read-only mode).`);
+        setStatusError(t('errors.missingNoteReadOnly', { target }));
         return;
       }
 
       setModal({
         kind: 'confirm',
-        title: 'Create missing note?',
-        description: `Note "${target}" does not exist yet. Create it now?`,
-        confirmLabel: 'Create note',
+        title: t('modals.createMissingTitle'),
+        description: t('modals.createMissingDesc', { target }),
+        confirmLabel: t('modals.createNote'),
         onConfirm: () => void createNoteAt(undefined, target),
       });
     },
@@ -1127,9 +1137,9 @@ export default function App() {
         } else {
           syncUrl(name, null);
         }
-        notify(`Switched to vault "${name}"`);
+        notify(t('notices.switchedVault', { name }));
       } catch (err) {
-        setStatusError(err instanceof Error ? err.message : 'Failed to switch vault');
+        setStatusError(err instanceof Error ? err.message : t('errors.switchVault'));
       }
     },
     [notify, openNote, refreshTasks, refreshVault, showCompletedTasks, sidebarTab, syncUrl],
@@ -1138,11 +1148,11 @@ export default function App() {
   const handleCreateVault = useCallback(() => {
     setModal({
       kind: 'prompt',
-      title: 'New vault',
-      description: 'Creates a new plain-file Markdown folder inside VAULTS_DIR.',
-      placeholder: 'Vault name (e.g. Work)',
+      title: t('modals.newVaultTitle'),
+      description: t('modals.newVaultDesc'),
+      placeholder: t('modals.vaultNamePlaceholder'),
       defaultValue: '',
-      confirmLabel: 'Create vault',
+      confirmLabel: t('modals.createVault'),
       onConfirm: (name) => {
         void (async () => {
           try {
@@ -1166,9 +1176,9 @@ export default function App() {
             } else {
               syncUrl(name, null);
             }
-            notify(`Created vault "${name}"`);
+            notify(t('notices.createdVault', { name }));
           } catch (err) {
-            setStatusError(err instanceof Error ? err.message : 'Failed to create vault');
+            setStatusError(err instanceof Error ? err.message : t('errors.createVault'));
           }
         })();
       },
@@ -1206,11 +1216,11 @@ export default function App() {
     (oldName: string) => {
       setModal({
         kind: 'prompt',
-        title: `Rename vault "${oldName}"`,
-        description: 'Renames the vault folder on disk.',
-        placeholder: 'New vault name',
+        title: t('modals.renameVaultTitle', { name: oldName }),
+        description: t('modals.renameVaultDesc'),
+        placeholder: t('modals.newVaultNamePlaceholder'),
         defaultValue: oldName,
-        confirmLabel: 'Rename',
+        confirmLabel: t('modals.rename'),
         onConfirm: (nextRaw) => {
           const newName = nextRaw.trim();
           if (!newName || newName === oldName) return;
@@ -1223,9 +1233,9 @@ export default function App() {
               if (oldName === activeVault) {
                 syncUrl(res.active, activeNote?.path ?? null, true);
               }
-              notify(`Renamed vault "${oldName}" to "${newName}"`);
+              notify(t('notices.renamedVault', { oldName, newName }));
             } catch (err) {
-              setStatusError(err instanceof Error ? err.message : 'Failed to rename vault');
+              setStatusError(err instanceof Error ? err.message : t('errors.renameVault'));
             }
           })();
         },
@@ -1246,9 +1256,9 @@ export default function App() {
           if (wasActive) {
             await reloadActiveVaultAfterChange(res.active);
           }
-          notify(`Closed vault "${name}" (files kept on disk)`);
+          notify(t('notices.closedVault', { name }));
         } catch (err) {
-          setStatusError(err instanceof Error ? err.message : 'Failed to close vault');
+          setStatusError(err instanceof Error ? err.message : t('errors.closeVault'));
         }
       })();
     },
@@ -1263,22 +1273,22 @@ export default function App() {
           setVaults(res.vaults);
           setHiddenVaults(res.hidden_vaults ?? []);
           setActiveVault(res.active);
-          notify(`Reopened vault "${name}"`);
+          notify(t('notices.reopenedVault', { name }));
         } catch (err) {
-          setStatusError(err instanceof Error ? err.message : 'Failed to reopen vault');
+          setStatusError(err instanceof Error ? err.message : t('errors.reopenVault'));
         }
       })();
     },
-    [notify],
+    [notify, t],
   );
 
   const handleDeleteVault = useCallback(
     (name: string) => {
       setModal({
         kind: 'confirm',
-        title: `Delete vault "${name}"?`,
-        description: `This permanently deletes the "${name}" folder and all notes inside it from disk. This cannot be undone.`,
-        confirmLabel: 'Delete vault',
+        title: t('modals.deleteVaultTitle', { name }),
+        description: t('modals.deleteVaultDesc', { name }),
+        confirmLabel: t('modals.deleteVault'),
         danger: true,
         onConfirm: () => {
           void (async () => {
@@ -1291,9 +1301,9 @@ export default function App() {
               if (wasActive) {
                 await reloadActiveVaultAfterChange(res.active);
               }
-              notify(`Deleted vault "${name}"`);
+              notify(t('notices.deletedVault', { name }));
             } catch (err) {
-              setStatusError(err instanceof Error ? err.message : 'Failed to delete vault');
+              setStatusError(err instanceof Error ? err.message : t('errors.deleteVault'));
             }
           })();
         },
@@ -1316,9 +1326,9 @@ export default function App() {
           const refreshed = await api.getNote(activeNote.path);
           setActiveNote(refreshed);
         }
-        notify(`Linked mention in "${src.title}"`);
+        notify(t('notices.linkedMention', { title: src.title }));
       } catch (err) {
-        setStatusError(err instanceof Error ? err.message : 'Failed to link mention');
+        setStatusError(err instanceof Error ? err.message : t('errors.linkMention'));
       }
     },
     [activeNote, notify, refreshVault],
@@ -1352,7 +1362,7 @@ export default function App() {
           setDraft(refreshed.content);
         }
       } catch (err) {
-        setStatusError(err instanceof Error ? err.message : 'Failed to toggle task');
+        setStatusError(err instanceof Error ? err.message : t('errors.toggleTask'));
       }
     },
     [activeNote],
@@ -1368,7 +1378,7 @@ export default function App() {
         setActiveNote(refreshed);
       }
     } catch (err) {
-      setStatusError(err instanceof Error ? err.message : 'Failed to reindex vault');
+      setStatusError(err instanceof Error ? err.message : t('errors.reindexVault'));
     } finally {
       setReindexing(false);
     }
@@ -1406,12 +1416,10 @@ export default function App() {
       await refreshVault();
       await openNote(res.new_path);
       if (res.updated_links > 0) {
-        notify(
-          `Renamed and updated links in ${res.updated_links} note${res.updated_links === 1 ? '' : 's'}.`,
-        );
+        notify(t('notices.renamedUpdatedLinks', { count: res.updated_links }));
       }
     } catch (err) {
-      setStatusError(err instanceof Error ? err.message : 'Failed to rename note');
+      setStatusError(err instanceof Error ? err.message : t('errors.renameNote'));
     }
   }, [activeNote, notify, openNote, readOnly, refreshVault, titleDraft]);
 
@@ -1516,20 +1524,20 @@ export default function App() {
 
   const paletteActions = useMemo<PaletteAction[]>(() => {
     const list: PaletteAction[] = [
-      { id: 'daily', label: 'Open Daily Note', detail: settings.dailyFolder, icon: 'daily', run: () => void handleOpenDailyNote() },
-      { id: 'graph', label: 'Toggle Graph View', icon: 'graph', run: () => { setShowCalendar(false); setShowGraph((v) => !v); } },
-      { id: 'calendar', label: 'Toggle Calendar View', icon: 'daily', run: () => { setShowGraph(false); setShowCalendar((v) => !v); } },
-      { id: 'tasks', label: 'Open Tasks View', icon: 'tasks', run: () => { setSidebarTab('tasks'); setLeftOpen(true); } },
-      { id: 'focus', label: 'Toggle Focus Mode', detail: 'Ctrl+\\', icon: 'live', run: () => { const open = !(leftOpen || rightOpen); setLeftOpen(open); setRightOpen(open); } },
-      { id: 'theme', label: `Switch Theme (${settings.theme})`, icon: 'theme', run: () => updateSettings({ theme: nextThemePref(settings.theme) }) },
-      { id: 'live', label: `${settings.livePreview ? 'Disable' : 'Enable'} Live Preview`, icon: 'live', run: () => updateSettings({ livePreview: !settings.livePreview }) },
-      { id: 'settings', label: 'Open Settings', detail: 'Ctrl+,', icon: 'settings', run: () => setSettingsOpen(true) },
-      { id: 'reindex', label: 'Reindex Vault', icon: 'reindex', run: () => void handleReindex() },
+      { id: 'daily', label: t('palette.openDailyNote'), detail: settings.dailyFolder, icon: 'daily', run: () => void handleOpenDailyNote() },
+      { id: 'graph', label: t('palette.toggleGraph'), icon: 'graph', run: () => { setShowCalendar(false); setShowGraph((v) => !v); } },
+      { id: 'calendar', label: t('palette.toggleCalendar'), icon: 'daily', run: () => { setShowGraph(false); setShowCalendar((v) => !v); } },
+      { id: 'tasks', label: t('palette.openTasks'), icon: 'tasks', run: () => { setSidebarTab('tasks'); setLeftOpen(true); } },
+      { id: 'focus', label: t('palette.toggleFocus'), detail: 'Ctrl+\\', icon: 'live', run: () => { const open = !(leftOpen || rightOpen); setLeftOpen(open); setRightOpen(open); } },
+      { id: 'theme', label: t('palette.switchTheme', { theme: settings.theme }), icon: 'theme', run: () => updateSettings({ theme: nextThemePref(settings.theme) }) },
+      { id: 'live', label: t(settings.livePreview ? 'palette.disableLivePreview' : 'palette.enableLivePreview'), icon: 'live', run: () => updateSettings({ livePreview: !settings.livePreview }) },
+      { id: 'settings', label: t('palette.openSettings'), detail: 'Ctrl+,', icon: 'settings', run: () => setSettingsOpen(true) },
+      { id: 'reindex', label: t('palette.reindexVault'), icon: 'reindex', run: () => void handleReindex() },
     ];
     if (!readOnly) {
-      list.unshift({ id: 'new', label: 'New Note', icon: 'new', run: () => handleCreateNote() });
+      list.unshift({ id: 'new', label: t('palette.newNote'), icon: 'new', run: () => handleCreateNote() });
       if (multiVault) {
-        list.push({ id: 'vault', label: 'New Vault', icon: 'vault', run: handleCreateVault });
+        list.push({ id: 'vault', label: t('palette.newVault'), icon: 'vault', run: handleCreateVault });
       }
     }
     return list;
@@ -1543,6 +1551,7 @@ export default function App() {
     settings.dailyFolder,
     settings.livePreview,
     settings.theme,
+    t,
     updateSettings,
   ]);
 
@@ -1565,7 +1574,7 @@ export default function App() {
       >
         <div className="flex items-center gap-2.5 text-sm">
           <img src="/favicon.svg" alt="Rhyolite" className="h-6 w-6 animate-pulse" />
-          <span>Loading Rhyolite...</span>
+          <span>{t('app.loading')}</span>
         </div>
       </div>
     );
@@ -1604,13 +1613,13 @@ export default function App() {
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-lg focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:shadow-lg"
         style={{ background: 'var(--accent)', color: '#fff' }}
       >
-        Skip to main content
+        {t('app.skipToMainContent')}
       </a>
       <div role="status" aria-live="polite" className="sr-only">
         {saveState === 'saving'
-          ? 'Saving note...'
+          ? t('app.savingAria')
           : saveState === 'saved' && activeNote
-            ? `${activeNote.title} saved`
+            ? t('app.savedAria', { title: activeNote.title })
             : statusNotice ?? ''}
       </div>
       {/* Left Sidebar (mobile slide-over drawer + desktop rail) */}
@@ -1632,8 +1641,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => setLeftOpen(false)}
-              title="Collapse sidebar (Ctrl+\)"
-              aria-label="Collapse sidebar"
+              title={t('app.collapseSidebarTitle')}
+              aria-label={t('app.collapseSidebar')}
               className="hidden md:flex absolute -right-3 top-1/2 z-30 h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover/sidebar:opacity-100"
               style={{
                 background: 'var(--bg-sidebar)',
@@ -1646,7 +1655,7 @@ export default function App() {
             {/* Resize handle */}
             <div
               onPointerDown={startResizeLeft}
-              title="Drag to resize sidebar"
+              title={t('app.resizeSidebar')}
               className="hidden md:block absolute -right-1 inset-y-0 z-20 w-2 cursor-col-resize hover:bg-[var(--accent)]/25 transition-colors"
             />
           {/* Brand header (minimal h-12 rail) */}
@@ -1746,8 +1755,8 @@ export default function App() {
                     {!readOnly && (
                       <button
                         type="button"
-                        title="New note"
-                        aria-label="New note"
+                        title={t('app.newNote')}
+                        aria-label={t('app.newNote')}
                         onClick={() => void handleCreateNote()}
                         className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
                         style={{ color: 'var(--text-secondary)' }}
@@ -1758,7 +1767,7 @@ export default function App() {
                     <div className="flex items-center gap-0.5">
                       <button
                         type="button"
-                        title="Today's daily note"
+                        title={t('app.todaysDailyNote')}
                         onClick={() => void handleOpenDailyNote()}
                         className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
                         style={{ color: 'var(--text-secondary)' }}
@@ -1769,7 +1778,7 @@ export default function App() {
                         <>
                           <button
                             type="button"
-                            title="New note from template"
+                            title={t('app.newNoteFromTemplate')}
                             onClick={() => setTemplateMenuOpen((v) => !v)}
                             className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
                             style={{ color: 'var(--text-secondary)' }}
@@ -1778,7 +1787,7 @@ export default function App() {
                           </button>
                           <button
                             type="button"
-                            title="New folder"
+                            title={t('app.newFolder')}
                             onClick={() => void handleCreateFolder()}
                             className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
                             style={{ color: 'var(--text-secondary)' }}
@@ -1792,7 +1801,9 @@ export default function App() {
                   <div className="flex items-center gap-0.5">
                     <button
                       type="button"
-                      title={foldersCollapsed ? 'Expand all folders' : 'Collapse all folders'}
+                      title={
+                        foldersCollapsed ? t('app.expandAllFolders') : t('app.collapseAllFolders')
+                      }
                       onClick={() => {
                         const nextCollapsed = !foldersCollapsed;
                         setFoldersCollapsed(nextCollapsed);
@@ -1808,7 +1819,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      title="Reindex vault"
+                      title={t('app.reindexVault')}
                       onClick={() => void handleReindex()}
                       className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
                       style={{ color: 'var(--text-muted)' }}
@@ -1830,11 +1841,11 @@ export default function App() {
                         className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
                         style={{ color: 'var(--text-muted)' }}
                       >
-                        Templates
+                        {t('app.templates')}
                       </div>
                       {templates.length === 0 ? (
                         <div className="px-2 py-2" style={{ color: 'var(--text-muted)' }}>
-                          Add .md files to a Templates/ folder.
+                          {t('app.templatesEmpty')}
                         </div>
                       ) : (
                         templates.map((tpl) => (
@@ -1864,7 +1875,7 @@ export default function App() {
                           style={{ color: 'var(--text-muted)' }}
                         >
                           <Pin size={10} />
-                          Pinned
+                          {t('app.pinned')}
                         </div>
                         <div className="space-y-0.5">
                           {pinnedNotes.map((p) => {
@@ -1885,8 +1896,8 @@ export default function App() {
                                 </button>
                                 <button
                                   type="button"
-                                  title="Unpin note"
-                                  aria-label={`Unpin ${title}`}
+                                  title={t('app.unpinNote')}
+                                  aria-label={t('app.unpinAria', { title })}
                                   onClick={() => togglePinNote(p)}
                                   className="rounded p-1 opacity-0 transition-opacity hover:bg-[var(--bg-hover)] group-hover:opacity-100"
                                   style={{ color: 'var(--text-muted)' }}
@@ -2000,7 +2011,7 @@ export default function App() {
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
                   <div className="truncate font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {settings.displayName.trim() || authUser || 'Local Vault'}
+                    {settings.displayName.trim() || authUser || t('app.localVault')}
                   </div>
                   <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
                     {readOnly
@@ -2020,7 +2031,7 @@ export default function App() {
                 >
                   <span className="flex items-center gap-2">
                     <Settings size={14} style={{ color: 'var(--text-muted)' }} />
-                    Settings
+                    {t('app.settings')}
                   </span>
                   <kbd
                     className="rounded border px-1 py-0.5 text-[10px]"
@@ -2044,7 +2055,7 @@ export default function App() {
                     ) : (
                       <Monitor size={14} style={{ color: 'var(--text-muted)' }} />
                     )}
-                    Theme
+                    {t('app.theme')}
                   </span>
                   <span className="text-[11px] capitalize" style={{ color: 'var(--text-muted)' }}>
                     {settings.theme}
@@ -2065,7 +2076,7 @@ export default function App() {
                     className={reindexing ? 'animate-spin' : ''}
                     style={{ color: 'var(--text-muted)' }}
                   />
-                  Reindex vault
+                  {t('app.reindexVault')}
                 </button>
 
                 {authEnabled && (
@@ -2084,7 +2095,7 @@ export default function App() {
                       style={{ color: 'var(--danger)' }}
                     >
                       <LogOut size={14} />
-                      Sign out
+                      {t('app.signOut')}
                     </button>
                   </>
                 )}
@@ -2113,10 +2124,12 @@ export default function App() {
                     className="truncate text-xs font-medium"
                     style={{ color: 'var(--text-primary)' }}
                   >
-                    {settings.displayName.trim() || authUser || 'Local Vault'}
+                    {settings.displayName.trim() || authUser || t('app.localVault')}
                   </div>
                   <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    {readOnly ? 'Read-only' : `${notes.length} notes`}
+                    {readOnly
+                      ? t('app.readOnly')
+                      : t('app.notesCount', { count: notes.length })}
                   </div>
                 </div>
               </div>
@@ -2213,7 +2226,7 @@ export default function App() {
                         color: 'var(--text-muted)',
                       }}
                     >
-                      Read-only
+                      {t('app.readOnly')}
                     </span>
                   ) : (
                     <span
@@ -2251,7 +2264,7 @@ export default function App() {
                   )}
                 </>
               ) : (
-                <span style={{ color: 'var(--text-muted)' }}>No note selected</span>
+                <span style={{ color: 'var(--text-muted)' }}>{t('app.noNoteSelected')}</span>
               )}
             </div>
           </div>
@@ -2319,7 +2332,7 @@ export default function App() {
             }}
           >
             <span>
-              This note changed externally on disk. Choose whether to reload it or keep your edits.
+              {t('app.conflict')}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -2337,7 +2350,7 @@ export default function App() {
                 className="rounded-md border px-2.5 py-1 font-medium transition-colors hover:bg-black/10"
                 style={{ borderColor: 'var(--warning)' }}
               >
-                Reload from disk
+                {t('app.reloadFromDisk')}
               </button>
               <button
                 type="button"
@@ -2345,7 +2358,7 @@ export default function App() {
                 className="rounded-md px-2.5 py-1 font-medium text-white"
                 style={{ background: 'var(--warning)' }}
               >
-                Overwrite anyway
+                {t('app.overwriteAnyway')}
               </button>
             </div>
           </div>
@@ -2367,7 +2380,7 @@ export default function App() {
               onClick={() => setStatusError(null)}
               className="underline"
             >
-              Dismiss
+              {t('app.dismiss')}
             </button>
           </div>
         )}
@@ -2389,7 +2402,7 @@ export default function App() {
               onClick={() => setStatusNotice(null)}
               className="underline"
             >
-              Dismiss
+              {t('app.dismiss')}
             </button>
           </div>
         )}
@@ -2426,7 +2439,7 @@ export default function App() {
                   <span className={`truncate ${isActive ? 'font-medium' : ''}`}>{title}</span>
                   <button
                     type="button"
-                    aria-label={`Close ${title}`}
+                    aria-label={t('app.closeTabAria', { title })}
                     onClick={(e) => {
                       e.stopPropagation();
                       handleCloseTab(tabPath);
@@ -2447,7 +2460,7 @@ export default function App() {
             <Suspense
               fallback={
                 <div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                  Loading graph...
+                  {t('app.loadingGraph')}
                 </div>
               }
             >
@@ -2462,7 +2475,7 @@ export default function App() {
             <Suspense
               fallback={
                 <div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                  Loading calendar...
+                  {t('app.loadingCalendar')}
                 </div>
               }
             >
@@ -2482,10 +2495,10 @@ export default function App() {
             >
               <img src="/favicon.svg" alt="Rhyolite" className="h-12 w-12 opacity-80" />
               <div className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
-                Welcome to Rhyolite
+                {t('app.welcomeTitle')}
               </div>
               <p className="max-w-sm text-xs">
-                Select a note from the sidebar, press Ctrl+K to jump quickly, or create a new note.
+                {t('app.welcomeText')}
               </p>
               <button
                 type="button"
@@ -2493,7 +2506,7 @@ export default function App() {
                 className="mt-1 rounded-md px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
                 style={{ background: 'var(--accent)' }}
               >
-                Create Note
+                {t('app.createNote')}
               </button>
             </div>
           ) : viewMode === 'edit' ? (
@@ -2584,10 +2597,14 @@ export default function App() {
             }}
           >
             <div className="flex items-center gap-3">
-              <span>{wordStats.words} words</span>
-              <span className="hidden sm:inline">{wordStats.chars} chars</span>
+              <span>{t('app.words', { count: wordStats.words })}</span>
+              <span className="hidden sm:inline">
+                {t('app.chars', { count: wordStats.chars })}
+              </span>
               {wordStats.mins > 0 && (
-                <span className="hidden sm:inline">{wordStats.mins} min read</span>
+                <span className="hidden sm:inline">
+                  {t('app.minRead', { count: wordStats.mins })}
+                </span>
               )}
               {lastSavedAt !== null && (
                 <span className="hidden sm:inline">
@@ -2598,10 +2615,10 @@ export default function App() {
             <div className="flex items-center gap-3">
               {viewMode !== 'preview' && (
                 <span>
-                  Ln {cursorPos.line}, Col {cursorPos.col}
+                  {t('app.lineColumn', { line: cursorPos.line, col: cursorPos.col })}
                 </span>
               )}
-              <span className="hidden md:inline">Ctrl+\ focus</span>
+              <span className="hidden md:inline">{t('app.focusHint')}</span>
             </div>
           </footer>
         )}
@@ -2620,8 +2637,8 @@ export default function App() {
           {/* Floating collapse handle (matching left sidebar) */}
           <button
             type="button"
-            title="Collapse inspector"
-            aria-label="Collapse inspector"
+            title={t('app.collapseInspector')}
+            aria-label={t('app.collapseInspector')}
             onClick={() => setRightOpen(false)}
             className="hidden xl:flex absolute -left-3 top-1/2 z-30 h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover/inspector:opacity-100"
             style={{
@@ -2635,7 +2652,7 @@ export default function App() {
           {/* Resize handle */}
           <div
             onPointerDown={startResizeRight}
-            title="Drag to resize inspector"
+            title={t('app.resizeInspector')}
             className="absolute -left-1 inset-y-0 z-20 w-2 cursor-col-resize hover:bg-[var(--accent)]/25 transition-colors"
           />
           <div

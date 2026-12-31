@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setAppLanguage } from '../i18n';
 import { FileTree } from './FileTree';
 import type { TreeNode } from '../types';
 
@@ -25,6 +26,8 @@ const TREE: TreeNode[] = [
 ];
 
 describe('FileTree', () => {
+  afterEach(() => setAppLanguage('en'));
+
   it('selects notes and opens image attachments', () => {
     const onSelectNote = vi.fn();
     const onOpenAttachment = vi.fn();
@@ -71,5 +74,32 @@ describe('FileTree', () => {
 
     rerender(<FileTree {...props} expandSignal={{ mode: 'expand', seq: 2 }} />);
     expect(screen.getByText('photo.jpg')).toBeInTheDocument();
+  });
+
+  it('shows translated action labels and the empty state', () => {
+    const props = {
+      nodes: TREE,
+      activePath: null,
+      onSelectNote: vi.fn(),
+      onCreateNote: vi.fn(),
+      onCreateFolder: vi.fn(),
+      onRename: vi.fn(),
+      onDelete: vi.fn(),
+      onMove: vi.fn(),
+    };
+    const { rerender } = render(<FileTree {...props} />);
+    expect(screen.getByTitle('Rename folder')).toBeInTheDocument();
+    expect(screen.getByTitle('Rename note')).toBeInTheDocument();
+
+    act(() => setAppLanguage('el'));
+    rerender(<FileTree {...props} />);
+    expect(screen.getByTitle('Μετονομασία φακέλου')).toBeInTheDocument();
+    expect(screen.getByTitle('Μετονομασία σημείωσης')).toBeInTheDocument();
+
+    act(() => setAppLanguage('en'));
+    rerender(<FileTree {...props} nodes={[]} />);
+    expect(
+      screen.getByText('No notes yet. Create your first note to get started.'),
+    ).toBeInTheDocument();
   });
 });
