@@ -46,48 +46,22 @@ Obsidian shines on the desktop, yet accessing your vault from another machine us
 
 ## Features
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h4>Editor &amp; Live Preview</h4>
-      CodeMirror 6 with <strong>Edit</strong>, <strong>Split</strong>, and <strong>Preview</strong> modes, Obsidian-style Live Preview (headings, formatting, checkboxes, clickable wikilinks, inline image thumbnails), slash commands (<code>/</code>), debounced auto-save, <code>Ctrl+S</code> manual save, conflict protection, and configurable font family (sans/serif/mono), line spacing, indent width, and line numbers.
-    </td>
-    <td width="50%" valign="top">
-      <h4>Obsidian Compatibility</h4>
-      Plain-file vaults with nested folders, collapsible YAML frontmatter, <code>[[wikilinks]]</code> with autocomplete and aliases, <code>![[image.jpg]]</code> and resized <code>![[image.jpg|320]]</code> embeds, relative Markdown images, callouts, and interactive task checkboxes.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h4>Multi-Vault Management</h4>
-      Point <code>VAULTS_DIR</code> at a parent folder to switch, create, rename, assign vault nicknames, close/reopen (hide without deleting), spin up a fresh sample vault, export/import <code>.zip</code> archives, ignore sync folders (like <code>_gsdata_</code>) per vault, and recover deleted notes from the dedicated <strong>Settings &gt; Trash</strong> tab.
-    </td>
-    <td width="50%" valign="top">
-      <h4>Vault Info &amp; Maintenance</h4>
-      Inspect live vault metadata (location, note/attachment counts, oldest file date, disk size), run a <strong>Space Usage Analyzer</strong> (category breakdown + largest files), perform safe <strong>Cleanup</strong> (previewed trash &amp; empty-folder removal + reindex), scan <strong>Consistency Issues</strong> (broken wikilinks, missing embeds, invalid frontmatter, duplicate titles, orphan notes, index drift) with clickable note links and safe auto-fix, and run filesystem <strong>Integrity Checks</strong>.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h4>Discovery &amp; Graph View</h4>
-      Sidebar tabs for <strong>Files</strong> (with <strong>Pinned</strong> &amp; <strong>Recent</strong> notes), <strong>Search</strong> (inline <code>tag:#</code>, <code>path:</code>, <code>has:task</code> filters + keyboard navigation), <strong>Tags</strong>, and a vault-wide <strong>Tasks</strong> aggregator (grouped by note with quick filter &amp; optimistic toggling). Right inspector with <strong>Links</strong> (Backlinks, Unlinked Mentions with one-click linkification, Outgoing Links), <strong>Outline</strong>, and <strong>Info</strong>. Includes <code>Ctrl+K</code> Command Palette and an interactive <code>d3-force</code> graph (Global and Local 1 to 3 hops, folder color-coding, legend filter, orphan toggle).
-    </td>
-    <td width="50%" valign="top">
-      <h4>Calendar, Diagrams &amp; Extras</h4>
-      Built-in month calendar with day preview panel, writing streaks, quick month/year jump, ISO week numbers, and customizable daily notes (<code>templatesFolder</code>, <code>YYYY-MM-DD</code> or <code>YYYY/MM/YYYY-MM-DD</code>, auto-applied template). Paste or drag-and-drop uploads (<code>POST /api/upload</code>, 25 MB limit) with a zoomable lightbox. Mermaid diagrams and KaTeX math load lazily on demand, and diagrams open in an interactive full-screen viewer with zoom, pan, fit-to-screen, SVG download, and a source panel.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h4>Themes, Searchable Settings &amp; Sync Split</h4>
-      Grouped Settings modal with live <strong>Search settings</strong> filtering and 6 color palettes (Indigo, Emerald, Sky, Violet, Rose, Amber). <strong>Device-local</strong> preferences (theme, palette, language, font size, column width, default view mode, sidebar widths) stay per browser in <code>localStorage</code>; <strong>vault-synced</strong> preferences save to <code>.rhyolite/settings.json</code>.
-    </td>
-    <td width="50%" valign="top">
-      <h4>Auth, Users &amp; Permissions</h4>
-      In-app first-run admin setup with <code>scrypt</code>-hashed accounts in <code>/data/auth.json</code>, <strong>Admin</strong> / <strong>Member</strong> roles, per-vault permissions (<strong>Hidden</strong>, <strong>Read only</strong>, <strong>Read &amp; write</strong>), toggles under <strong>Settings &gt; Account &amp; Security</strong> to disable sign-in or allow/block self-registration, HMAC-SHA256 <code>HttpOnly</code> cookies with login rate limiting and logout revocation, and fail-closed <code>READ_ONLY</code> mode.
-    </td>
-  </tr>
-</table>
+### Writing & Obsidian Compatibility
+- **CodeMirror 6 editor** with **Edit**, **Split**, and **Preview** modes, Obsidian-style **Live Preview**, `/` slash commands, debounced auto-save, `Ctrl+S` save, and `expected_mtime` conflict protection.
+- **Customizable editor:** Font family (`sans` / `serif` / `mono`), line spacing, indent width (`2` / `4`), line numbers, and spellcheck.
+- **Plain-file Obsidian vaults:** Nested folders, collapsible YAML frontmatter, `[[wikilinks]]` with autocomplete and aliases, `![[image.jpg]]` and resized `![[image.jpg|320]]` embeds, callouts, and interactive task checkboxes.
+- **Automatic link refactoring:** Renaming or moving a note updates `[[references]]` across your vault while preserving aliases, headings, and code blocks.
+
+### Discovery, Visuals & Daily Workflow
+- **Sidebar & Inspector:** Files (with **Pinned** & **Recent**), full-text Search (`tag:#`, `path:`, `has:task`), Tags, vault-wide Tasks aggregator, `Ctrl+K` Command Palette, and an Inspector with **Backlinks**, **Unlinked Mentions** (one-click linkification), **Outgoing Links**, **Outline**, and **Info**.
+- **Graph & Calendar:** Interactive `d3-force` graph (Global & Local 1 to 3 hops, folder colors, orphan toggle) plus a month calendar with writing streaks, day previews, ISO week numbers, and configurable daily notes (`templatesFolder`, `YYYY-MM-DD` or `YYYY/MM/YYYY-MM-DD`, auto-applied template).
+- **Rich media:** Paste or drag-and-drop uploads (25 MB limit) with a zoomable image lightbox. Mermaid diagrams and KaTeX math load lazily on demand, with a full-screen diagram viewer (zoom, pan, fit, SVG download, source copy).
+
+### Multi-Vault, Maintenance & Security
+- **Multi-vault management:** Switch, create, rename, nickname, hide/reopen, spin up a sample vault, export/import `.zip` archives, ignore sync folders (like `_gsdata_`) per vault, and restore deleted files from the dedicated **Settings > Trash** tab.
+- **Vault Info & Maintenance:** Live vault metadata (location, counts, oldest file, size), **Space Usage Analyzer**, previewed **Cleanup** (trash, empty folders, reindex), **Consistency Scanner** (broken wikilinks, missing embeds, invalid frontmatter, duplicate titles, orphans, index drift) with clickable note links and safe auto-fix, and filesystem **Integrity Checks**.
+- **Searchable Settings & Themes:** Grouped Settings modal with live search and 6 palettes (Indigo, Emerald, Sky, Violet, Rose, Amber). Device-local UI prefs stay in `localStorage`; vault prefs sync to `.rhyolite/settings.json`.
+- **Auth & Access Control:** First-run admin setup with `scrypt` hashes in `/data/auth.json`, **Admin** / **Member** roles, per-vault permissions (**Hidden**, **Read only**, **Read & write**), registration/login toggles, `HttpOnly` signed cookies with rate limiting, and fail-closed `READ_ONLY` mode.
 
 ---
 
