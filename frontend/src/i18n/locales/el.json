@@ -200,6 +200,7 @@
       "invalidFrontmatter": "Άκυρο YAML frontmatter",
       "duplicateStems": "Διπλοί τίτλοι σημειώσεων",
       "orphanedNotes": "Ορφανές σημειώσεις",
+      "orphanedAttachments": "Ορφανά συνημμένα",
       "emptyFolders": "Κενοί φάκελοι",
       "indexDrift": "Απόκλιση ευρετηρίου",
       "integrityTitle": "Έλεγχος ακεραιότητας vault",

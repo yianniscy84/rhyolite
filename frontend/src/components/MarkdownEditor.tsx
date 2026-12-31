@@ -1,34 +1,28 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   autocompletion,
   type CompletionContext,
   type CompletionResult,
 } from '@codemirror/autocomplete';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  redo,
+  redoDepth,
+  undo,
+  undoDepth,
+} from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
-import { searchKeymap } from '@codemirror/search';
+import { openSearchPanel, searchKeymap } from '@codemirror/search';
 import { EditorState } from '@codemirror/state';
 import { EditorView, drawSelection, keymap, lineNumbers as cmLineNumbers } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
-import {
-  Bold,
-  CheckSquare,
-  Code,
-  FileCode2,
-  Heading1,
-  Heading2,
-  Heading3,
-  Italic,
-  Link2,
-  List,
-  Minus,
-  Quote,
-  Sparkles,
-  Strikethrough,
-} from 'lucide-react';
 import type { NoteSummary } from '../types';
+import { EditorToolbar, type ActiveFormatState } from './EditorToolbar';
 import { livePreviewPlugin } from './livePreview';
 
 
@@ -45,6 +39,8 @@ const rhyoliteHighlight = HighlightStyle.define([
   { tag: [t.monospace, t.processingInstruction], color: 'var(--accent)' },
   { tag: t.meta, color: 'var(--text-muted)' },
   { tag: t.keyword, color: '#c084fc' },
+  { tag: [t.propertyName, t.attributeName], color: '#60a5fa' },
+  { tag: [t.number, t.bool], color: '#fbbf24' },
   { tag: t.string, color: '#42be84' },
   { tag: t.comment, color: 'var(--text-muted)', fontStyle: 'italic' },
 ]);
@@ -58,6 +54,7 @@ interface MarkdownEditorProps {
   spellcheck?: boolean;
   lineNumbers?: boolean;
   tabSize?: 2 | 4;
+  availableImages?: string[];
   onToggleLivePreview: () => void;
   onChange: (value: string) => void;
   onSave: () => void;
@@ -77,6 +74,7 @@ export function MarkdownEditor({
   spellcheck = false,
   lineNumbers = false,
   tabSize = 2,
+  availableImages = [],
   onToggleLivePreview,
   onChange,
   onSave,
@@ -96,6 +94,44 @@ export function MarkdownEditor({
   const onScrollRef = useRef(onScrollRatio);
   const onCursorRef = useRef(onCursorChange);
   const ignoreNextUpdateRef = useRef(false);
+  const [activeFormat, setActiveFormat] = useState<ActiveFormatState>({
+    headingLevel: 0,
+    inBulletList: false,
+    inOrderedList: false,
+    inTaskList: false,
+    inQuote: false,
+    inCodeBlock: false,
+    canUndo: false,
+    canRedo: false,
+  });
+
+  const computeActiveFormat = (view: EditorView): ActiveFormatState => {
+    const doc = view.state.doc;
+    const head = view.state.selection.main.head;
+    const line = doc.lineAt(head);
+    const text = line.text;
+    const headingMatch = text.match(/^(#{1,6})\s+/);
+    const inTaskList = /^\s*[-*+]\s+\[[ xX]\]\s*/.test(text);
+    const inBulletList = !inTaskList && /^\s*[-*+]\s+/.test(text);
+    const inOrderedList = /^\s*\d+\.\s+/.test(text);
+    const inQuote = /^\s*>\s*/.test(text);
+    let inFence = false;
+    for (let ln = 1; ln <= line.number; ln += 1) {
+      if (/^\s*(```|~~~)/.test(doc.line(ln).text)) {
+        inFence = !inFence;
+      }
+    }
+    return {
+      headingLevel: headingMatch ? headingMatch[1].length : 0,
+      inBulletList,
+      inOrderedList,
+      inTaskList,
+      inQuote,
+      inCodeBlock: inFence,
+      canUndo: undoDepth(view.state) > 0,
+      canRedo: redoDepth(view.state) > 0,
+    };
+  };
 
   notesRef.current = notes;
   onChangeRef.current = onChange;
@@ -109,43 +145,120 @@ export function MarkdownEditor({
     const view = viewRef.current;
     if (!view || readOnly) return;
     const { from, to } = view.state.selection.main;
-    const selected = view.state.doc.sliceString(from, to) || placeholder;
+    const doc = view.state.doc;
+    const selected = doc.sliceString(from, to);
+
+    // Unwrap if already wrapped outside the selection
+    const outerBefore = from >= before.length ? doc.sliceString(from - before.length, from) : '';
+    const outerAfter = to + after.length <= doc.length ? doc.sliceString(to, to + after.length) : '';
+    if (selected && outerBefore === before && outerAfter === after) {
+      view.dispatch({
+        changes: [
+          { from: from - before.length, to: from, insert: '' },
+          { from: to, to: to + after.length, insert: '' },
+        ],
+        selection: {
+          anchor: from - before.length,
+          head: to - before.length,
+        },
+      });
+      view.focus();
+      return;
+    }
+
+    // Unwrap if the selection itself includes the wrapper
+    if (
+      selected.length >= before.length + after.length &&
+      selected.startsWith(before) &&
+      selected.endsWith(after)
+    ) {
+      const inner = selected.slice(before.length, selected.length - after.length);
+      view.dispatch({
+        changes: { from, to, insert: inner },
+        selection: { anchor: from, head: from + inner.length },
+      });
+      view.focus();
+      return;
+    }
+
+    const body = selected || placeholder;
     view.dispatch({
-      changes: { from, to, insert: `${before}${selected}${after}` },
+      changes: { from, to, insert: `${before}${body}${after}` },
       selection: {
         anchor: from + before.length,
-        head: from + before.length + selected.length,
+        head: from + before.length + body.length,
       },
     });
+    view.focus();
+  };
+
+  const applyHeading = (level: number) => {
+    const view = viewRef.current;
+    if (!view || readOnly) return;
+    const doc = view.state.doc;
+    const { from, to } = view.state.selection.main;
+    const startLine = doc.lineAt(from).number;
+    const endLine = doc.lineAt(to).number;
+    const changes: Array<{ from: number; to: number; insert: string }> = [];
+    for (let ln = startLine; ln <= endLine; ln += 1) {
+      const line = doc.line(ln);
+      const match = line.text.match(/^(#{1,6})\s+/);
+      const existingLen = match ? match[0].length : 0;
+      const replacement =
+        level === 0 || (match && match[1].length === level) ? '' : `${'#'.repeat(level)} `;
+      changes.push({ from: line.from, to: line.from + existingLen, insert: replacement });
+    }
+    view.dispatch({ changes });
     view.focus();
   };
 
   const prefixLine = (prefix: string) => {
     const view = viewRef.current;
     if (!view || readOnly) return;
-    const { from } = view.state.selection.main;
-    const line = view.state.doc.lineAt(from);
-    if (line.text.startsWith(prefix)) {
-      view.dispatch({
-        changes: { from: line.from, to: line.from + prefix.length, insert: '' },
-      });
-    } else {
-      view.dispatch({
-        changes: { from: line.from, to: line.from, insert: prefix },
-      });
+    const doc = view.state.doc;
+    const { from, to } = view.state.selection.main;
+    const startLine = doc.lineAt(from).number;
+    const endLine = doc.lineAt(to).number;
+    const changes: Array<{ from: number; to: number; insert: string }> = [];
+    for (let ln = startLine; ln <= endLine; ln += 1) {
+      const line = doc.line(ln);
+      if (line.text.startsWith(prefix)) {
+        changes.push({ from: line.from, to: line.from + prefix.length, insert: '' });
+      } else {
+        changes.push({ from: line.from, to: line.from, insert: prefix });
+      }
     }
+    view.dispatch({ changes });
     view.focus();
   };
 
-  const insertBlock = (snippet: string) => {
+  const insertSnippet = (snippet: string, cursorOffset?: number) => {
     const view = viewRef.current;
     if (!view || readOnly) return;
     const { from, to } = view.state.selection.main;
+    const offset = cursorOffset ?? snippet.length;
     view.dispatch({
       changes: { from, to, insert: snippet },
-      selection: { anchor: from + snippet.length },
+      selection: { anchor: from + offset },
     });
     view.focus();
+  };
+
+  const handleToolbarUpload = (file: File) => {
+    const view = viewRef.current;
+    if (!view || !onUploadRef.current || readOnly) return;
+    void onUploadRef.current(file).then((uploadedPath) => {
+      if (!uploadedPath) return;
+      const embed = file.type.startsWith('image/')
+        ? `![[${uploadedPath}]]\n`
+        : `[[${uploadedPath}]]\n`;
+      const { from, to } = view.state.selection.main;
+      view.dispatch({
+        changes: { from, to, insert: embed },
+        selection: { anchor: from + embed.length },
+      });
+      view.focus();
+    });
   };
 
   useEffect(() => {
@@ -316,6 +429,9 @@ export function MarkdownEditor({
         },
       }),
       EditorView.updateListener.of((update) => {
+        if (update.selectionSet || update.docChanged) {
+          setActiveFormat(computeActiveFormat(update.view));
+        }
         if (update.selectionSet && onCursorRef.current) {
           const head = update.state.selection.main.head;
           const line = update.state.doc.lineAt(head);
@@ -386,79 +502,38 @@ export function MarkdownEditor({
     }
   }, [value]);
 
-  const btnClass =
-    'rounded p-1.5 transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]';
-
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
       {!readOnly && (
-        <div
-          className="flex shrink-0 items-center justify-between gap-2 overflow-x-auto border-b px-3 py-1.5"
-          style={{
-            background: 'var(--bg-sidebar)',
-            borderColor: 'var(--border-subtle)',
-            color: 'var(--text-secondary)',
+        <EditorToolbar
+          livePreview={livePreview}
+          active={activeFormat}
+          availableImages={availableImages}
+          onToggleLivePreview={onToggleLivePreview}
+          onUndo={() => {
+            const view = viewRef.current;
+            if (view) {
+              undo(view);
+              view.focus();
+            }
           }}
-        >
-          <div className="flex items-center gap-0.5">
-            <button type="button" title="Heading 1" className={btnClass} onClick={() => prefixLine('# ')}>
-              <Heading1 size={14} />
-            </button>
-            <button type="button" title="Heading 2" className={btnClass} onClick={() => prefixLine('## ')}>
-              <Heading2 size={14} />
-            </button>
-            <button type="button" title="Heading 3" className={btnClass} onClick={() => prefixLine('### ')}>
-              <Heading3 size={14} />
-            </button>
-            <span className="mx-1 h-4 w-px" style={{ background: 'var(--border)' }} />
-            <button type="button" title="Bold (Ctrl+B)" className={btnClass} onClick={() => wrapSelection('**', '**', 'bold')}>
-              <Bold size={14} />
-            </button>
-            <button type="button" title="Italic (Ctrl+I)" className={btnClass} onClick={() => wrapSelection('*', '*', 'italic')}>
-              <Italic size={14} />
-            </button>
-            <button type="button" title="Strikethrough" className={btnClass} onClick={() => wrapSelection('~~', '~~', 'text')}>
-              <Strikethrough size={14} />
-            </button>
-            <button type="button" title="Inline code" className={btnClass} onClick={() => wrapSelection('`', '`', 'code')}>
-              <Code size={14} />
-            </button>
-            <span className="mx-1 h-4 w-px" style={{ background: 'var(--border)' }} />
-            <button type="button" title="Bullet list" className={btnClass} onClick={() => prefixLine('- ')}>
-              <List size={14} />
-            </button>
-            <button type="button" title="Task checkbox" className={btnClass} onClick={() => prefixLine('- [ ] ')}>
-              <CheckSquare size={14} />
-            </button>
-            <button type="button" title="Blockquote" className={btnClass} onClick={() => prefixLine('> ')}>
-              <Quote size={14} />
-            </button>
-            <button type="button" title="Code block" className={btnClass} onClick={() => insertBlock('\n```\n\n```\n')}>
-              <FileCode2 size={14} />
-            </button>
-            <button type="button" title="Wikilink" className={btnClass} onClick={() => wrapSelection('[[', ']]', 'Note')}>
-              <Link2 size={14} />
-            </button>
-            <button type="button" title="Divider" className={btnClass} onClick={() => insertBlock('\n---\n')}>
-              <Minus size={14} />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={onToggleLivePreview}
-            title="Toggle Live Preview (hides Markdown syntax on inactive lines)"
-            className="flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors"
-            style={{
-              background: livePreview ? 'var(--accent-soft)' : 'var(--bg-base)',
-              borderColor: livePreview ? 'var(--accent)' : 'var(--border)',
-              color: livePreview ? 'var(--accent)' : 'var(--text-muted)',
-            }}
-          >
-            <Sparkles size={11} />
-            {livePreview ? 'Live' : 'Source'}
-          </button>
-        </div>
+          onRedo={() => {
+            const view = viewRef.current;
+            if (view) {
+              redo(view);
+              view.focus();
+            }
+          }}
+          onHeading={applyHeading}
+          onWrap={wrapSelection}
+          onPrefixLine={prefixLine}
+          onInsertSnippet={insertSnippet}
+          onUploadFile={onUploadFile ? handleToolbarUpload : undefined}
+          onFind={() => {
+            const view = viewRef.current;
+            if (view) openSearchPanel(view);
+          }}
+        />
       )}
       <div ref={containerRef} className="min-h-0 flex-1 overflow-hidden" />
     </div>

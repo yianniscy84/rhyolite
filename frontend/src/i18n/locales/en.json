@@ -200,6 +200,7 @@
       "invalidFrontmatter": "Invalid YAML frontmatter",
       "duplicateStems": "Duplicate note titles",
       "orphanedNotes": "Orphaned notes",
+      "orphanedAttachments": "Orphaned attachments",
       "emptyFolders": "Empty folders",
       "indexDrift": "Index drift",
       "integrityTitle": "Check vault integrity",

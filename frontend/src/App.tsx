@@ -51,6 +51,7 @@ const SettingsModal = lazy(() =>
 import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
 import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
+import { useFocusTrap } from './hooks/useFocusTrap';
 import { setAppLanguage } from './i18n';
 import { IconToggle } from './components/ui/icon-toggle';
 import type {
@@ -206,20 +207,34 @@ export default function App() {
   const settingsSaveTimerRef = useRef<number | null>(null);
   const activeVaultRef = useRef('');
   const refreshVaultRef = useRef<(() => Promise<NoteSummary[]>) | null>(null);
+  const sampleDialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(samplePromptOpen, sampleDialogRef);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const templateMenuRef = useRef<HTMLDivElement | null>(null);
   const latestDraftRef = useRef('');
   const latestPathRef = useRef<string | null>(null);
   const latestMtimeRef = useRef<number | undefined>(undefined);
+  const saveInFlightRef = useRef(false);
+  const pendingSaveRef = useRef<{ path: string; content: string; force: boolean } | null>(null);
 
   latestDraftRef.current = draft;
   latestPathRef.current = activeNote?.path ?? null;
   latestMtimeRef.current = activeNote?.mtime;
 
-  // Apply language preference
+  // Apply language preference and sync <html lang>
   useEffect(() => {
     setAppLanguage(settings.language);
+    const resolved =
+      settings.language === 'system'
+        ? (typeof navigator !== 'undefined' ? navigator.language : 'en').split('-')[0] || 'en'
+        : settings.language;
+    document.documentElement.lang = resolved;
   }, [settings.language]);
+
+  // Keep document.title descriptive for screen readers and tabs
+  useEffect(() => {
+    document.title = activeNote?.title ? `${activeNote.title} | Rhyolite` : 'Rhyolite';
+  }, [activeNote?.title]);
 
   // Apply theme preference (dark / light / system) and CSS custom properties
   useEffect(() => {
@@ -417,6 +432,8 @@ export default function App() {
         setStatusError(null);
         setConflict(null);
         const detail = await api.getNote(path);
+        latestMtimeRef.current = detail.mtime;
+        latestPathRef.current = detail.path;
         setActiveNote(detail);
         setDraft(detail.content);
         setSaveState('saved');
@@ -451,22 +468,56 @@ export default function App() {
         saveTimerRef.current = null;
       }
 
+      if (saveInFlightRef.current) {
+        pendingSaveRef.current = { path: targetPath, content, force };
+        return;
+      }
+
+      saveInFlightRef.current = true;
       setSaveState('saving');
       try {
-        const saved = await api.saveNote(
-          targetPath,
-          content,
-          force ? undefined : latestMtimeRef.current,
-        );
-        if (latestPathRef.current === targetPath) {
-          setActiveNote(saved);
-          setSaveState('saved');
-          setConflict(null);
-          setStatusError(null);
+        let nextPath = targetPath;
+        let nextContent = content;
+        let nextForce = force;
+        let anySaved = false;
+
+        while (true) {
+          const saved = await api.saveNote(
+            nextPath,
+            nextContent,
+            nextForce ? undefined : latestMtimeRef.current,
+          );
+          anySaved = true;
+          if (latestPathRef.current === nextPath) {
+            latestMtimeRef.current = saved.mtime;
+            setActiveNote((prev) =>
+              prev && prev.path === nextPath
+                ? { ...prev, mtime: saved.mtime, size: saved.size }
+                : saved,
+            );
+            setConflict(null);
+            setStatusError(null);
+          }
+
+          const queued = pendingSaveRef.current;
+          pendingSaveRef.current = null;
+          if (!queued) {
+            if (latestPathRef.current === nextPath) {
+              setSaveState(latestDraftRef.current === nextContent ? 'saved' : 'dirty');
+            }
+            break;
+          }
+          nextPath = queued.path;
+          nextContent = queued.content;
+          nextForce = queued.force;
         }
-        await refreshVault();
-        if (sidebarTab === 'tasks') void refreshTasks();
+
+        if (anySaved) {
+          await refreshVault();
+          if (sidebarTab === 'tasks') void refreshTasks();
+        }
       } catch (err) {
+        pendingSaveRef.current = null;
         if (err instanceof ConflictError) {
           setSaveState('error');
           setConflict({
@@ -478,6 +529,8 @@ export default function App() {
         }
         setSaveState('error');
         setStatusError(err instanceof Error ? err.message : 'Failed to save note');
+      } finally {
+        saveInFlightRef.current = false;
       }
     },
     [refreshTasks, refreshVault, sidebarTab],
@@ -1414,6 +1467,21 @@ export default function App() {
     [syncScrollPane],
   );
 
+  const availableImages = useMemo(() => {
+    const images: string[] = [];
+    const walk = (nodes: TreeNode[]) => {
+      for (const node of nodes) {
+        if (node.type === 'attachment' && node.is_image) {
+          images.push(node.path);
+        } else if (node.children) {
+          walk(node.children);
+        }
+      }
+    };
+    walk(tree);
+    return images;
+  }, [tree]);
+
   const wordStats = useMemo(() => {
     const stripped = draft.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim();
     if (!stripped) return { words: 0, chars: 0, mins: 0 };
@@ -1506,6 +1574,20 @@ export default function App() {
       className="flex h-screen w-screen overflow-hidden"
       style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-lg focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:shadow-lg"
+        style={{ background: 'var(--accent)', color: '#fff' }}
+      >
+        Skip to main content
+      </a>
+      <div role="status" aria-live="polite" className="sr-only">
+        {saveState === 'saving'
+          ? 'Saving note...'
+          : saveState === 'saved' && activeNote
+            ? `${activeNote.title} saved`
+            : statusNotice ?? ''}
+      </div>
       {/* Left Sidebar (mobile slide-over drawer + desktop rail) */}
       {leftOpen && (
         <>
@@ -2019,7 +2101,7 @@ export default function App() {
       )}
 
       {/* Center Pane */}
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
         {/* Top bar */}
         <header
           className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3"
@@ -2197,6 +2279,7 @@ export default function App() {
 
         {conflict && (
           <div
+            role="alert"
             className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs"
             style={{
               background: 'rgba(245, 158, 11, 0.14)',
@@ -2239,6 +2322,7 @@ export default function App() {
 
         {statusError && (
           <div
+            role="alert"
             className="flex items-center justify-between border-b px-4 py-1.5 text-xs"
             style={{
               background: 'rgba(239, 100, 100, 0.12)',
@@ -2259,6 +2343,8 @@ export default function App() {
 
         {statusNotice && (
           <div
+            role="status"
+            aria-live="polite"
             className="flex items-center justify-between border-b px-4 py-1.5 text-xs"
             style={{
               background: 'var(--accent-soft)',
@@ -2389,6 +2475,7 @@ export default function App() {
               spellcheck={settings.spellcheck}
               lineNumbers={settings.lineNumbers}
               tabSize={settings.tabSize}
+              availableImages={availableImages}
               onToggleLivePreview={() => updateSettings({ livePreview: !settings.livePreview })}
               onChange={handleDraftChange}
               onSave={() => void flushSave()}
@@ -2424,6 +2511,7 @@ export default function App() {
                   spellcheck={settings.spellcheck}
                   lineNumbers={settings.lineNumbers}
                   tabSize={settings.tabSize}
+                  availableImages={availableImages}
                   onToggleLivePreview={() => updateSettings({ livePreview: !settings.livePreview })}
                   onChange={handleDraftChange}
                   onSave={() => void flushSave()}
@@ -2586,6 +2674,7 @@ export default function App() {
           }}
         >
           <div
+            ref={sampleDialogRef}
             role="dialog"
             aria-modal="true"
             aria-label={t('onboarding.sampleTitle')}

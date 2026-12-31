@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileText, X } from 'lucide-react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export type ModalState =
   | {
@@ -33,6 +34,8 @@ interface AppModalProps {
 }
 
 export function AppModal({ modal, onClose }: AppModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(Boolean(modal), dialogRef);
   const [value, setValue] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -67,6 +70,7 @@ export function AppModal({ modal, onClose }: AppModalProps) {
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         className="w-full max-w-md overflow-hidden rounded-xl border p-5"

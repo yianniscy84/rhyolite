@@ -103,6 +103,13 @@ def test_consistency_scan_and_safe_fix(make_vault_client):
     (vault_dir / "FolderA" / "Dup.md").write_text("one", encoding="utf-8")
     (vault_dir / "FolderB" / "Dup.md").write_text("two", encoding="utf-8")
     (vault_dir / "EmptyDir").mkdir()
+    (vault_dir / "Attachments").mkdir()
+    (vault_dir / "Attachments" / "unused.png").write_bytes(b"\x89PNG" + b"\x00" * 512)
+    (vault_dir / "Attachments" / "used.png").write_bytes(b"\x89PNG" + b"\x00" * 128)
+    (vault_dir / "Welcome.md").write_text(
+        "# Welcome\n\nSee [[MissingNote]], ![[missing.png]], and ![[used.png]].\n",
+        encoding="utf-8",
+    )
 
     with client:
         scan = client.get("/api/vault/maintenance/consistency")
@@ -117,6 +124,8 @@ def test_consistency_scan_and_safe_fix(make_vault_client):
         assert report["duplicate_stems_count"] == 1
         assert report["duplicate_stems"][0]["stem"] == "dup"
         assert "Orphan.md" in report["orphaned_notes"]
+        assert report["orphaned_attachments_count"] == 1
+        assert report["orphaned_attachments"][0]["path"] == "Attachments/unused.png"
         assert report["empty_folders"] == ["EmptyDir"]
 
         fix = client.post("/api/vault/maintenance/consistency/fix")

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
   Check,
   Code2,
@@ -109,6 +110,8 @@ export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
   const [showSource, setShowSource] = useState(false);
   const [copied, setCopied] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(true, dialogRef);
 
   const svgSize = useMemo(() => parseSvgSize(diagram.svg), [diagram.svg]);
   const safeSvg = useMemo(() => prepareSvgMarkup(diagram.svg, svgSize), [diagram.svg, svgSize]);
@@ -312,6 +315,7 @@ export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[100] flex flex-col bg-black/75 p-3 backdrop-blur-sm sm:p-5"
       onClick={onClose}
       role="dialog"

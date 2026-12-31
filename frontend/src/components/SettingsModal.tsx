@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useTranslation } from 'react-i18next';
 import {
   Archive,
@@ -102,6 +103,8 @@ export function SettingsModal({
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [query, setQuery] = useState('');
   const [trashCount, setTrashCount] = useState<number | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(open, dialogRef);
 
   useEffect(() => {
     if (!open) return;
@@ -245,6 +248,7 @@ export function SettingsModal({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t('settings.title')}
@@ -294,12 +298,14 @@ export function SettingsModal({
                 style={{ color: 'var(--text-muted)' }}
               />
               <input
+                id="settings-search"
+                name="settingsSearch"
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('settings.searchPlaceholder')}
                 aria-label={t('settings.searchPlaceholder')}
-                className="w-full rounded-lg border py-1.5 pl-7 pr-2 text-xs outline-none transition-colors focus:border-[var(--accent)]"
+                className="w-full rounded-lg border py-1.5 pl-7 pr-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 style={{
                   background: 'var(--bg-sidebar)',
                   borderColor: 'var(--border)',

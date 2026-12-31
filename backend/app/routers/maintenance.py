@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import yaml
 from fastapi import APIRouter, Request
@@ -26,6 +28,7 @@ from app.indexer import (
 
 router = APIRouter(prefix="/api/vault/maintenance", tags=["maintenance"])
 
+MD_LINK_TARGET_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 METADATA_DIRS = {".rhyolite", ".obsidian", ".git"}
 MAX_TOP_FILES = 10
 MAX_ISSUES_PER_CATEGORY = 50
@@ -347,6 +350,44 @@ def _scan_consistency(idx: VaultIndex) -> dict[str, Any]:
     index_drift = sorted((disk_notes - indexed_notes) | (indexed_notes - disk_notes))
     empty_folders = _find_empty_folders(idx)
 
+    # Detect orphaned attachments (not referenced by any note via embed, wikilink, or markdown link)
+    with idx._lock:
+        attachments_snapshot = list(idx.attachments)
+    referenced_targets: set[str] = set()
+    for rec in notes_snapshot.values():
+        for match in EMBED_RE.finditer(rec.clean_text):
+            target, _ = parse_wikilink_target(match.group(1))
+            if target:
+                referenced_targets.add(target.replace("\\", "/").strip("/").lower())
+                referenced_targets.add(Path(target).name.lower())
+        for raw_link in rec.raw_links:
+            cleaned = raw_link.replace("\\", "/").strip("/").lower()
+            if cleaned:
+                referenced_targets.add(cleaned)
+                referenced_targets.add(Path(cleaned).name.lower())
+        for match in MD_LINK_TARGET_RE.finditer(rec.content):
+            raw_url = match.group(1).strip()
+            if re.match(r"^(https?:|mailto:|data:|#)", raw_url, re.IGNORECASE):
+                continue
+            decoded = unquote(raw_url.split("#", 1)[0]).replace("\\", "/").lstrip("./").strip("/").lower()
+            if decoded:
+                referenced_targets.add(decoded)
+                referenced_targets.add(Path(decoded).name.lower())
+
+    orphaned_attachments: list[dict[str, Any]] = []
+    for att_rel in attachments_snapshot:
+        att_low = att_rel.replace("\\", "/").strip("/").lower()
+        att_name_low = Path(att_rel).name.lower()
+        if att_low in referenced_targets or att_name_low in referenced_targets:
+            continue
+        full_att = vault_dir / att_rel
+        try:
+            att_size = full_att.stat().st_size
+        except OSError:
+            att_size = 0
+        orphaned_attachments.append({"path": att_rel, "bytes": att_size})
+    orphaned_attachments.sort(key=lambda x: (-x["bytes"], x["path"].lower()))
+
     return {
         "broken_links_count": len(broken_links),
         "broken_links": broken_links[:MAX_ISSUES_PER_CATEGORY],
@@ -358,6 +399,8 @@ def _scan_consistency(idx: VaultIndex) -> dict[str, Any]:
         "duplicate_stems": duplicate_stems[:MAX_ISSUES_PER_CATEGORY],
         "orphaned_notes_count": len(orphaned_notes),
         "orphaned_notes": orphaned_notes[:MAX_ISSUES_PER_CATEGORY],
+        "orphaned_attachments_count": len(orphaned_attachments),
+        "orphaned_attachments": orphaned_attachments[:MAX_ISSUES_PER_CATEGORY],
         "empty_folders_count": len(empty_folders),
         "empty_folders": empty_folders[:MAX_ISSUES_PER_CATEGORY],
         "index_drift_count": len(index_drift),

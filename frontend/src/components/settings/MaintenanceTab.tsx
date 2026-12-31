@@ -197,6 +197,7 @@ export function MaintenanceTab({
       consistency.invalid_frontmatter_count +
       consistency.duplicate_stems_count +
       consistency.orphaned_notes_count +
+      consistency.orphaned_attachments_count +
       consistency.empty_folders_count +
       consistency.index_drift_count
     : 0;
@@ -773,6 +774,41 @@ export function MaintenanceTab({
                         {consistency.orphaned_notes.map((p) => (
                           <div key={p} className="px-2.5 py-1">
                             {renderNoteLink(p)}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {consistency.orphaned_attachments_count > 0 && (
+                    <div className="space-y-1">
+                      <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                        {t('settings.maintenance.orphanedAttachments')} ({consistency.orphaned_attachments_count})
+                      </div>
+                      <div
+                        className="max-h-32 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-md border"
+                        style={{
+                          background: 'var(--bg-sidebar)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        {consistency.orphaned_attachments.map((item) => (
+                          <div
+                            key={item.path}
+                            className="flex items-center justify-between gap-3 px-2.5 py-1"
+                          >
+                            <span
+                              className="truncate font-mono text-[11px]"
+                              style={{ color: 'var(--text-secondary)' }}
+                            >
+                              {item.path}
+                            </span>
+                            <span
+                              className="shrink-0 font-mono text-[11px]"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {formatBytes(item.bytes)}
+                            </span>
                           </div>
                         ))}
                       </div>

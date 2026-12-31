@@ -1,0 +1,121 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { EditorToolbar, type ActiveFormatState } from './EditorToolbar';
+
+const BASE_ACTIVE: ActiveFormatState = {
+  headingLevel: 0,
+  inBulletList: false,
+  inOrderedList: false,
+  inTaskList: false,
+  inQuote: false,
+  inCodeBlock: false,
+  canUndo: false,
+  canRedo: true,
+};
+
+describe('EditorToolbar', () => {
+  it('renders accessible buttons, undo/redo disabled state, and active heading state', () => {
+    const onUndo = vi.fn();
+    const onRedo = vi.fn();
+    render(
+      <EditorToolbar
+        livePreview
+        active={{ ...BASE_ACTIVE, headingLevel: 2, inBulletList: true }}
+        onToggleLivePreview={vi.fn()}
+        onUndo={onUndo}
+        onRedo={onRedo}
+        onHeading={vi.fn()}
+        onWrap={vi.fn()}
+        onPrefixLine={vi.fn()}
+        onInsertSnippet={vi.fn()}
+        onFind={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Redo' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Bullet list' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Heading' })).toHaveTextContent('H2');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(onRedo).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens Insert menu and inserts Mermaid diagram or language code block', () => {
+    const onInsertSnippet = vi.fn();
+    render(
+      <EditorToolbar
+        livePreview
+        active={BASE_ACTIVE}
+        onToggleLivePreview={vi.fn()}
+        onUndo={vi.fn()}
+        onRedo={vi.fn()}
+        onHeading={vi.fn()}
+        onWrap={vi.fn()}
+        onPrefixLine={vi.fn()}
+        onInsertSnippet={onInsertSnippet}
+        onFind={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Insert block' }));
+    fireEvent.click(screen.getByRole('button', { name: 'yaml' }));
+    expect(onInsertSnippet).toHaveBeenCalledWith('\n```yaml\n\n```\n', 9);
+  });
+
+  it('filters existing vault images in Image dropdown and inserts wikilink embed', () => {
+    const onInsertSnippet = vi.fn();
+    render(
+      <EditorToolbar
+        livePreview
+        active={BASE_ACTIVE}
+        availableImages={['Attachments/floorplan.png', 'Attachments/photo.jpg']}
+        onToggleLivePreview={vi.fn()}
+        onUndo={vi.fn()}
+        onRedo={vi.fn()}
+        onHeading={vi.fn()}
+        onWrap={vi.fn()}
+        onPrefixLine={vi.fn()}
+        onInsertSnippet={onInsertSnippet}
+        onUploadFile={vi.fn()}
+        onFind={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Image' }));
+    fireEvent.change(screen.getByPlaceholderText('Filter vault images...'), {
+      target: { value: 'floor' },
+    });
+    expect(screen.queryByRole('button', { name: 'photo.jpg' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'floorplan.png' }));
+    expect(onInsertSnippet).toHaveBeenCalledWith('\n![[floorplan.png]]\n');
+  });
+
+  it('toggles Live / Source mode and triggers Find', () => {
+    const onToggleLivePreview = vi.fn();
+    const onFind = vi.fn();
+    render(
+      <EditorToolbar
+        livePreview={false}
+        active={BASE_ACTIVE}
+        onToggleLivePreview={onToggleLivePreview}
+        onUndo={vi.fn()}
+        onRedo={vi.fn()}
+        onHeading={vi.fn()}
+        onWrap={vi.fn()}
+        onPrefixLine={vi.fn()}
+        onInsertSnippet={vi.fn()}
+        onFind={onFind}
+      />,
+    );
+
+    const toggle = screen.getByRole('button', { name: 'Toggle Live Preview' });
+    expect(toggle).toHaveTextContent('Source');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+    expect(onToggleLivePreview).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+    expect(onFind).toHaveBeenCalledTimes(1);
+  });
+});
