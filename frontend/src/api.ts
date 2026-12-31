@@ -32,7 +32,7 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', ...(options?.headers ?? {}) },
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
     ...options,
   });
   if (!res.ok) {
@@ -177,6 +177,25 @@ export const api = {
     request<VaultsResponse>('/api/vaults/select', {
       method: 'POST',
       body: JSON.stringify({ name }),
+    }),
+  renameVault: (old_name: string, new_name: string) =>
+    request<VaultsResponse>('/api/vaults/rename', {
+      method: 'POST',
+      body: JSON.stringify({ old_name, new_name }),
+    }),
+  closeVault: (name: string) =>
+    request<VaultsResponse>('/api/vaults/close', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  reopenVault: (name: string) =>
+    request<VaultsResponse>('/api/vaults/reopen', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  deleteVault: (name: string) =>
+    request<VaultsResponse>(`/api/vaults/${encodeURIComponent(name)}`, {
+      method: 'DELETE',
     }),
   tasks: (includeCompleted = false) =>
     request<{ tasks: TaskItem[] }>(

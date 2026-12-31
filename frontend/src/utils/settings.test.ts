@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS, mergeSettings, nextThemePref } from './settings';
+
+describe('settings utilities', () => {
+  it('returns defaults when input is empty or invalid', () => {
+    expect(mergeSettings(null)).toEqual(DEFAULT_SETTINGS);
+    expect(mergeSettings(undefined)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('merges valid values and falls back for out-of-range numbers', () => {
+    const merged = mergeSettings({
+      theme: 'light',
+      editorFontSize: 16,
+      dailyFolder: '/Journal/',
+      leftWidth: 9999,
+      rightWidth: 50,
+    });
+    expect(merged.theme).toBe('light');
+    expect(merged.editorFontSize).toBe(16);
+    expect(merged.dailyFolder).toBe('Journal');
+    expect(merged.leftWidth).toBe(DEFAULT_SETTINGS.leftWidth);
+    expect(merged.rightWidth).toBe(DEFAULT_SETTINGS.rightWidth);
+  });
+
+  it('cycles theme preferences dark -> light -> system -> dark', () => {
+    expect(nextThemePref('dark')).toBe('light');
+    expect(nextThemePref('light')).toBe('system');
+    expect(nextThemePref('system')).toBe('dark');
+  });
+
+  it('validates color palette and falls back to indigo for unknown values', () => {
+    expect(mergeSettings({ palette: 'emerald' }).palette).toBe('emerald');
+    expect(mergeSettings({ palette: 'rose' }).palette).toBe('rose');
+    expect(mergeSettings({ palette: 'unknown' }).palette).toBe('indigo');
+  });
+
+  it('preserves optional displayName and caps length', () => {
+    expect(mergeSettings({ displayName: 'Yiannis' }).displayName).toBe('Yiannis');
+    expect(mergeSettings({ displayName: 'x'.repeat(100) }).displayName.length).toBe(48);
+  });
+});

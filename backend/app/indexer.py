@@ -314,6 +314,18 @@ class VaultIndex:
                     "mtime": rec.mtime,
                 }
 
+            for rel_str in self.list_attachments():
+                p = Path(rel_str)
+                parts = p.parts
+                parent = ensure_dir(parts[:-1]) if len(parts) > 1 else root_node
+                if parts[-1] not in parent["children"]:
+                    parent["children"][parts[-1]] = {
+                        "type": "attachment",
+                        "name": parts[-1],
+                        "path": rel_str,
+                        "is_image": p.suffix.lower() in IMAGE_EXTS,
+                    }
+
             def to_list(node: dict[str, Any]) -> list[dict[str, Any]]:
                 items = list(node["children"].values())
                 folders = sorted(
@@ -321,7 +333,7 @@ class VaultIndex:
                     key=lambda x: x["name"].lower(),
                 )
                 files = sorted(
-                    (i for i in items if i["type"] == "note"),
+                    (i for i in items if i["type"] in {"note", "attachment"}),
                     key=lambda x: x["name"].lower(),
                 )
                 out: list[dict[str, Any]] = []

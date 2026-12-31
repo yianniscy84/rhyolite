@@ -12,6 +12,7 @@ interface MarkdownPreviewProps {
   onOpenWikilink: (target: string, resolvedPath?: string) => void;
   onSelectTag: (tag: string) => void;
   onToggleTask: (taskIndex: number) => void;
+  onOpenImage?: (src: string, alt: string) => void;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -71,6 +72,7 @@ export function MarkdownPreview({
   onOpenWikilink,
   onSelectTag,
   onToggleTask,
+  onOpenImage,
   scrollContainerRef,
 }: MarkdownPreviewProps) {
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -217,6 +219,13 @@ export function MarkdownPreview({
     if (link?.dataset.wikilink) {
       e.preventDefault();
       onOpenWikilink(link.dataset.wikilink, link.dataset.resolved || undefined);
+      return;
+    }
+
+    const img = target.closest('img') as HTMLImageElement | null;
+    if (img && img.src && onOpenImage) {
+      e.preventDefault();
+      onOpenImage(img.currentSrc || img.src, img.alt || img.dataset.attachment || 'Image');
     }
   };
 

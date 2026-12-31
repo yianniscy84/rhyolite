@@ -7,6 +7,8 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  Image as ImageIcon,
+  Paperclip,
   Pencil,
   Trash2,
 } from 'lucide-react';
@@ -17,6 +19,7 @@ interface FileTreeProps {
   activePath: string | null;
   readOnly?: boolean;
   onSelectNote: (path: string) => void;
+  onOpenAttachment?: (node: TreeNode) => void;
   onCreateNote: (folder?: string) => void;
   onCreateFolder: (parent?: string) => void;
   onRename: (node: TreeNode) => void;
@@ -29,6 +32,7 @@ export function FileTree({
   activePath,
   readOnly = false,
   onSelectNote,
+  onOpenAttachment,
   onCreateNote,
   onCreateFolder,
   onRename,
@@ -168,6 +172,36 @@ export function FileTree({
             {open && node.children && node.children.length > 0 && (
               <div>{renderNodes(node.children, depth + 1)}</div>
             )}
+          </div>
+        );
+      }
+
+      if (node.type === 'attachment') {
+        const isImg = Boolean(node.is_image);
+        return (
+          <div
+            key={node.path}
+            draggable={!readOnly}
+            onDragStart={(e) => handleDragStart(e, node.path)}
+            className="group flex cursor-pointer items-center gap-2 rounded-lg py-1.5 pr-1.5 text-[13px] transition-colors hover:bg-[var(--bg-hover)]"
+            style={{
+              paddingLeft: paddingLeft + 16,
+              color: 'var(--text-muted)',
+            }}
+            onClick={() => {
+              if (onOpenAttachment) {
+                onOpenAttachment(node);
+              } else {
+                window.open(`/api/attachment?path=${encodeURIComponent(node.path)}`, '_blank', 'noreferrer');
+              }
+            }}
+          >
+            {isImg ? (
+              <ImageIcon size={14} className="shrink-0 opacity-80" />
+            ) : (
+              <Paperclip size={13} className="shrink-0 opacity-75" />
+            )}
+            <span className="min-w-0 flex-1 truncate">{node.name}</span>
           </div>
         );
       }

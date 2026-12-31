@@ -1,0 +1,73 @@
+import { useEffect } from 'react';
+import { Download, ExternalLink, X } from 'lucide-react';
+
+interface ImageLightboxProps {
+  src: string;
+  alt: string;
+  onClose: () => void;
+}
+
+export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const fileName = alt.split('/').pop() || alt || 'Image';
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Image preview: ${fileName}`}
+    >
+      <div
+        className="mb-3 flex w-full max-w-5xl items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#16171f]/90 px-4 py-2 text-xs text-white"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <span className="min-w-0 truncate font-medium">{alt || fileName}</span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <a
+            href={src}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+            title="Open original"
+          >
+            <ExternalLink size={13} />
+            <span className="hidden sm:inline">Open</span>
+          </a>
+          <a
+            href={src}
+            download={fileName}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+            title="Download"
+          >
+            <Download size={13} />
+            <span className="hidden sm:inline">Download</span>
+          </a>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md p-1 text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+            title="Close (Esc)"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      </div>
+
+      <img
+        src={src}
+        alt={alt}
+        className="max-h-[82vh] max-w-[92vw] rounded-xl object-contain shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      />
+    </div>
+  );
+}

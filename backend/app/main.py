@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import mimetypes
 import os
 import re
@@ -30,6 +31,7 @@ STATIC_DIR = Path(
 ).resolve()
 
 ACTIVE_VAULT_FILE_NAME = ".rhyolite-active-vault"
+HIDDEN_VAULTS_FILE_NAME = ".rhyolite-hidden-vaults"
 vault_index = VaultIndex(VAULT_DIR)
 _observer: Any | None = None
 _observer_lock = threading.Lock()
@@ -51,6 +53,9 @@ WRITE_API_PATHS = {
     "/api/upload",
     "/api/settings",
     "/api/vaults",
+    "/api/vaults/rename",
+    "/api/vaults/close",
+    "/api/vaults/reopen",
     "/api/tasks/toggle",
 }
 
@@ -64,21 +69,50 @@ def _sanitize_vault_name(raw: str) -> str:
     return cleaned
 
 
-def _discover_vaults() -> list[Path]:
+def _load_hidden_vaults() -> set[str]:
+    if VAULTS_DIR is None:
+        return set()
+    marker = VAULTS_DIR / HIDDEN_VAULTS_FILE_NAME
+    if not marker.is_file():
+        return set()
+    try:
+        data = json.loads(marker.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return {str(x) for x in data if isinstance(x, str)}
+    except (OSError, json.JSONDecodeError):
+        pass
+    return set()
+
+
+def _save_hidden_vaults(hidden: set[str]) -> None:
+    if VAULTS_DIR is None:
+        return
+    marker = VAULTS_DIR / HIDDEN_VAULTS_FILE_NAME
+    try:
+        marker.write_text(json.dumps(sorted(hidden), indent=2), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _discover_vaults(include_hidden: bool = False) -> list[Path]:
     """Return list of available vault directories."""
     if VAULTS_DIR is None:
         return [vault_index.vault_dir]
     VAULTS_DIR.mkdir(parents=True, exist_ok=True)
-    dirs = [
+    all_dirs = [
         p.resolve()
         for p in sorted(VAULTS_DIR.iterdir(), key=lambda x: x.name.lower())
         if p.is_dir() and not p.name.startswith(".")
     ]
-    if not dirs:
+    if not all_dirs:
         fallback = (VAULTS_DIR / "Default").resolve()
         fallback.mkdir(parents=True, exist_ok=True)
         return [fallback]
-    return dirs
+    if include_hidden:
+        return all_dirs
+    hidden = _load_hidden_vaults()
+    visible = [d for d in all_dirs if d.name not in hidden]
+    return visible if visible else all_dirs
 
 
 def _count_md_files(directory: Path) -> int:
@@ -201,8 +235,11 @@ async def require_auth_middleware(request: Request, call_next):
             return JSONResponse({"detail": "Authentication required"}, status_code=401)
     if (
         READ_ONLY
-        and path in WRITE_API_PATHS
         and request.method in {"POST", "PUT", "DELETE", "PATCH"}
+        and (
+            path in WRITE_API_PATHS
+            or (path.startswith("/api/vaults/") and request.method == "DELETE")
+        )
     ):
         return JSONResponse({"detail": "Vault is in read-only mode"}, status_code=403)
     return await call_next(request)
@@ -240,6 +277,11 @@ class VaultCreateRequest(BaseModel):
 
 class VaultSelectRequest(BaseModel):
     name: str
+
+
+class VaultRenameRequest(BaseModel):
+    old_name: str
+    new_name: str
 
 
 def _ensure_md_path(rel_path: str) -> str:
@@ -556,9 +598,13 @@ def save_settings(body: dict[str, Any]) -> dict[str, Any]:
 
 @app.get("/api/vaults")
 def list_vaults() -> dict[str, Any]:
-    dirs = _discover_vaults()
+    all_dirs = _discover_vaults(include_hidden=True)
+    hidden = _load_hidden_vaults()
+    visible_dirs = [d for d in all_dirs if d.name not in hidden]
+    if not visible_dirs:
+        visible_dirs = all_dirs
     items = []
-    for d in dirs:
+    for d in visible_dirs:
         is_active = d.resolve() == vault_index.vault_dir.resolve()
         items.append(
             {
@@ -567,10 +613,12 @@ def list_vaults() -> dict[str, Any]:
                 "note_count": len(vault_index.notes) if is_active else _count_md_files(d),
             }
         )
+    hidden_names = [d.name for d in all_dirs if d.name in hidden] if VAULTS_DIR is not None else []
     return {
         "multi_vault": VAULTS_DIR is not None,
         "active": vault_index.vault_dir.name,
         "vaults": items,
+        "hidden_vaults": hidden_names,
     }
 
 
@@ -596,17 +644,150 @@ def create_vault(body: VaultCreateRequest) -> dict[str, Any]:
         f"# Welcome to {name}\n\nYour new Rhyolite vault is ready.\n",
         encoding="utf-8",
     )
+    hidden = _load_hidden_vaults()
+    if name in hidden:
+        hidden.discard(name)
+        _save_hidden_vaults(hidden)
     _switch_active_vault(target)
     return list_vaults()
 
 
 @app.post("/api/vaults/select")
 def select_vault(body: VaultSelectRequest) -> dict[str, Any]:
-    dirs = _discover_vaults()
+    dirs = _discover_vaults(include_hidden=True)
     match = next((d for d in dirs if d.name == body.name), None)
     if match is None:
         raise HTTPException(status_code=404, detail="Vault not found")
+    hidden = _load_hidden_vaults()
+    if match.name in hidden:
+        hidden.discard(match.name)
+        _save_hidden_vaults(hidden)
     _switch_active_vault(match)
+    return list_vaults()
+
+
+@app.post("/api/vaults/rename")
+def rename_vault(body: VaultRenameRequest) -> dict[str, Any]:
+    if VAULTS_DIR is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Multiple vaults require VAULTS_DIR to be configured.",
+        )
+    all_dirs = _discover_vaults(include_hidden=True)
+    old_dir = next((d for d in all_dirs if d.name == body.old_name), None)
+    if old_dir is None:
+        raise HTTPException(status_code=404, detail="Vault not found")
+    try:
+        new_name = _sanitize_vault_name(body.new_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if new_name == old_dir.name:
+        return list_vaults()
+    new_dir = (VAULTS_DIR / new_name).resolve()
+    if VAULTS_DIR not in new_dir.parents:
+        raise HTTPException(status_code=400, detail="Invalid vault path")
+    if new_dir.exists():
+        raise HTTPException(status_code=409, detail="A vault with that name already exists")
+
+    is_active = old_dir.resolve() == vault_index.vault_dir.resolve()
+    if is_active:
+        with _observer_lock:
+            if _observer is not None:
+                try:
+                    _observer.stop()
+                    _observer.join(timeout=2)
+                except Exception:
+                    pass
+    try:
+        old_dir.rename(new_dir)
+    except OSError as exc:
+        if is_active:
+            _restart_watcher(old_dir)
+        raise HTTPException(status_code=500, detail=f"Failed to rename vault: {exc}") from exc
+
+    hidden = _load_hidden_vaults()
+    if old_dir.name in hidden:
+        hidden.discard(old_dir.name)
+        hidden.add(new_dir.name)
+        _save_hidden_vaults(hidden)
+
+    if is_active:
+        _switch_active_vault(new_dir)
+    return list_vaults()
+
+
+@app.post("/api/vaults/close")
+def close_vault(body: VaultSelectRequest) -> dict[str, Any]:
+    if VAULTS_DIR is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Multiple vaults require VAULTS_DIR to be configured.",
+        )
+    visible_dirs = _discover_vaults(include_hidden=False)
+    match = next((d for d in visible_dirs if d.name == body.name), None)
+    if match is None:
+        raise HTTPException(status_code=404, detail="Vault not found")
+    if len(visible_dirs) <= 1:
+        raise HTTPException(status_code=400, detail="Cannot close the last open vault")
+
+    hidden = _load_hidden_vaults()
+    hidden.add(match.name)
+    _save_hidden_vaults(hidden)
+
+    if match.resolve() == vault_index.vault_dir.resolve():
+        fallback = next(d for d in visible_dirs if d.name != match.name)
+        _switch_active_vault(fallback)
+    return list_vaults()
+
+
+@app.post("/api/vaults/reopen")
+def reopen_vault(body: VaultSelectRequest) -> dict[str, Any]:
+    if VAULTS_DIR is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Multiple vaults require VAULTS_DIR to be configured.",
+        )
+    all_dirs = _discover_vaults(include_hidden=True)
+    match = next((d for d in all_dirs if d.name == body.name), None)
+    if match is None:
+        raise HTTPException(status_code=404, detail="Vault not found")
+    hidden = _load_hidden_vaults()
+    hidden.discard(match.name)
+    _save_hidden_vaults(hidden)
+    return list_vaults()
+
+
+@app.delete("/api/vaults/{name}")
+def delete_vault(name: str) -> dict[str, Any]:
+    if VAULTS_DIR is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Multiple vaults require VAULTS_DIR to be configured.",
+        )
+    all_dirs = _discover_vaults(include_hidden=True)
+    target = next((d for d in all_dirs if d.name == name), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Vault not found")
+    if VAULTS_DIR not in target.resolve().parents:
+        raise HTTPException(status_code=400, detail="Invalid vault path")
+    if len(all_dirs) <= 1:
+        raise HTTPException(status_code=400, detail="Cannot delete the last vault")
+
+    is_active = target.resolve() == vault_index.vault_dir.resolve()
+    if is_active:
+        visible = [d for d in _discover_vaults(include_hidden=False) if d.name != name]
+        fallback = visible[0] if visible else next(d for d in all_dirs if d.name != name)
+        _switch_active_vault(fallback)
+
+    try:
+        shutil.rmtree(target)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to delete vault: {exc}") from exc
+
+    hidden = _load_hidden_vaults()
+    if name in hidden:
+        hidden.discard(name)
+        _save_hidden_vaults(hidden)
     return list_vaults()
 
 

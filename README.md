@@ -4,16 +4,22 @@ A lightweight, self-hosted, browser-based Markdown knowledge base designed as a 
 
 ## Features
 
-- **Plain-file Obsidian compatibility:** Point directly at any folder of `.md` files (nested subfolders, YAML frontmatter, attachments).
-- **Editor and preview:** CodeMirror 6 editor with `Edit`, `Split`, and `Preview` modes, debounced auto-save, and `Ctrl+S` manual save.
-- **Obsidian Markdown extensions:** `[[wikilinks]]` with autocomplete, `[[Target|Alias]]`, `![[image.png]]` embeds, callouts, frontmatter chips, and interactive task checkboxes.
+- **Plain-file Obsidian compatibility:** Point directly at one or more folders of `.md` files (nested subfolders, YAML frontmatter, attachments).
+- **Multi-vault management:** Configure `VAULTS_DIR` to switch, create, rename, close/reopen (hide without deleting), and delete vaults directly from the sidebar switcher.
+- **Editor and Live Preview:** CodeMirror 6 editor with `Edit`, `Split`, and `Preview` modes, Obsidian-style Live Preview (headings, formatting, checkboxes, clickable wikilinks, inline image thumbnails), slash commands (`/`), debounced auto-save, `Ctrl+S` manual save, and conflict protection (`expected_mtime`).
+- **Obsidian Markdown extensions:** `[[wikilinks]]` with autocomplete, `[[Target|Alias]]`, `![[image.jpg]]` and resized `![[image.jpg|320]]` embeds, standard relative Markdown images (`![alt](Attachments/photo.jpg)`), callouts, collapsible frontmatter properties, and interactive task checkboxes.
+- **Attachments and lightbox:** Paste or drag-and-drop images/files into the editor (`POST /api/upload`, 25 MB limit), browse attachments right in the file tree, and click any image to zoom in with download/open actions.
 - **Automatic link refactoring:** Renaming or moving a note updates `[[old]]` references across other notes while preserving aliases, headings, and code blocks.
-- **Discovery and graph:** Nested folder tree with drag-and-drop moves, full-text search, `#tags` panel, backlinks/outgoing links inspector, `Ctrl+K` quick switcher, and an interactive Canvas force-directed graph view (Global and Local 1 to 3 hops).
-- **Daily notes and templates:** One-click `Daily/YYYY-MM-DD.md` creation and note templates from `Templates/` with `{{date}}` and `{{title}}` placeholders.
-- **Attachment upload:** Paste or drag-and-drop images and files directly into the editor (`POST /api/upload`).
+- **Discovery, inspector, and graph:**
+  - Inset segmented sidebar tabs (`Files`, `Search`, `Tags`, `Tasks`) with a global task aggregator and optimistic checkbox toggling.
+  - Matching right Inspector (`Links`, `Outline`, `Info`) with collapsible Backlinks, Unlinked Mentions (one-click linkification), and Outgoing Links.
+  - `Ctrl+K` Command Palette (notes + quick actions) and resizable, persistent sidebars.
+  - Interactive `d3-force` Graph View (Global and Local 1 to 3 hops, folder color-coding, legend filter, orphan toggle).
+- **Calendar View & daily notes:** Built-in month calendar to browse, open, or create `YYYY-MM-DD.md` daily notes, plus templates from `Templates/` with `{{date}}` and `{{title}}` placeholders.
 - **Lazy-loaded diagrams and math:** Mermaid code blocks and KaTeX (`$...$`, `$$...$$`) load on demand only when a note uses them.
-- **Optional authentication and read-only mode:** HMAC-SHA256 signed `HttpOnly` cookie sessions with zero external dependencies or database.
-- **Themes:** Dark (default) and Light themes persisted in `localStorage`.
+- **Synced settings & themes:** Dark, Light, and System themes, synced per-vault to `.rhyolite/settings.json` (with per-browser sidebar widths).
+- **Optional authentication and read-only mode:** HMAC-SHA256 signed `HttpOnly` cookie sessions with auto-persisted `/data/auth_secret` so "Keep me signed in" survives restarts and rebuilds.
+- **Home Assistant OS ready:** Ships with `config.yaml`, `run.sh`, `translations/en.yaml`, and direct LAN port access (`ingress: false`, port `8090`).
 
 ## Quick Start (Docker)
 
@@ -24,7 +30,7 @@ A lightweight, self-hosted, browser-based Markdown knowledge base designed as a 
    cd rhyolite
    ```
 
-2. Review or customize [docker-compose.yml](docker-compose.yml) (by default it mounts `./sample_vault` to `/data/vault` and enables login with `admin` / `rhyolite`).
+2. Review or customize [docker-compose.yml](docker-compose.yml). By default it runs in multi-vault mode (`VAULTS_DIR=/data/vaults`), mounts `./vaults` and `./sample_vault` (as `Sample`), persists auth state in the `rhyolite_data` volume, and enables login with `admin` / `rhyolite`.
 
 3. Build and start:
 
@@ -34,22 +40,24 @@ A lightweight, self-hosted, browser-based Markdown knowledge base designed as a 
 
 4. Open `http://localhost:8090` in your browser.
 
-To use your own Obsidian vault, replace `./sample_vault:/data/vault` in `docker-compose.yml` with the path to your vault folder.
+To add your own Obsidian vault, mount it under `/data/vaults/<VaultName>` in `docker-compose.yml` (or use `VAULT_DIR=/data/vault` for single-vault mode).
 
 ## Configuration
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `VAULT_DIR` | `./sample_vault` (`/data/vault` in Docker) | Path to the Markdown vault directory |
+| `VAULTS_DIR` | *(unset)* | Parent directory for multi-vault mode (recommended; overrides `VAULT_DIR`) |
+| `VAULT_DIR` | `./sample_vault` (`/data/vault` in Docker) | Path to a single Markdown vault directory |
 | `AUTH_USERNAME` | *(unset)* | Enables login page when set together with `AUTH_PASSWORD` |
 | `AUTH_PASSWORD` | *(unset)* | Password for login authentication |
-| `AUTH_SECRET` | *(random per startup)* | Set a fixed secret string to keep sessions valid across restarts |
+| `AUTH_SECRET` | *(auto-persisted in `/data/auth_secret`)* | Optional fixed signing secret string |
+| `AUTH_SECRET_FILE` | `/data/auth_secret` | Where the auto-generated secret is saved |
 | `AUTH_COOKIE_SECURE` | `false` | Set `true` when serving over HTTPS |
 | `READ_ONLY` | `false` | Set `true` to block all write endpoints (`403`) and disable editing UI |
 
 ## Local Development
 
-### Backend
+### Backend (Python 3.12 + FastAPI)
 
 ```bash
 cd backend
@@ -57,29 +65,54 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8090
 ```
 
-### Frontend
+Run backend lint and tests (unit + FastAPI integration tests):
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m ruff check .
+python -m pytest -v
+```
+
+### Frontend (Node 22 + React 19 + Vite 8 + TypeScript 7)
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
 The Vite dev server runs on `http://localhost:5173` and proxies `/api` requests to `http://127.0.0.1:8090`.
 
+Lint, type-check, test, and build:
+
+```bash
+cd frontend
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
 ## API Overview
 
 - `GET /api/health` - Service health (minimal response when unauthenticated)
 - `GET /api/auth/status`, `POST /api/auth/login`, `POST /api/auth/logout` - Session auth
-- `GET /api/tree`, `GET /api/notes` - Folder tree and flat note list
-- `GET|POST|PUT|DELETE /api/note` - Read, create, save atomically, and delete notes
+- `GET /api/vaults`, `POST /api/vaults`, `POST /api/vaults/select`, `POST /api/vaults/rename`, `POST /api/vaults/close`, `POST /api/vaults/reopen`, `DELETE /api/vaults/{name}` - Multi-vault management
+- `GET /api/tree`, `GET /api/notes` - Nested folder, note, and attachment tree + flat note list
+- `GET|POST|PUT|DELETE /api/note` - Read, create, save atomically (with `expected_mtime` conflict detection), and delete notes
 - `POST|DELETE /api/folder` - Create and delete folders
 - `POST /api/rename` - Rename or move notes/folders (refactors wikilinks automatically)
+- `GET /api/tasks`, `POST /api/tasks/toggle` - Vault-wide task list and line toggling
 - `GET /api/templates` - List template notes from `Templates/`
-- `POST /api/upload` - Upload attachments into the vault
-- `GET /api/attachment` - Serve vault attachments safely
+- `POST /api/upload`, `GET /api/attachment` - Upload and serve vault attachments safely
+- `GET|PUT /api/settings` - Read/write `.rhyolite/settings.json`
 - `GET /api/tags`, `GET /api/search`, `GET /api/graph`, `POST /api/reindex` - Discovery and indexing
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## License
 
-See [LICENSE](LICENSE) for details.
+This project is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE) for details.

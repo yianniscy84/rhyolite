@@ -31,16 +31,20 @@ if [ -f "${CONFIG_PATH}" ]; then
 
     if [ -n "${HA_AUTH_SECRET}" ]; then
         export AUTH_SECRET="${HA_AUTH_SECRET}"
-    elif [ -n "${AUTH_USERNAME}" ] && [ -n "${AUTH_PASSWORD}" ]; then
-        SECRET_FILE="/data/auth_secret"
-        if [ -f "${SECRET_FILE}" ]; then
-            export AUTH_SECRET="$(cat "${SECRET_FILE}")"
-        else
-            GENERATED_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-            printf '%s' "${GENERATED_SECRET}" > "${SECRET_FILE}"
-            chmod 600 "${SECRET_FILE}"
-            export AUTH_SECRET="${GENERATED_SECRET}"
-        fi
+    fi
+fi
+
+# Persist a generated signing secret across restarts/rebuilds (HAOS + Docker)
+if [ -z "${AUTH_SECRET:-}" ] && [ -n "${AUTH_USERNAME:-}" ] && [ -n "${AUTH_PASSWORD:-}" ]; then
+    SECRET_FILE="${AUTH_SECRET_FILE:-/data/auth_secret}"
+    mkdir -p "$(dirname "${SECRET_FILE}")"
+    if [ -f "${SECRET_FILE}" ]; then
+        export AUTH_SECRET="$(cat "${SECRET_FILE}")"
+    else
+        GENERATED_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+        printf '%s' "${GENERATED_SECRET}" > "${SECRET_FILE}"
+        chmod 600 "${SECRET_FILE}"
+        export AUTH_SECRET="${GENERATED_SECRET}"
     fi
 fi
 
@@ -57,7 +61,7 @@ Your self-hosted Markdown vault is ready.
 
 - Create notes with **Ctrl+K** or the sidebar toolbar.
 - Use `[[wikilinks]]`, `#tags`, and `- [ ]` tasks.
-- Switch or create additional vaults from the dropdown at the top of the sidebar.
+- Switch or create additional vaults from the dropdown at the bottom of the sidebar.
 EOF
         fi
     fi

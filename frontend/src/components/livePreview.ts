@@ -58,6 +58,37 @@ class HrWidget extends WidgetType {
   }
 }
 
+class ImageWidget extends WidgetType {
+  constructor(
+    readonly src: string,
+    readonly alt: string,
+    readonly width?: string,
+  ) {
+    super();
+  }
+
+  eq(other: ImageWidget): boolean {
+    return other.src === this.src && other.alt === this.alt && other.width === this.width;
+  }
+
+  toDOM(): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'cm-lp-image-wrap';
+    const img = document.createElement('img');
+    img.src = this.src;
+    img.alt = this.alt;
+    img.loading = 'lazy';
+    img.className = 'cm-lp-image';
+    if (this.width) img.style.maxWidth = `${this.width}px`;
+    wrap.appendChild(img);
+    return wrap;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
 const hideDecoration = Decoration.replace({});
 const boldMark = Decoration.mark({ class: 'cm-lp-bold' });
 const italicMark = Decoration.mark({ class: 'cm-lp-italic' });
@@ -166,8 +197,40 @@ function buildDecorations(view: EditorView): DecorationSet {
     const insideCode = (pos: number) =>
       codeSpans.some(([s, e]) => pos >= s && pos < e);
 
+    // Obsidian image embeds: ![[photo.jpg]] or ![[photo.jpg|400]]
+    const embedImgRe = /!\[\[([^[\]\n]+)\]\]/g;
+    let em: RegExpExecArray | null;
+    while ((em = embedImgRe.exec(text)) !== null) {
+      const start = line.from + em.index;
+      if (insideCode(start)) continue;
+      const end = start + em[0].length;
+      const parts = em[1].split('|');
+      const filePath = parts[0].trim();
+      const widthRaw = parts[1]?.trim();
+      const width = widthRaw && /^\d+$/.test(widthRaw) ? widthRaw : undefined;
+      if (/\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(filePath)) {
+        const src = `/api/attachment?path=${encodeURIComponent(filePath)}`;
+        push(start, end, Decoration.replace({ widget: new ImageWidget(src, filePath, width) }));
+      }
+    }
+
+    // Standard Markdown images: ![alt](path)
+    const mdImgRe = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+    let mm: RegExpExecArray | null;
+    while ((mm = mdImgRe.exec(text)) !== null) {
+      const start = line.from + mm.index;
+      if (insideCode(start)) continue;
+      const end = start + mm[0].length;
+      const alt = mm[1];
+      const rawUrl = mm[2].trim();
+      const src = /^(https?:|data:|\/api\/)/i.test(rawUrl)
+        ? rawUrl
+        : `/api/attachment?path=${encodeURIComponent(rawUrl.replace(/^\.\//, ''))}`;
+      push(start, end, Decoration.replace({ widget: new ImageWidget(src, alt) }));
+    }
+
     // Wikilinks: [[Target]] or [[Target|Alias]]
-    const wikiRe = /(?<!!)\[\[([^\[\]\n]+)\]\]/g;
+    const wikiRe = /(?<!!)\[\[([^[\]\n]+)\]\]/g;
     let wm: RegExpExecArray | null;
     while ((wm = wikiRe.exec(text)) !== null) {
       const start = line.from + wm.index;
@@ -193,7 +256,7 @@ function buildDecorations(view: EditorView): DecorationSet {
     }
 
     // Bold: **text**
-    const boldRe = /\*\*([^\*\n]+?)\*\*/g;
+    const boldRe = /\*\*([^*\n]+?)\*\*/g;
     let bm: RegExpExecArray | null;
     while ((bm = boldRe.exec(text)) !== null) {
       const start = line.from + bm.index;
@@ -217,7 +280,7 @@ function buildDecorations(view: EditorView): DecorationSet {
     }
 
     // Italic: *text* (single asterisk, not **)
-    const italicRe = /(?<!\*)\*([^\*\n]+?)\*(?!\*)/g;
+    const italicRe = /(?<!\*)\*([^*\n]+?)\*(?!\*)/g;
     let im: RegExpExecArray | null;
     while ((im = italicRe.exec(text)) !== null) {
       const start = line.from + im.index;

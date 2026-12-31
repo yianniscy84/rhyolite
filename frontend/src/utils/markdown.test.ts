@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { renderMarkdown } from './markdown';
+import type { NoteSummary } from '../types';
+
+const NOTES: NoteSummary[] = [
+  { path: 'Welcome.md', title: 'Welcome', folder: '', tags: ['home'], mtime: 1 },
+];
+
+describe('renderMarkdown', () => {
+  it('renders resolved and missing wikilinks', () => {
+    const html = renderMarkdown('See [[Welcome|Home]] and [[Missing]].', NOTES);
+    expect(html).toContain('data-wikilink="Welcome"');
+    expect(html).toContain('data-resolved="Welcome.md"');
+    expect(html).toContain('>Home<');
+    expect(html).toContain('wikilink-missing');
+  });
+
+  it('renders Obsidian image embeds with optional width', () => {
+    const html = renderMarkdown('![[Attachments/photo.jpg|320]]', NOTES);
+    expect(html).toContain('src="/api/attachment?path=Attachments%2Fphoto.jpg"');
+    expect(html).toContain('width="320"');
+  });
+
+  it('rewrites standard relative Markdown image paths to /api/attachment', () => {
+    const html = renderMarkdown('![Sample](./Attachments/rhyolite.jpg)', NOTES);
+    expect(html).toContain('src="/api/attachment?path=Attachments%2Frhyolite.jpg"');
+    expect(html).toContain('alt="Sample"');
+  });
+
+  it('keeps external image URLs untouched', () => {
+    const html = renderMarkdown('![Remote](https://example.com/a.jpg)', NOTES);
+    expect(html).toContain('src="https://example.com/a.jpg"');
+  });
+
+  it('transforms Obsidian callouts', () => {
+    const html = renderMarkdown('> [!tip] Heads up\n> Remember to save.', NOTES);
+    expect(html).toContain('callout');
+    expect(html).toContain('Heads up');
+  });
+});

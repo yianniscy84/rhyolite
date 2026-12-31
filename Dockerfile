@@ -20,7 +20,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apk add --no-cache bash
 
 COPY backend/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
 
 COPY backend/app ./app
 COPY --from=frontend-builder /build/frontend/dist ./static

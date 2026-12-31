@@ -9,6 +9,10 @@ services:
       - AUTH_USERNAME=admin
       - AUTH_PASSWORD=rhyolite
     volumes:
+      - rhyolite_data:/data
       - ./vaults:/data/vaults
       - ./sample_vault:/data/vaults/Sample
     restart: unless-stopped
+
+volumes:
+  rhyolite_data:

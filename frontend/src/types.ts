@@ -1,10 +1,11 @@
 export interface TreeNode {
-  type: 'folder' | 'note';
+  type: 'folder' | 'note' | 'attachment';
   name: string;
   path: string;
   children?: TreeNode[];
   tags?: string[];
   mtime?: number;
+  is_image?: boolean;
 }
 
 export interface NoteSummary {
@@ -117,6 +118,7 @@ export interface VaultsResponse {
   multi_vault: boolean;
   active: string;
   vaults: VaultItem[];
+  hidden_vaults?: string[];
 }
 
 export type ViewMode = 'edit' | 'split' | 'preview';

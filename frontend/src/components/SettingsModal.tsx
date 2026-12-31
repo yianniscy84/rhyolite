@@ -14,6 +14,8 @@ import {
 import {
   APP_VERSION,
   DEFAULT_SETTINGS,
+  THEME_PALETTES,
+  resolveTheme,
   type RhyoliteSettings,
   type ThemePreference,
 } from '../utils/settings';
@@ -157,6 +159,33 @@ export function SettingsModal({
             {tab === 'appearance' && (
               <div className="space-y-6">
                 <div>
+                  <label
+                    htmlFor="settings-display-name"
+                    className="mb-1.5 block font-medium"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    Display name
+                  </label>
+                  <input
+                    id="settings-display-name"
+                    type="text"
+                    maxLength={48}
+                    value={settings.displayName}
+                    onChange={(e) => onUpdate({ displayName: e.target.value })}
+                    placeholder={authUser ?? 'Local Vault'}
+                    className="w-full rounded-lg border px-3 py-2 text-xs outline-none focus:border-[var(--accent)]"
+                    style={{
+                      background: 'var(--bg-base)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <p className="mt-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Optional nickname shown in the sidebar footer. Leaves login username unchanged.
+                  </p>
+                </div>
+
+                <div>
                   <div className="mb-2 font-medium" style={{ color: 'var(--text-primary)' }}>
                     Theme
                   </div>
@@ -177,6 +206,37 @@ export function SettingsModal({
                         >
                           <Icon size={14} />
                           <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-2 font-medium" style={{ color: 'var(--text-primary)' }}>
+                    Color Palette
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {THEME_PALETTES.map((p) => {
+                      const active = settings.palette === p.id;
+                      const swatch = resolveTheme(settings.theme) === 'dark' ? p.darkSwatch : p.lightSwatch;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => onUpdate({ palette: p.id })}
+                          className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors"
+                          style={{
+                            background: active ? 'var(--accent-surface)' : 'var(--bg-base)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border)',
+                            color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          <span
+                            className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/10"
+                            style={{ background: swatch }}
+                          />
+                          <span>{p.label}</span>
                         </button>
                       );
                     })}

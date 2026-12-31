@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
   Hash,
   Link2,
   ListTree,
@@ -68,6 +70,9 @@ export function RightInspector({
   onJumpToHeading,
 }: RightInspectorProps) {
   const [tab, setTab] = useState<InspectorTab>('links');
+  const [backlinksOpen, setBacklinksOpen] = useState(true);
+  const [unlinkedOpen, setUnlinkedOpen] = useState(true);
+  const [outgoingOpen, setOutgoingOpen] = useState(true);
   const outline = useMemo(() => extractOutline(draft), [draft]);
 
   if (!note) {
@@ -93,30 +98,41 @@ export function RightInspector({
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
-      {/* Tab bar */}
+      {/* Segmented tab bar (matches left sidebar) */}
       <div
-        className="grid shrink-0 grid-cols-3 border-b p-1 text-[11px]"
+        className="shrink-0 border-b px-2.5 py-2"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        {tabs.map(({ id, label, count, Icon }) => {
-          const active = tab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className="flex items-center justify-center gap-1 rounded-md py-1.5 font-medium transition-colors"
-              style={{
-                background: active ? 'var(--accent-surface)' : undefined,
-                color: active ? 'var(--accent-fg)' : 'var(--text-muted)',
-              }}
-            >
-              <Icon size={11} />
-              <span>{label}</span>
-              {count > 0 && <span className="text-[10px] opacity-75">{count}</span>}
-            </button>
-          );
-        })}
+        <div
+          className="grid grid-cols-3 gap-0.5 rounded-lg border p-0.5 text-[11px]"
+          style={{
+            background: 'var(--bg-base)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          {tabs.map(({ id, label, count, Icon }) => {
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className="flex flex-col items-center justify-center gap-0.5 rounded-md py-1.5 font-medium transition-all"
+                style={{
+                  background: active ? 'var(--bg-sidebar)' : undefined,
+                  color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+                  boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.08)' : undefined,
+                }}
+              >
+                <Icon size={13} />
+                <span className="flex items-center gap-1">
+                  {label}
+                  {count > 0 && <span className="text-[10px] opacity-60">{count}</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Active tab content */}
@@ -125,11 +141,15 @@ export function RightInspector({
           <>
             {/* Backlinks */}
             <section>
-              <div
-                className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
+              <button
+                type="button"
+                onClick={() => setBacklinksOpen((v) => !v)}
+                className="mb-2 flex w-full items-center justify-between rounded-md py-0.5 text-[11px] font-semibold uppercase tracking-wider transition-colors hover:text-[var(--text-primary)]"
                 style={{ color: 'var(--text-muted)' }}
+                aria-expanded={backlinksOpen}
               >
                 <span className="flex items-center gap-1.5">
+                  {backlinksOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                   <ArrowDownLeft size={12} /> Backlinks
                 </span>
                 <span
@@ -138,49 +158,54 @@ export function RightInspector({
                 >
                   {note.backlinks.length}
                 </span>
-              </div>
-              {note.backlinks.length === 0 ? (
-                <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  No notes link here yet.
-                </p>
-              ) : (
-                <div className="space-y-1.5">
-                  {note.backlinks.map((bl) => (
-                    <button
-                      key={bl.source}
-                      type="button"
-                      onClick={() => onSelectNote(bl.source)}
-                      className="w-full rounded-lg border p-2.5 text-left transition-colors hover:border-[var(--accent)]"
-                      style={{
-                        background: 'var(--bg-elevated)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
-                    >
-                      <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                        {bl.title}
-                      </div>
-                      {bl.snippet && (
-                        <div
-                          className="mt-1 line-clamp-2 text-[11px] leading-relaxed"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          {bl.snippet}
+              </button>
+              {backlinksOpen &&
+                (note.backlinks.length === 0 ? (
+                  <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    No notes link here yet.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {note.backlinks.map((bl) => (
+                      <button
+                        key={bl.source}
+                        type="button"
+                        onClick={() => onSelectNote(bl.source)}
+                        className="w-full rounded-lg border p-2.5 text-left transition-colors hover:border-[var(--accent)]"
+                        style={{
+                          background: 'var(--bg-elevated)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                          {bl.title}
                         </div>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
+                        {bl.snippet && (
+                          <div
+                            className="mt-1 line-clamp-2 text-[11px] leading-relaxed"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {bl.snippet}
+                          </div>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                ))}
             </section>
 
             {/* Unlinked Mentions */}
             {unlinked.length > 0 && (
               <section>
-                <div
-                  className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
+                <button
+                  type="button"
+                  onClick={() => setUnlinkedOpen((v) => !v)}
+                  className="mb-2 flex w-full items-center justify-between rounded-md py-0.5 text-[11px] font-semibold uppercase tracking-wider transition-colors hover:text-[var(--text-primary)]"
                   style={{ color: 'var(--text-muted)' }}
+                  aria-expanded={unlinkedOpen}
                 >
                   <span className="flex items-center gap-1.5">
+                    {unlinkedOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                     <Unlink size={12} /> Unlinked Mentions
                   </span>
                   <span
@@ -189,62 +214,68 @@ export function RightInspector({
                   >
                     {unlinked.length}
                   </span>
-                </div>
-                <div className="space-y-1.5">
-                  {unlinked.map((m) => (
-                    <div
-                      key={m.source}
-                      className="rounded-lg border p-2.5"
-                      style={{
-                        background: 'var(--bg-elevated)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onSelectNote(m.source)}
-                          className="min-w-0 flex-1 truncate text-left font-medium hover:underline"
-                          style={{ color: 'var(--text-primary)' }}
-                        >
-                          {m.title}
-                        </button>
-                        {!readOnly && onLinkMention && (
+                </button>
+                {unlinkedOpen && (
+                  <div className="space-y-1.5">
+                    {unlinked.map((m) => (
+                      <div
+                        key={m.source}
+                        className="rounded-lg border p-2.5"
+                        style={{
+                          background: 'var(--bg-elevated)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
                           <button
                             type="button"
-                            onClick={() => onLinkMention(m.source, note.title)}
-                            title={`Wrap "${note.title}" in [[...]]`}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-85"
-                            style={{
-                              background: 'var(--accent-surface)',
-                              color: 'var(--accent-fg)',
-                            }}
+                            onClick={() => onSelectNote(m.source)}
+                            className="min-w-0 flex-1 truncate text-left font-medium hover:underline"
+                            style={{ color: 'var(--text-primary)' }}
                           >
-                            <Link2 size={10} /> Link
+                            {m.title}
                           </button>
+                          {!readOnly && onLinkMention && (
+                            <button
+                              type="button"
+                              onClick={() => onLinkMention(m.source, note.title)}
+                              title={`Wrap "${note.title}" in [[...]]`}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-85"
+                              style={{
+                                background: 'var(--accent-surface)',
+                                color: 'var(--accent-fg)',
+                              }}
+                            >
+                              <Link2 size={10} /> Link
+                            </button>
+                          )}
+                        </div>
+                        {m.snippet && (
+                          <div
+                            className="mt-1 line-clamp-2 text-[11px] leading-relaxed"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {m.snippet}
+                          </div>
                         )}
                       </div>
-                      {m.snippet && (
-                        <div
-                          className="mt-1 line-clamp-2 text-[11px] leading-relaxed"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          {m.snippet}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </section>
             )}
 
             {/* Outgoing Links */}
             <section>
-              <div
-                className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
+              <button
+                type="button"
+                onClick={() => setOutgoingOpen((v) => !v)}
+                className="mb-2 flex w-full items-center justify-between rounded-md py-0.5 text-[11px] font-semibold uppercase tracking-wider transition-colors hover:text-[var(--text-primary)]"
                 style={{ color: 'var(--text-muted)' }}
+                aria-expanded={outgoingOpen}
               >
                 <span className="flex items-center gap-1.5">
+                  {outgoingOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                   <ArrowUpRight size={12} /> Outgoing Links
                 </span>
                 <span
@@ -253,40 +284,41 @@ export function RightInspector({
                 >
                   {note.outgoing.length}
                 </span>
-              </div>
-              {note.outgoing.length === 0 ? (
-                <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  No outgoing wikilinks.
-                </p>
-              ) : (
-                <div className="space-y-1">
-                  {note.outgoing.map((out) => (
-                    <button
-                      key={out.target}
-                      type="button"
-                      onClick={() => onOpenWikilink(out.target, out.path ?? undefined)}
-                      className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                    >
-                      <span
-                        className="truncate"
-                        style={{
-                          color: out.exists ? 'var(--text-primary)' : 'var(--text-muted)',
-                        }}
+              </button>
+              {outgoingOpen &&
+                (note.outgoing.length === 0 ? (
+                  <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    No outgoing wikilinks.
+                  </p>
+                ) : (
+                  <div className="space-y-1">
+                    {note.outgoing.map((out) => (
+                      <button
+                        key={out.target}
+                        type="button"
+                        onClick={() => onOpenWikilink(out.target, out.path ?? undefined)}
+                        className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
                       >
-                        {out.target}
-                      </span>
-                      {!out.exists && (
                         <span
-                          className="ml-2 shrink-0 rounded px-1 py-0.5 text-[10px]"
-                          style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+                          className="truncate"
+                          style={{
+                            color: out.exists ? 'var(--text-primary)' : 'var(--text-muted)',
+                          }}
                         >
-                          create
+                          {out.target}
                         </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
+                        {!out.exists && (
+                          <span
+                            className="ml-2 shrink-0 rounded px-1 py-0.5 text-[10px]"
+                            style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+                          >
+                            create
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                ))}
             </section>
           </>
         )}

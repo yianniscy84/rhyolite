@@ -1,0 +1,434 @@
+"""FastAPI TestClient integration tests for Rhyolite REST API."""
+
+from __future__ import annotations
+
+import importlib
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture()
+def make_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Factory that loads app.main with isolated env vars and multi-vault dir."""
+    vaults_dir = tmp_path / "vaults"
+    alpha = vaults_dir / "Alpha"
+    alpha.mkdir(parents=True)
+    (alpha / "Welcome.md").write_text("# Welcome\n\nHello Alpha.\n", encoding="utf-8")
+
+    def _build(
+        *,
+        auth_username: str = "",
+        auth_password: str = "",
+        read_only: bool = False,
+        multi_vault: bool = True,
+    ) -> TestClient:
+        if multi_vault:
+            monkeypatch.setenv("VAULTS_DIR", str(vaults_dir))
+            monkeypatch.delenv("VAULT_DIR", raising=False)
+        else:
+            monkeypatch.setenv("VAULT_DIR", str(alpha))
+            monkeypatch.delenv("VAULTS_DIR", raising=False)
+
+        if auth_username and auth_password:
+            monkeypatch.setenv("AUTH_USERNAME", auth_username)
+            monkeypatch.setenv("AUTH_PASSWORD", auth_password)
+            monkeypatch.setenv("AUTH_SECRET", "test-secret-fixed")
+        else:
+            monkeypatch.delenv("AUTH_USERNAME", raising=False)
+            monkeypatch.delenv("AUTH_PASSWORD", raising=False)
+            monkeypatch.delenv("AUTH_SECRET", raising=False)
+
+        if read_only:
+            monkeypatch.setenv("READ_ONLY", "true")
+        else:
+            monkeypatch.delenv("READ_ONLY", raising=False)
+
+        if "app.main" in sys.modules:
+            mod = importlib.reload(sys.modules["app.main"])
+        else:
+            mod = importlib.import_module("app.main")
+        return TestClient(mod.app)
+
+    return _build
+
+
+def test_note_crud_and_mtime_conflict(make_client):
+    with make_client() as client:
+        r = client.post("/api/note", json={"path": "Notes/Hello", "content": "# Hello\n"})
+        assert r.status_code == 200
+        note = r.json()
+        assert note["path"] == "Notes/Hello.md"
+        mtime = note["mtime"]
+
+        # Stale expected_mtime should return 409 Conflict
+        stale = client.put(
+            "/api/note",
+            json={
+                "path": "Notes/Hello.md",
+                "content": "# Stale overwrite\n",
+                "expected_mtime": mtime - 60,
+            },
+        )
+        assert stale.status_code == 409
+
+        # Fresh expected_mtime succeeds
+        ok = client.put(
+            "/api/note",
+            json={
+                "path": "Notes/Hello.md",
+                "content": "# Updated\n",
+                "expected_mtime": mtime,
+            },
+        )
+        assert ok.status_code == 200
+        assert ok.json()["content"] == "# Updated\n"
+
+        deleted = client.delete("/api/note", params={"path": "Notes/Hello.md"})
+        assert deleted.status_code == 200
+
+
+def test_upload_and_serve_jpg_attachment(make_client):
+    with make_client() as client:
+        fake_jpg = b"\xff\xd8\xff\xe0" + b"0" * 64
+        r = client.post(
+            "/api/upload",
+            files={"file": ("photo.jpg", fake_jpg, "image/jpeg")},
+            data={"folder": "Attachments"},
+        )
+        assert r.status_code == 200
+        uploaded = r.json()
+        assert uploaded["path"] == "Attachments/photo.jpg"
+
+        # Served back by both full path and bare filename
+        full = client.get("/api/attachment", params={"path": "Attachments/photo.jpg"})
+        assert full.status_code == 200
+        assert full.headers["content-type"] == "image/jpeg"
+        assert full.content == fake_jpg
+
+        short = client.get("/api/attachment", params={"path": "photo.jpg"})
+        assert short.status_code == 200
+        assert short.content == fake_jpg
+
+        # Appears in /api/tree as attachment with is_image=True
+        tree = client.get("/api/tree").json()["tree"]
+        att_folder = next(n for n in tree if n["name"] == "Attachments")
+        assert att_folder["children"][0]["type"] == "attachment"
+        assert att_folder["children"][0]["is_image"] is True
+
+
+def test_vault_lifecycle(make_client):
+    with make_client() as client:
+        # Initial state
+        res = client.get("/api/vaults")
+        assert res.status_code == 200
+        assert res.json()["active"] == "Alpha"
+
+        # Cannot close or delete the last remaining vault
+        assert client.post("/api/vaults/close", json={"name": "Alpha"}).status_code == 400
+        assert client.delete("/api/vaults/Alpha").status_code == 400
+
+        # Create second vault
+        created = client.post("/api/vaults", json={"name": "Work"})
+        assert created.status_code == 200
+        assert created.json()["active"] == "Work"
+
+        # Rename active vault
+        renamed = client.post("/api/vaults/rename", json={"old_name": "Work", "new_name": "Office"})
+        assert renamed.status_code == 200
+        assert renamed.json()["active"] == "Office"
+
+        # Close hides without deleting
+        closed = client.post("/api/vaults/close", json={"name": "Office"})
+        assert closed.status_code == 200
+        assert closed.json()["active"] == "Alpha"
+        assert "Office" in closed.json()["hidden_vaults"]
+
+        # Reopen restores it
+        reopened = client.post("/api/vaults/reopen", json={"name": "Office"})
+        assert reopened.status_code == 200
+        assert "Office" not in reopened.json()["hidden_vaults"]
+
+        # Delete removes it permanently
+        deleted = client.delete("/api/vaults/Office")
+        assert deleted.status_code == 200
+        names = [v["name"] for v in deleted.json()["vaults"]]
+        assert names == ["Alpha"]
+
+
+def test_auth_middleware(make_client):
+    with make_client(auth_username="admin", auth_password="secret") as client:
+        # Unauthenticated API call returns 401
+        assert client.get("/api/tree").status_code == 401
+        assert client.get("/api/vaults").status_code == 401
+
+        # Public health returns minimal payload
+        health = client.get("/api/health").json()
+        assert health == {"status": "ok"}
+
+        # Wrong password fails
+        bad = client.post("/api/auth/login", json={"username": "admin", "password": "wrong"})
+        assert bad.status_code == 401
+
+        # Valid login sets cookie and unlocks API
+        ok = client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "secret", "remember": True},
+        )
+        assert ok.status_code == 200
+        assert client.get("/api/tree").status_code == 200
+
+        # Logout revokes session
+        assert client.post("/api/auth/logout").status_code == 200
+        assert client.get("/api/tree").status_code == 401
+
+
+def test_read_only_blocks_writes(make_client):
+    with make_client(read_only=True) as client:
+        assert client.get("/api/tree").status_code == 200
+        assert client.post("/api/note", json={"path": "Nope", "content": "x"}).status_code == 403
+        assert client.post("/api/folder", json={"path": "Nope"}).status_code == 403
+        assert client.post("/api/vaults", json={"name": "Nope"}).status_code == 403
+        assert (
+            client.post("/api/vaults/rename", json={"old_name": "Alpha", "new_name": "Beta"}).status_code
+            == 403
+        )
+        assert client.post("/api/vaults/close", json={"name": "Alpha"}).status_code == 403
+        assert client.delete("/api/vaults/Alpha").status_code == 403
+
+
+def test_folders_and_rename_refactors_wikilinks(make_client):
+    with make_client() as client:
+        # Create folder and nested note
+        assert client.post("/api/folder", json={"path": "Projects"}).status_code == 200
+        assert (
+            client.post(
+                "/api/note",
+                json={"path": "Projects/Alpha.md", "content": "# Alpha\n\nTask list.\n"},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/note",
+                json={
+                    "path": "Index.md",
+                    "content": "# Index\n\nSee [[Projects/Alpha|Alpha Project]] and Alpha mention.\n",
+                },
+            ).status_code
+            == 200
+        )
+
+        # Rename note and verify wikilink rewrite
+        ren = client.post(
+            "/api/rename",
+            json={"old_path": "Projects/Alpha.md", "new_path": "Projects/Beta.md"},
+        )
+        assert ren.status_code == 200
+        assert ren.json()["updated_links"] >= 1
+
+        idx = client.get("/api/note", params={"path": "Index.md"}).json()
+        assert "[[Projects/Beta|Alpha Project]]" in idx["content"]
+
+        # Unlinked mentions detected on Beta
+        beta = client.get("/api/note", params={"path": "Projects/Beta.md"}).json()
+        assert beta["title"] == "Beta"
+
+        # Rename to same path / missing path error cases
+        assert (
+            client.post(
+                "/api/rename",
+                json={"old_path": "DoesNotExist.md", "new_path": "X.md"},
+            ).status_code
+            == 404
+        )
+        assert (
+            client.post(
+                "/api/rename",
+                json={"old_path": "Projects/Beta.md", "new_path": "Index.md"},
+            ).status_code
+            == 409
+        )
+
+        # Delete folder
+        assert client.delete("/api/folder", params={"path": "Projects"}).status_code == 200
+        assert client.delete("/api/folder", params={"path": "Projects"}).status_code == 404
+
+
+def test_tasks_list_and_toggle(make_client):
+    with make_client() as client:
+        client.post(
+            "/api/note",
+            json={
+                "path": "Todo.md",
+                "content": (
+                    "# Todo\n\n"
+                    "- [ ] Buy milk\n"
+                    "- [x] Walk dog\n"
+                    "```md\n- [ ] Not a real task\n```\n"
+                ),
+            },
+        )
+        client.post("/api/reindex")
+
+        open_only = client.get("/api/tasks").json()["tasks"]
+        assert len(open_only) == 1
+        assert open_only[0]["text"] == "Buy milk"
+
+        all_tasks = client.get("/api/tasks", params={"include_completed": "true"}).json()["tasks"]
+        assert len(all_tasks) == 2
+
+        # Toggle first open task -> checked
+        tog = client.post(
+            "/api/tasks/toggle",
+            json={"path": "Todo.md", "line": open_only[0]["line"]},
+        )
+        assert tog.status_code == 200
+        assert tog.json()["ok"] is True
+
+        # Verify toggled
+        after = client.get("/api/tasks").json()["tasks"]
+        assert len(after) == 0
+
+        # Invalid line returns 404
+        bad = client.post("/api/tasks/toggle", json={"path": "Todo.md", "line": 999})
+        assert bad.status_code == 404
+
+
+def test_settings_search_tags_graph_templates_and_reindex(make_client):
+    with make_client() as client:
+        # Empty settings initially
+        assert client.get("/api/settings").json() == {"settings": {}}
+
+        # Save settings and read back
+        saved = client.put(
+            "/api/settings",
+            json={"settings": {"theme": "light", "palette": "emerald", "displayName": "Alex"}},
+        )
+        assert saved.status_code == 200
+        assert client.get("/api/settings").json()["settings"]["palette"] == "emerald"
+
+        # Invalid settings payload
+        assert client.put("/api/settings", json={"settings": "nope"}).status_code == 400
+
+        # Add tagged linked notes + template
+        client.post(
+            "/api/note",
+            json={"path": "Templates/Daily.md", "content": "# {{date}}\n"},
+        )
+        client.post(
+            "/api/note",
+            json={
+                "path": "Notes/One.md",
+                "content": "---\ntags: [alpha, beta]\n---\n# One\n\nLinks to [[Notes/Two]].\n",
+            },
+        )
+        client.post(
+            "/api/note",
+            json={
+                "path": "Notes/Two.md",
+                "content": "# Two\n\nPlain mention of One inside body.\n",
+            },
+        )
+
+        # Templates
+        tpls = client.get("/api/templates").json()["templates"]
+        assert any(t["path"] == "Templates/Daily.md" for t in tpls)
+
+        # Tags
+        tags = {t["tag"]: t["count"] for t in client.get("/api/tags").json()["tags"]}
+        assert tags["alpha"] == 1
+        assert tags["beta"] == 1
+
+        # Search
+        res = client.get("/api/search", params={"q": "One"}).json()["results"]
+        assert len(res) >= 1
+        assert res[0]["path"] == "Notes/One.md"
+
+        # Graph global & local
+        g_all = client.get("/api/graph").json()
+        assert len(g_all["nodes"]) >= 3
+        g_local = client.get("/api/graph", params={"center": "Notes/One.md", "depth": 1}).json()
+        assert any(n["id"] == "Notes/Two.md" for n in g_local["nodes"])
+
+        # Unlinked mention present on One
+        one = client.get("/api/note", params={"path": "Notes/One.md"}).json()
+        assert any(m["source"] == "Notes/Two.md" for m in one.get("unlinked_mentions", []))
+
+        # Notes list & health
+        notes = client.get("/api/notes").json()["notes"]
+        assert len(notes) >= 3
+        assert client.get("/api/health").json()["status"] == "ok"
+
+        # Reindex
+        ri = client.post("/api/reindex").json()
+        assert ri["status"] == "ok"
+        assert ri["note_count"] >= 3
+
+
+def test_upload_collision_and_missing_attachment(make_client):
+    with make_client() as client:
+        data = b"\x89PNG\r\n\x1a\n" + b"1" * 16
+        r1 = client.post(
+            "/api/upload",
+            files={"file": ("dup.png", data, "image/png")},
+            data={"folder": "Attachments"},
+        )
+        r2 = client.post(
+            "/api/upload",
+            files={"file": ("dup.png", data, "image/png")},
+            data={"folder": "Attachments"},
+        )
+        assert r1.status_code == 200
+        assert r2.status_code == 200
+        assert r1.json()["path"] != r2.json()["path"]
+
+        assert client.get("/api/attachment", params={"path": "missing.png"}).status_code == 404
+
+
+def test_vault_error_cases_and_single_vault_mode(make_client):
+    # Multi-vault error cases
+    with make_client(multi_vault=True) as client:
+        assert client.post("/api/vaults", json={"name": "..."}).status_code == 400
+        assert client.post("/api/vaults", json={"name": "Alpha"}).status_code == 409
+        assert client.post("/api/vaults/select", json={"name": "Nope"}).status_code == 404
+        assert (
+            client.post("/api/vaults/rename", json={"old_name": "Nope", "new_name": "X"}).status_code
+            == 404
+        )
+        assert (
+            client.post("/api/vaults/rename", json={"old_name": "Alpha", "new_name": "Alpha"}).status_code
+            == 200
+        )
+        assert client.post("/api/vaults/close", json={"name": "Nope"}).status_code == 404
+        assert client.post("/api/vaults/reopen", json={"name": "Nope"}).status_code == 404
+        assert client.delete("/api/vaults/Nope").status_code == 404
+
+    # Single-vault mode blocks multi-vault mutations
+    with make_client(multi_vault=False) as client:
+        assert client.get("/api/vaults").json()["multi_vault"] is False
+        assert client.post("/api/vaults", json={"name": "Beta"}).status_code == 400
+        assert (
+            client.post("/api/vaults/rename", json={"old_name": "Alpha", "new_name": "Beta"}).status_code
+            == 400
+        )
+        assert client.post("/api/vaults/close", json={"name": "Alpha"}).status_code == 400
+        assert client.post("/api/vaults/reopen", json={"name": "Alpha"}).status_code == 400
+        assert client.delete("/api/vaults/Alpha").status_code == 400
+
+
+def test_auth_status_and_note_errors(make_client):
+    with make_client() as client:
+        status = client.get("/api/auth/status").json()
+        assert status["enabled"] is False
+        assert status["authenticated"] is True
+
+        # Missing note returns 404
+        assert client.get("/api/note", params={"path": "Missing.md"}).status_code == 404
+        assert client.delete("/api/note", params={"path": "Missing.md"}).status_code == 404
+        # Empty path returns 400
+        assert client.post("/api/note", json={"path": "", "content": "x"}).status_code == 400
+        # Creating duplicate note returns 409
+        assert client.post("/api/note", json={"path": "Welcome.md", "content": "dup"}).status_code == 409

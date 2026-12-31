@@ -73,17 +73,28 @@ export function renderMarkdown(rawContent: string, notes: NoteSummary[]): string
   body = body.replace(/`[^`\n]+`/g, stash);
 
   // Obsidian embeds: ![[image.png]] or ![[image.png|400]]
-  body = body.replace(/!\[\[([^\[\]\n]+)\]\]/g, (_match, inner: string) => {
+  body = body.replace(/!\[\[([^[\]\n]+)\]\]/g, (_match, inner: string) => {
     const parts = inner.split('|');
     const filePath = parts[0].trim();
     const widthRaw = parts[1]?.trim();
     const widthAttr = widthRaw && /^\d+$/.test(widthRaw) ? ` width="${widthRaw}"` : '';
     const src = `/api/attachment?path=${encodeURIComponent(filePath)}`;
-    return `<img src="${src}" alt="${escapeAttr(filePath)}"${widthAttr} loading="lazy" />`;
+    return `<img src="${src}" alt="${escapeAttr(filePath)}"${widthAttr} data-attachment="${escapeAttr(filePath)}" loading="lazy" />`;
+  });
+
+  // Standard Markdown relative images: ![alt](Attachments/photo.jpg)
+  body = body.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (match, alt: string, rawUrl: string) => {
+    const trimmed = rawUrl.trim();
+    if (/^(https?:|data:|\/api\/)/i.test(trimmed)) {
+      return match;
+    }
+    const cleaned = trimmed.replace(/^\.\//, '');
+    const src = `/api/attachment?path=${encodeURIComponent(decodeURIComponent(cleaned))}`;
+    return `<img src="${src}" alt="${escapeAttr(alt)}" data-attachment="${escapeAttr(cleaned)}" loading="lazy" />`;
   });
 
   // Obsidian wikilinks: [[Target]], [[Target|Alias]], [[Target#Heading|Alias]]
-  body = body.replace(/(?<!!)\[\[([^\[\]\n]+)\]\]/g, (_match, inner: string) => {
+  body = body.replace(/(?<!!)\[\[([^[\]\n]+)\]\]/g, (_match, inner: string) => {
     const [rawTarget, rawAlias] = inner.split('|', 2);
     const targetWithHeading = rawTarget.trim();
     const target = targetWithHeading.split('#', 1)[0].trim();

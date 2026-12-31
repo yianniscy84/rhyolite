@@ -3,9 +3,30 @@ import type { ViewMode } from '../types';
 export const APP_VERSION = '0.1.0';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
+export type ThemePalette = 'indigo' | 'emerald' | 'sky' | 'violet' | 'rose' | 'amber';
+
+export interface PaletteOption {
+  id: ThemePalette;
+  label: string;
+  lightSwatch: string;
+  darkSwatch: string;
+}
+
+export const THEME_PALETTES: PaletteOption[] = [
+  { id: 'indigo', label: 'Indigo', lightSwatch: '#6366F1', darkSwatch: '#818CF8' },
+  { id: 'emerald', label: 'Emerald', lightSwatch: '#059669', darkSwatch: '#34D399' },
+  { id: 'sky', label: 'Sky', lightSwatch: '#0284C7', darkSwatch: '#38BDF8' },
+  { id: 'violet', label: 'Violet', lightSwatch: '#7C3AED', darkSwatch: '#A78BFA' },
+  { id: 'rose', label: 'Rose', lightSwatch: '#E11D48', darkSwatch: '#FB7185' },
+  { id: 'amber', label: 'Amber', lightSwatch: '#D97706', darkSwatch: '#FBBF24' },
+];
+
+const VALID_PALETTES = new Set<ThemePalette>(THEME_PALETTES.map((p) => p.id));
 
 export interface RhyoliteSettings {
   theme: ThemePreference;
+  palette: ThemePalette;
+  displayName: string;
   editorFontSize: number;
   contentMaxWidth: string;
   defaultViewMode: ViewMode;
@@ -22,6 +43,8 @@ export const SETTINGS_CACHE_KEY = 'rhyolite_settings';
 
 export const DEFAULT_SETTINGS: RhyoliteSettings = {
   theme: 'dark',
+  palette: 'indigo',
+  displayName: '',
   editorFontSize: 14.5,
   contentMaxWidth: '780px',
   defaultViewMode: 'split',
@@ -40,12 +63,18 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
     raw.theme === 'light' || raw.theme === 'dark' || raw.theme === 'system'
       ? raw.theme
       : DEFAULT_SETTINGS.theme;
+  const palette: ThemePalette =
+    typeof raw.palette === 'string' && VALID_PALETTES.has(raw.palette as ThemePalette)
+      ? (raw.palette as ThemePalette)
+      : DEFAULT_SETTINGS.palette;
   const viewMode =
     raw.defaultViewMode === 'edit' ||
     raw.defaultViewMode === 'split' ||
     raw.defaultViewMode === 'preview'
       ? raw.defaultViewMode
       : DEFAULT_SETTINGS.defaultViewMode;
+  const displayName =
+    typeof raw.displayName === 'string' ? raw.displayName.slice(0, 48) : DEFAULT_SETTINGS.displayName;
   const fontSize =
     typeof raw.editorFontSize === 'number' && raw.editorFontSize >= 12 && raw.editorFontSize <= 22
       ? raw.editorFontSize
@@ -78,6 +107,8 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
 
   return {
     theme,
+    palette,
+    displayName,
     editorFontSize: fontSize,
     contentMaxWidth: maxWidth,
     defaultViewMode: viewMode,

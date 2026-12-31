@@ -26,8 +26,10 @@ import {
 } from 'lucide-react';
 import { ConflictError, api, setUnauthorizedHandler } from './api';
 import { AppModal, type ModalState } from './components/AppModal';
+import { CalendarView } from './components/CalendarView';
 import { FileTree } from './components/FileTree';
 import { GraphView } from './components/GraphView';
+import { ImageLightbox } from './components/ImageLightbox';
 import { LoginPage } from './components/LoginPage';
 import { MarkdownEditor } from './components/MarkdownEditor';
 import { MarkdownPreview } from './components/MarkdownPreview';
@@ -61,6 +63,19 @@ import {
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 
+const LS_LEFT_WIDTH = 'rhyolite_left_width';
+const LS_RIGHT_WIDTH = 'rhyolite_right_width';
+
+function loadStoredWidth(key: string, fallback: number, min: number, max: number): number {
+  try {
+    const n = Number(localStorage.getItem(key));
+    if (Number.isFinite(n) && n >= min && n <= max) return Math.round(n);
+  } catch {
+    // ignore
+  }
+  return fallback;
+}
+
 const LS_LAST_NOTE = 'rhyolite_last_note';
 
 export default function App() {
@@ -70,10 +85,18 @@ export default function App() {
   );
   const [viewMode, setViewMode] = useState<ViewMode>(() => loadCachedSettings().defaultViewMode);
   const [showGraph, setShowGraph] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null);
   const [leftOpen, setLeftOpen] = useState(() => window.innerWidth > 900);
   const [rightOpen, setRightOpen] = useState(() => window.innerWidth > 1180);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('explorer');
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [leftWidth, setLeftWidth] = useState<number>(() =>
+    loadStoredWidth(LS_LEFT_WIDTH, DEFAULT_SETTINGS.leftWidth, 190, 420),
+  );
+  const [rightWidth, setRightWidth] = useState<number>(() =>
+    loadStoredWidth(LS_RIGHT_WIDTH, DEFAULT_SETTINGS.rightWidth, 220, 460),
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [modal, setModal] = useState<ModalState | null>(null);
@@ -87,6 +110,7 @@ export default function App() {
   const [tree, setTree] = useState<TreeNode[]>([]);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [vaults, setVaults] = useState<VaultItem[]>([]);
+  const [hiddenVaults, setHiddenVaults] = useState<string[]>([]);
   const [activeVault, setActiveVault] = useState('');
   const [multiVault, setMultiVault] = useState(false);
   const [tags, setTags] = useState<TagItem[]>([]);
@@ -135,6 +159,7 @@ export default function App() {
       const next = resolveTheme(settings.theme);
       setResolvedTheme(next);
       document.documentElement.classList.toggle('dark', next === 'dark');
+      document.documentElement.dataset.palette = settings.palette;
     };
     apply();
     cacheSettings(settings);
@@ -242,6 +267,7 @@ export default function App() {
     setTemplates(tplRes.templates);
     if (vaultsRes) {
       setVaults(vaultsRes.vaults);
+      setHiddenVaults(vaultsRes.hidden_vaults ?? []);
       setActiveVault(vaultsRes.active);
       setMultiVault(vaultsRes.multi_vault);
     }
@@ -277,6 +303,7 @@ export default function App() {
         setDraft(detail.content);
         setSaveState('saved');
         setShowGraph(false);
+        setShowCalendar(false);
         setEditingTitle(false);
         setOpenTabs((prev) => (prev.includes(detail.path) ? prev : [...prev.slice(-7), detail.path]));
         localStorage.setItem(LS_LAST_NOTE, detail.path);
@@ -657,12 +684,12 @@ export default function App() {
     [activeNote, notify, openNote, refreshVault],
   );
 
-  const handleOpenDailyNote = useCallback(async () => {
+  const handleOpenDailyNote = useCallback(async (targetDateStr?: string) => {
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, '0');
     const dd = String(now.getDate()).padStart(2, '0');
-    const dateStr = `${yyyy}-${mm}-${dd}`;
+    const dateStr = targetDateStr ?? `${yyyy}-${mm}-${dd}`;
     const folder = settings.dailyFolder.trim().replace(/^\/+|\/+$/g, '') || 'Daily';
     const relPath = `${folder}/${dateStr}.md`;
     const exists = notes.some((n) => n.path.toLowerCase() === relPath.toLowerCase());
@@ -682,6 +709,7 @@ export default function App() {
       setDraft(created.content);
       setSaveState('saved');
       setShowGraph(false);
+      setShowCalendar(false);
       localStorage.setItem(LS_LAST_NOTE, created.path);
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Failed to create daily note');
@@ -916,6 +944,133 @@ export default function App() {
     });
   }, [notify, openNote, refreshTasks, refreshVault, showCompletedTasks, sidebarTab, syncUrl]);
 
+  const reloadActiveVaultAfterChange = useCallback(
+    async (newActive: string) => {
+      setActiveNote(null);
+      setDraft('');
+      setShowGraph(false);
+      setOpenTabs([]);
+      setTasksList([]);
+      setSearchResults([]);
+      setSearchQuery('');
+      setSelectedTag(null);
+      setConflict(null);
+      const list = await refreshVault();
+      if (sidebarTab === 'tasks') {
+        void refreshTasks(showCompletedTasks);
+      }
+      if (list.length > 0) {
+        const targetPath =
+          list.find((n) => n.title.toLowerCase() === 'welcome')?.path ?? list[0].path;
+        syncUrl(newActive, targetPath, true);
+        await openNote(targetPath, false);
+      } else {
+        syncUrl(newActive, null, true);
+      }
+    },
+    [openNote, refreshTasks, refreshVault, showCompletedTasks, sidebarTab, syncUrl],
+  );
+
+  const handleRenameVault = useCallback(
+    (oldName: string) => {
+      setModal({
+        kind: 'prompt',
+        title: `Rename vault "${oldName}"`,
+        description: 'Renames the vault folder on disk.',
+        placeholder: 'New vault name',
+        defaultValue: oldName,
+        confirmLabel: 'Rename',
+        onConfirm: (nextRaw) => {
+          const newName = nextRaw.trim();
+          if (!newName || newName === oldName) return;
+          void (async () => {
+            try {
+              const res = await api.renameVault(oldName, newName);
+              setVaults(res.vaults);
+              setHiddenVaults(res.hidden_vaults ?? []);
+              setActiveVault(res.active);
+              if (oldName === activeVault) {
+                syncUrl(res.active, activeNote?.path ?? null, true);
+              }
+              notify(`Renamed vault "${oldName}" to "${newName}"`);
+            } catch (err) {
+              setStatusError(err instanceof Error ? err.message : 'Failed to rename vault');
+            }
+          })();
+        },
+      });
+    },
+    [activeNote?.path, activeVault, notify, syncUrl],
+  );
+
+  const handleCloseVault = useCallback(
+    (name: string) => {
+      void (async () => {
+        try {
+          const wasActive = name === activeVault;
+          const res = await api.closeVault(name);
+          setVaults(res.vaults);
+          setHiddenVaults(res.hidden_vaults ?? []);
+          setActiveVault(res.active);
+          if (wasActive) {
+            await reloadActiveVaultAfterChange(res.active);
+          }
+          notify(`Closed vault "${name}" (files kept on disk)`);
+        } catch (err) {
+          setStatusError(err instanceof Error ? err.message : 'Failed to close vault');
+        }
+      })();
+    },
+    [activeVault, notify, reloadActiveVaultAfterChange],
+  );
+
+  const handleReopenVault = useCallback(
+    (name: string) => {
+      void (async () => {
+        try {
+          const res = await api.reopenVault(name);
+          setVaults(res.vaults);
+          setHiddenVaults(res.hidden_vaults ?? []);
+          setActiveVault(res.active);
+          notify(`Reopened vault "${name}"`);
+        } catch (err) {
+          setStatusError(err instanceof Error ? err.message : 'Failed to reopen vault');
+        }
+      })();
+    },
+    [notify],
+  );
+
+  const handleDeleteVault = useCallback(
+    (name: string) => {
+      setModal({
+        kind: 'confirm',
+        title: `Delete vault "${name}"?`,
+        description: `This permanently deletes the "${name}" folder and all notes inside it from disk. This cannot be undone.`,
+        confirmLabel: 'Delete vault',
+        danger: true,
+        onConfirm: () => {
+          void (async () => {
+            try {
+              const wasActive = name === activeVault;
+              const res = await api.deleteVault(name);
+              setVaults(res.vaults);
+              setHiddenVaults(res.hidden_vaults ?? []);
+              setActiveVault(res.active);
+              if (wasActive) {
+                await reloadActiveVaultAfterChange(res.active);
+              }
+              notify(`Deleted vault "${name}"`);
+            } catch (err) {
+              setStatusError(err instanceof Error ? err.message : 'Failed to delete vault');
+            }
+          })();
+        },
+      });
+    },
+    [activeVault, notify, reloadActiveVaultAfterChange],
+  );
+
   const handleLinkMention = useCallback(
     async (sourcePath: string, targetTitle: string) => {
       try {
@@ -1033,10 +1188,15 @@ export default function App() {
     (e: React.PointerEvent) => {
       e.preventDefault();
       const startX = e.clientX;
-      const startW = settings.leftWidth;
+      const startW = leftWidth;
       const onMove = (ev: PointerEvent) => {
-        const w = Math.max(190, Math.min(420, startW + (ev.clientX - startX)));
-        updateSettings({ leftWidth: Math.round(w) });
+        const w = Math.round(Math.max(190, Math.min(420, startW + (ev.clientX - startX))));
+        setLeftWidth(w);
+        try {
+          localStorage.setItem(LS_LEFT_WIDTH, String(w));
+        } catch {
+          // ignore
+        }
       };
       const onUp = () => {
         window.removeEventListener('pointermove', onMove);
@@ -1045,17 +1205,22 @@ export default function App() {
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
     },
-    [settings.leftWidth, updateSettings],
+    [leftWidth],
   );
 
   const startResizeRight = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault();
       const startX = e.clientX;
-      const startW = settings.rightWidth;
+      const startW = rightWidth;
       const onMove = (ev: PointerEvent) => {
-        const w = Math.max(220, Math.min(460, startW - (ev.clientX - startX)));
-        updateSettings({ rightWidth: Math.round(w) });
+        const w = Math.round(Math.max(220, Math.min(460, startW - (ev.clientX - startX))));
+        setRightWidth(w);
+        try {
+          localStorage.setItem(LS_RIGHT_WIDTH, String(w));
+        } catch {
+          // ignore
+        }
       };
       const onUp = () => {
         window.removeEventListener('pointermove', onMove);
@@ -1064,7 +1229,7 @@ export default function App() {
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
     },
-    [settings.rightWidth, updateSettings],
+    [rightWidth],
   );
 
   const handleEditorScrollRatio = useCallback((ratio: number) => {
@@ -1101,7 +1266,8 @@ export default function App() {
   const paletteActions = useMemo<PaletteAction[]>(() => {
     const list: PaletteAction[] = [
       { id: 'daily', label: 'Open Daily Note', detail: settings.dailyFolder, icon: 'daily', run: () => void handleOpenDailyNote() },
-      { id: 'graph', label: 'Toggle Graph View', icon: 'graph', run: () => setShowGraph((v) => !v) },
+      { id: 'graph', label: 'Toggle Graph View', icon: 'graph', run: () => { setShowCalendar(false); setShowGraph((v) => !v); } },
+      { id: 'calendar', label: 'Toggle Calendar View', icon: 'daily', run: () => { setShowGraph(false); setShowCalendar((v) => !v); } },
       { id: 'tasks', label: 'Open Tasks View', icon: 'tasks', run: () => { setSidebarTab('tasks'); setLeftOpen(true); } },
       { id: 'focus', label: 'Toggle Focus Mode', detail: 'Ctrl+\\', icon: 'live', run: () => { const open = !(leftOpen || rightOpen); setLeftOpen(open); setRightOpen(open); } },
       { id: 'theme', label: `Switch Theme (${settings.theme})`, icon: 'theme', run: () => updateSettings({ theme: nextThemePref(settings.theme) }) },
@@ -1175,9 +1341,9 @@ export default function App() {
             onClick={() => setLeftOpen(false)}
           />
           <aside
-            className="group/sidebar relative fixed inset-y-0 left-0 z-40 flex h-full shrink-0 flex-col border-r md:static md:z-auto"
+            className="group/sidebar fixed inset-y-0 left-0 z-40 flex h-full shrink-0 flex-col border-r md:relative md:inset-auto md:z-auto"
             style={{
-              width: `${settings.leftWidth}px`,
+              width: `${leftWidth}px`,
               background: 'var(--bg-sidebar)',
               borderColor: 'var(--border)',
             }}
@@ -1223,155 +1389,194 @@ export default function App() {
             </span>
           </div>
 
-          <VaultSwitcher
-            activeVault={activeVault}
-            vaults={vaults}
-            multiVault={multiVault}
-            readOnly={readOnly}
-            onSelect={(name) => void handleSelectVault(name)}
-            onCreate={handleCreateVault}
-          />
-
-          {/* Vault action toolbar */}
-          <div
-            ref={templateMenuRef}
-            className="relative flex items-center justify-between border-b px-2 py-1"
-            style={{ borderColor: 'var(--border-subtle)' }}
-          >
-            <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                title="Today's daily note"
-                onClick={() => void handleOpenDailyNote()}
-                className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                <CalendarDays size={14} />
-              </button>
-              {!readOnly && (
-                <>
-                  <button
-                    type="button"
-                    title="New note"
-                    onClick={() => void handleCreateNote()}
-                    className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    <FilePlus size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    title="New note from template"
-                    onClick={() => setTemplateMenuOpen((v) => !v)}
-                    className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    <FileCode2 size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    title="New folder"
-                    onClick={() => void handleCreateFolder()}
-                    className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    <FolderPlus size={14} />
-                  </button>
-                </>
-              )}
-            </div>
+          <div className="border-b px-2.5 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
             <button
               type="button"
-              title="Reindex vault"
-              onClick={() => void handleReindex()}
-              className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ color: 'var(--text-secondary)' }}
+              onClick={() => setSwitcherOpen(true)}
+              className="flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[var(--bg-hover)]"
+              style={{
+                background: 'var(--bg-base)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-muted)',
+              }}
             >
-              <RefreshCw size={13} className={reindexing ? 'animate-spin' : ''} />
-            </button>
-
-            {templateMenuOpen && (
-              <div
-                className="absolute left-2 top-9 z-40 w-52 overflow-hidden rounded-[10px] border p-1 text-xs"
-                style={{
-                  background: 'var(--bg-sidebar)',
-                  borderColor: 'var(--border)',
-                  boxShadow: 'var(--shadow-modal)',
-                }}
+              <span>Quick switch</span>
+              <kbd
+                className="rounded-md border px-1.5 py-0.5 text-[10px]"
+                style={{ borderColor: 'var(--border)' }}
               >
-                <div
-                  className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  Templates
-                </div>
-                {templates.length === 0 ? (
-                  <div className="px-2 py-2" style={{ color: 'var(--text-muted)' }}>
-                    Add .md files to a Templates/ folder.
-                  </div>
-                ) : (
-                  templates.map((tpl) => (
-                    <button
-                      key={tpl.path}
-                      type="button"
-                      onClick={() => void handleCreateFromTemplate(tpl)}
-                      className="flex w-full items-center rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                      style={{ color: 'var(--text-primary)' }}
-                    >
-                      <span className="truncate">{tpl.title}</span>
-                    </button>
-                  ))
-                )}
-              </div>
-            )}
+                Ctrl+K
+              </kbd>
+            </button>
           </div>
 
-          {/* Sidebar tabs */}
-          <div
-            className="grid grid-cols-4 border-b p-1 text-[11px]"
-            style={{ borderColor: 'var(--border-subtle)' }}
-          >
-            {(
-              [
-                ['explorer', FolderOpen, 'Files'],
-                ['search', Search, 'Search'],
-                ['tags', Hash, 'Tags'],
-                ['tasks', CheckSquare, 'Tasks'],
-              ] as const
-            ).map(([tab, Icon, label]) => {
-              const active = sidebarTab === tab;
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setSidebarTab(tab)}
-                  className="flex flex-col items-center justify-center gap-0.5 rounded-md py-1.5 font-medium transition-colors"
-                  style={{
-                    background: active ? 'var(--bg-elevated)' : undefined,
-                    color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                  }}
-                >
-                  <Icon size={12} />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
+          {/* Segmented sidebar tabs */}
+          <div className="border-b px-2.5 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div
+              className="grid grid-cols-4 gap-0.5 rounded-lg border p-0.5 text-[11px]"
+              style={{
+                background: 'var(--bg-base)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              {(
+                [
+                  ['explorer', FolderOpen, 'Files'],
+                  ['search', Search, 'Search'],
+                  ['tags', Hash, 'Tags'],
+                  ['tasks', CheckSquare, 'Tasks'],
+                ] as const
+              ).map(([tab, Icon, label]) => {
+                const active = sidebarTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setSidebarTab(tab)}
+                    className="flex flex-col items-center justify-center gap-0.5 rounded-md py-1.5 font-medium transition-all"
+                    style={{
+                      background: active ? 'var(--bg-sidebar)' : undefined,
+                      color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+                      boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.08)' : undefined,
+                    }}
+                  >
+                    <Icon size={13} />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Sidebar body */}
           <div className="min-h-0 flex-1 overflow-y-auto">
             {sidebarTab === 'explorer' && (
-              <FileTree
-                nodes={tree}
-                activePath={activeNote?.path ?? null}
-                readOnly={readOnly}
-                onSelectNote={(p) => void openNote(p)}
-                onCreateNote={(folder) => void handleCreateNote(folder)}
-                onCreateFolder={(parent) => void handleCreateFolder(parent)}
-                onRename={(n) => void handleRename(n)}
-                onDelete={(n) => void handleDelete(n)}
-                onMove={(src, folder) => void handleMove(src, folder)}
-              />
+              <>
+                {/* Contextual Files action bar */}
+                <div
+                  ref={templateMenuRef}
+                  className="sticky top-0 z-10 flex items-center justify-between gap-1 border-b px-2.5 py-1.5"
+                  style={{
+                    background: 'var(--bg-sidebar)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="flex items-center gap-1">
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        title="New note"
+                        onClick={() => void handleCreateNote()}
+                        className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-90"
+                        style={{
+                          background: 'var(--accent-surface)',
+                          color: 'var(--accent-fg)',
+                        }}
+                      >
+                        <FilePlus size={13} />
+                        <span>New</span>
+                      </button>
+                    )}
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        title="Today's daily note"
+                        onClick={() => void handleOpenDailyNote()}
+                        className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        <CalendarDays size={13} />
+                      </button>
+                      {!readOnly && (
+                        <>
+                          <button
+                            type="button"
+                            title="New note from template"
+                            onClick={() => setTemplateMenuOpen((v) => !v)}
+                            className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            <FileCode2 size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            title="New folder"
+                            onClick={() => void handleCreateFolder()}
+                            className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            <FolderPlus size={13} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    title="Reindex vault"
+                    onClick={() => void handleReindex()}
+                    className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <RefreshCw size={12} className={reindexing ? 'animate-spin' : ''} />
+                  </button>
+
+                  {templateMenuOpen && (
+                    <div
+                      className="absolute left-2.5 top-10 z-40 w-52 overflow-hidden rounded-[10px] border p-1 text-xs"
+                      style={{
+                        background: 'var(--bg-sidebar)',
+                        borderColor: 'var(--border)',
+                        boxShadow: 'var(--shadow-modal)',
+                      }}
+                    >
+                      <div
+                        className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        Templates
+                      </div>
+                      {templates.length === 0 ? (
+                        <div className="px-2 py-2" style={{ color: 'var(--text-muted)' }}>
+                          Add .md files to a Templates/ folder.
+                        </div>
+                      ) : (
+                        templates.map((tpl) => (
+                          <button
+                            key={tpl.path}
+                            type="button"
+                            onClick={() => void handleCreateFromTemplate(tpl)}
+                            className="flex w-full items-center rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                            style={{ color: 'var(--text-primary)' }}
+                          >
+                            <span className="truncate">{tpl.title}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <FileTree
+                  nodes={tree}
+                  activePath={activeNote?.path ?? null}
+                  readOnly={readOnly}
+                  onSelectNote={(p) => void openNote(p)}
+                  onOpenAttachment={(node) => {
+                    const url = `/api/attachment?path=${encodeURIComponent(node.path)}`;
+                    if (node.is_image) {
+                      setLightboxImage({ src: url, alt: node.path });
+                    } else {
+                      window.open(url, '_blank', 'noreferrer');
+                    }
+                  }}
+                  onCreateNote={(folder) => void handleCreateNote(folder)}
+                  onCreateFolder={(parent) => void handleCreateFolder(parent)}
+                  onRename={(n) => void handleRename(n)}
+                  onDelete={(n) => void handleDelete(n)}
+                  onMove={(src, folder) => void handleMove(src, folder)}
+                />
+              </>
             )}
 
             {sidebarTab === 'search' && (
@@ -1595,26 +1800,26 @@ export default function App() {
             )}
           </div>
 
-          {/* Quick switcher hint + Securo-style upward user menu */}
+          {/* Vault switcher + Securo-style upward user menu */}
           <div
             ref={userMenuRef}
             className="relative shrink-0 border-t"
             style={{ borderColor: 'var(--border)' }}
           >
-            <button
-              type="button"
-              onClick={() => setSwitcherOpen(true)}
-              className="flex w-full items-center justify-between px-4 py-2.5 text-xs transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <span>Quick switch</span>
-              <kbd
-                className="rounded-md border px-1.5 py-0.5 text-[10px]"
-                style={{ borderColor: 'var(--border)' }}
-              >
-                Ctrl+K
-              </kbd>
-            </button>
+            <VaultSwitcher
+              activeVault={activeVault}
+              vaults={vaults}
+              hiddenVaults={hiddenVaults}
+              multiVault={multiVault}
+              readOnly={readOnly}
+              onSelect={(name) => void handleSelectVault(name)}
+              onCreate={handleCreateVault}
+              onRename={handleRenameVault}
+              onClose={handleCloseVault}
+              onReopen={handleReopenVault}
+              onDelete={handleDeleteVault}
+              dropUp
+            />
 
             {userMenuOpen && (
               <div
@@ -1630,7 +1835,7 @@ export default function App() {
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
                   <div className="truncate font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {authUser ?? 'Local Vault'}
+                    {settings.displayName.trim() || authUser || 'Local Vault'}
                   </div>
                   <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
                     {readOnly ? 'Read-only mode' : `${notes.length} notes indexed`}
@@ -1734,14 +1939,14 @@ export default function App() {
                     color: 'var(--accent-fg)',
                   }}
                 >
-                  {(authUser ?? 'R').charAt(0).toUpperCase()}
+                  {(settings.displayName.trim() || authUser || 'R').charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0">
                   <div
                     className="truncate text-xs font-medium"
                     style={{ color: 'var(--text-primary)' }}
                   >
-                    {authUser ?? 'Local Vault'}
+                    {settings.displayName.trim() || authUser || 'Local Vault'}
                   </div>
                   <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
                     {readOnly ? 'Read-only' : `${notes.length} notes`}
@@ -1783,6 +1988,8 @@ export default function App() {
             <div className="flex min-w-0 items-center gap-1.5 truncate text-xs">
               {showGraph ? (
                 <span className="font-medium">Graph View</span>
+              ) : showCalendar ? (
+                <span className="font-medium">Calendar</span>
               ) : activeNote ? (
                 <>
                   {activeNote.folder && (
@@ -1882,7 +2089,7 @@ export default function App() {
                   ['preview', Eye, 'Preview'],
                 ] as const
               ).map(([mode, Icon, label]) => {
-                const active = !showGraph && viewMode === mode;
+                const active = !showGraph && !showCalendar && viewMode === mode;
                 return (
                   <button
                     key={mode}
@@ -1890,6 +2097,7 @@ export default function App() {
                     title={label}
                     onClick={() => {
                       setShowGraph(false);
+                      setShowCalendar(false);
                       setViewMode(mode);
                     }}
                     className="flex items-center gap-1 rounded px-2 py-1 transition-colors"
@@ -1907,8 +2115,27 @@ export default function App() {
 
             <button
               type="button"
+              title="Toggle calendar view"
+              onClick={() => {
+                setShowGraph(false);
+                setShowCalendar((v) => !v);
+              }}
+              className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
+              style={{
+                background: showCalendar ? 'var(--bg-active)' : undefined,
+                color: showCalendar ? 'var(--accent)' : 'var(--text-secondary)',
+              }}
+            >
+              <CalendarDays size={15} />
+            </button>
+
+            <button
+              type="button"
               title="Toggle graph view"
-              onClick={() => setShowGraph((v) => !v)}
+              onClick={() => {
+                setShowCalendar(false);
+                setShowGraph((v) => !v);
+              }}
               className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
               style={{
                 background: showGraph ? 'var(--bg-active)' : undefined,
@@ -2013,7 +2240,7 @@ export default function App() {
         )}
 
         {/* Open Note Tabs */}
-        {!showGraph && openTabs.length > 0 && (
+        {!showGraph && !showCalendar && openTabs.length > 0 && (
           <div
             className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-2 py-1"
             style={{
@@ -2068,6 +2295,15 @@ export default function App() {
               onSelectNote={(p) => void openNote(p)}
               theme={resolvedTheme}
             />
+          ) : showCalendar ? (
+            <CalendarView
+              notes={notes}
+              dailyFolder={settings.dailyFolder}
+              activePath={activeNote?.path ?? null}
+              readOnly={readOnly}
+              onOpenDate={(d) => void handleOpenDailyNote(d)}
+              onSelectNote={(p) => void openNote(p)}
+            />
           ) : !activeNote ? (
             <div
               className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center"
@@ -2114,6 +2350,7 @@ export default function App() {
               onOpenWikilink={(t, r) => void handleOpenWikilink(t, r)}
               onSelectTag={handleSelectTag}
               onToggleTask={handleToggleTask}
+              onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
             />
           ) : (
             <div className="grid h-full grid-cols-1 lg:grid-cols-2">
@@ -2148,6 +2385,7 @@ export default function App() {
                   onOpenWikilink={(t, r) => void handleOpenWikilink(t, r)}
                   onSelectTag={handleSelectTag}
                   onToggleTask={handleToggleTask}
+                  onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
                 />
               </div>
             </div>
@@ -2155,7 +2393,7 @@ export default function App() {
         </div>
 
         {/* Quiet status bar */}
-        {!showGraph && activeNote && (
+        {!showGraph && !showCalendar && activeNote && (
           <footer
             className="flex h-7 shrink-0 items-center justify-between border-t px-4 text-[11px]"
             style={{
@@ -2188,7 +2426,7 @@ export default function App() {
         <aside
           className="relative hidden h-full shrink-0 flex-col border-l xl:flex"
           style={{
-            width: `${settings.rightWidth}px`,
+            width: `${rightWidth}px`,
             background: 'var(--bg-sidebar)',
             borderColor: 'var(--border)',
           }}
@@ -2246,6 +2484,13 @@ export default function App() {
       />
 
       <AppModal modal={modal} onClose={() => setModal(null)} />
+      {lightboxImage && (
+        <ImageLightbox
+          src={lightboxImage.src}
+          alt={lightboxImage.alt}
+          onClose={() => setLightboxImage(null)}
+        />
+      )}
     </div>
   );
 }
