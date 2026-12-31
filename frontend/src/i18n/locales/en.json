@@ -41,6 +41,7 @@
       "appearance": "Appearance",
       "editor": "Editor",
       "vault": "Vault",
+      "backup": "Backup",
       "security": "Security",
       "shortcuts": "Shortcuts"
     },
@@ -85,7 +86,8 @@
       "vaultIndex": "Vault index",
       "reindex": "Reindex",
       "backupAndImport": "Backup & Import",
-      "backupHint": "Download this vault as a `.zip` backup or import notes from a `.zip` archive.",
+      "backupHint": "Download all notes and attachments in this vault as a .zip file.",
+      "importHint": "Restore or migrate notes from a .zip archive into your active vault or a new vault.",
       "exportZip": "Export .zip",
       "importZip": "Import .zip",
       "importing": "Importing...",

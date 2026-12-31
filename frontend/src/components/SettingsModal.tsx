@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Archive,
   FolderCog,
   Keyboard,
   Monitor,
@@ -21,6 +22,7 @@ import {
   type RhyoliteSettings,
   type ThemePreference,
 } from '../utils/settings';
+import { BackupTab } from './settings/BackupTab';
 import { SecurityTab } from './settings/SecurityTab';
 import { VaultTab } from './settings/VaultTab';
 import { Button } from './ui/button';
@@ -28,7 +30,7 @@ import { Field, SwitchRow } from './ui/field';
 import { Input } from './ui/input';
 import { Select } from './ui/select';
 
-type SettingsTab = 'appearance' | 'editor' | 'vault' | 'security' | 'shortcuts';
+type SettingsTab = 'appearance' | 'editor' | 'vault' | 'backup' | 'security' | 'shortcuts';
 
 interface SettingsModalProps {
   open: boolean;
@@ -94,6 +96,7 @@ export function SettingsModal({
     { id: 'appearance', label: t('settings.tabs.appearance'), Icon: Palette },
     { id: 'editor', label: t('settings.tabs.editor'), Icon: PenLine },
     { id: 'vault', label: t('settings.tabs.vault'), Icon: FolderCog },
+    { id: 'backup', label: t('settings.tabs.backup'), Icon: Archive },
     { id: 'security', label: t('settings.tabs.security'), Icon: Shield },
     { id: 'shortcuts', label: t('settings.tabs.shortcuts'), Icon: Keyboard },
   ];
@@ -117,7 +120,7 @@ export function SettingsModal({
         aria-label={t('settings.title')}
         className="flex h-[min(84vh,640px)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
         style={{
-          background: 'var(--bg-elevated)',
+          background: 'var(--bg-sidebar)',
           borderColor: 'var(--border)',
           color: 'var(--text-primary)',
         }}
@@ -148,7 +151,7 @@ export function SettingsModal({
         <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
           <nav
             className="flex shrink-0 gap-1 overflow-x-auto border-b p-2 sm:w-44 sm:flex-col sm:border-b-0 sm:border-r sm:p-3"
-            style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-subtle)' }}
+            style={{ background: 'var(--bg-base)', borderColor: 'var(--border-subtle)' }}
           >
             {tabs.map(({ id, label, Icon }) => {
               const active = tab === id;
@@ -407,6 +410,8 @@ export function SettingsModal({
               />
             )}
 
+            {tab === 'backup' && <BackupTab readOnly={readOnly} onReindex={onReindex} />}
+
             {tab === 'security' && (
               <SecurityTab
                 authUser={authUser}
@@ -451,7 +456,7 @@ export function SettingsModal({
         {/* Footer */}
         <div
           className="flex shrink-0 items-center justify-between border-t px-5 py-3"
-          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-sidebar)' }}
+          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-base)' }}
         >
           <div className="flex items-center gap-3">
             <Button variant="ghost" onClick={onReset}>

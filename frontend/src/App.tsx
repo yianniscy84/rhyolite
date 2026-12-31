@@ -3,6 +3,7 @@ import {
   CalendarDays,
   CheckSquare,
   ChevronLeft,
+  ChevronRight,
   ChevronUp,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -59,7 +60,6 @@ import type {
 } from './types';
 import { toggleTaskCheckbox } from './utils/markdown';
 import {
-  APP_VERSION,
   DEFAULT_SETTINGS,
   cacheSettings,
   loadCachedSettings,
@@ -74,7 +74,6 @@ type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 const LS_LEFT_WIDTH = 'rhyolite_left_width';
 const LS_RIGHT_WIDTH = 'rhyolite_right_width';
 const LS_PINNED_NOTES = 'rhyolite_pinned_notes';
-const LS_RECENT_NOTES = 'rhyolite_recent_notes';
 
 function loadStoredList(key: string): string[] {
   try {
@@ -150,7 +149,6 @@ export default function App() {
   const [taskFilter, setTaskFilter] = useState('');
   const [searchActiveIdx, setSearchActiveIdx] = useState(0);
   const [pinnedNotes, setPinnedNotes] = useState<string[]>(() => loadStoredList(LS_PINNED_NOTES));
-  const [recentNotes, setRecentNotes] = useState<string[]>(() => loadStoredList(LS_RECENT_NOTES));
 
   const togglePinNote = useCallback((path: string) => {
     setPinnedNotes((prev) => {
@@ -354,15 +352,6 @@ export default function App() {
         setSettingsOpen(false);
         setEditingTitle(false);
         setOpenTabs((prev) => (prev.includes(detail.path) ? prev : [...prev.slice(-7), detail.path]));
-        setRecentNotes((prev) => {
-          const next = [detail.path, ...prev.filter((p) => p !== detail.path)].slice(0, 5);
-          try {
-            localStorage.setItem(LS_RECENT_NOTES, JSON.stringify(next));
-          } catch {
-            // ignore
-          }
-          return next;
-        });
         localStorage.setItem(LS_LAST_NOTE, detail.path);
         if (pushHistory) {
           syncUrl(activeVault, detail.path);
@@ -835,12 +824,12 @@ export default function App() {
     (node: TreeNode) => {
       setModal({
         kind: 'confirm',
-        title: node.type === 'folder' ? 'Delete folder' : 'Delete note',
+        title: node.type === 'folder' ? 'Move folder to Trash' : 'Move note to Trash',
         description:
           node.type === 'folder'
-            ? `Delete "${node.path}" and all notes inside? This cannot be undone.`
-            : `Delete "${node.path}"? This cannot be undone.`,
-        confirmLabel: 'Delete',
+            ? `Move "${node.path}" and all notes inside to Trash? You can restore it from Settings > Vault.`
+            : `Move "${node.path}" to Trash? You can restore it from Settings > Vault.`,
+        confirmLabel: 'Move to Trash',
         danger: true,
         onConfirm: () => {
           void (async () => {
@@ -1432,7 +1421,7 @@ export default function App() {
               title="Drag to resize sidebar"
               className="hidden md:block absolute -right-1 inset-y-0 z-20 w-2 cursor-col-resize hover:bg-[var(--accent)]/25 transition-colors"
             />
-          {/* Brand header (compact h-12 rail) */}
+          {/* Brand header (minimal h-12 rail) */}
           <div
             className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-4"
             style={{ borderColor: 'var(--border)' }}
@@ -1441,47 +1430,14 @@ export default function App() {
               <img src="/favicon.svg" alt="Rhyolite" className="h-6 w-6 shrink-0" />
               <span className="text-[17px] font-bold tracking-tight">Rhyolite</span>
             </div>
-            <span
-              className="rounded-full px-2 py-0.5 text-[10px] font-medium"
-              style={{
-                background: 'var(--bg-elevated)',
-                color: 'var(--text-muted)',
-              }}
-            >
-              v{APP_VERSION}
-            </span>
           </div>
 
-          <div className="border-b px-2.5 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
-            <button
-              type="button"
-              onClick={() => setSwitcherOpen(true)}
-              className="flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[var(--bg-hover)]"
-              style={{
-                background: 'var(--bg-base)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-muted)',
-              }}
-            >
-              <span>Quick switch</span>
-              <kbd
-                className="rounded-md border px-1.5 py-0.5 text-[10px]"
-                style={{ borderColor: 'var(--border)' }}
-              >
-                Ctrl+K
-              </kbd>
-            </button>
-          </div>
-
-          {/* Segmented sidebar tabs */}
-          <div className="border-b px-2.5 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
-            <div
-              className="grid grid-cols-4 gap-0.5 rounded-lg border p-0.5 text-[11px]"
-              style={{
-                background: 'var(--bg-base)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
+          {/* Single compact icon navigation row */}
+          <div
+            className="flex h-9 shrink-0 items-center justify-between gap-0.5 border-b px-2"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="flex items-center gap-0.5">
               {(
                 [
                   ['explorer', FolderOpen, t('sidebar.files')],
@@ -1495,57 +1451,47 @@ export default function App() {
                   <button
                     key={tab}
                     type="button"
+                    title={label}
+                    aria-label={label}
+                    aria-pressed={active}
                     onClick={() => setSidebarTab(tab)}
-                    className="flex flex-col items-center justify-center gap-0.5 rounded-md py-1.5 font-medium transition-all"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     style={{
-                      background: active ? 'var(--bg-sidebar)' : undefined,
-                      color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                      boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.08)' : undefined,
+                      background: active ? 'var(--bg-active)' : undefined,
+                      color: active ? 'var(--accent)' : 'var(--text-muted)',
                     }}
                   >
-                    <Icon size={13} />
-                    <span>{label}</span>
+                    <Icon size={14} />
                   </button>
                 );
               })}
             </div>
-            <div className="mt-1.5 grid grid-cols-2 gap-1 text-[11px]">
-              <button
-                type="button"
-                aria-pressed={showCalendar}
-                onClick={() => {
+            <div className="mx-1 h-4 w-px shrink-0" style={{ background: 'var(--border-subtle)' }} />
+            <div className="flex items-center gap-0.5">
+              <IconToggle
+                pressed={showCalendar}
+                onPressedChange={() => {
                   setShowGraph(false);
                   setShowCalendar((v) => !v);
                   if (window.innerWidth < 768) setLeftOpen(false);
                 }}
-                className="flex items-center justify-center gap-1.5 rounded-md border py-1 font-medium transition-colors hover:bg-[var(--bg-hover)]"
-                style={{
-                  borderColor: showCalendar ? 'var(--accent)' : 'var(--border-subtle)',
-                  background: showCalendar ? 'var(--bg-active)' : 'var(--bg-base)',
-                  color: showCalendar ? 'var(--accent)' : 'var(--text-secondary)',
-                }}
+                label={t('sidebar.calendar')}
+                className="h-7 w-7 p-0"
               >
-                <CalendarDays size={12} />
-                <span>{t('sidebar.calendar')}</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={showGraph}
-                onClick={() => {
+                <CalendarDays size={14} />
+              </IconToggle>
+              <IconToggle
+                pressed={showGraph}
+                onPressedChange={() => {
                   setShowCalendar(false);
                   setShowGraph((v) => !v);
                   if (window.innerWidth < 768) setLeftOpen(false);
                 }}
-                className="flex items-center justify-center gap-1.5 rounded-md border py-1 font-medium transition-colors hover:bg-[var(--bg-hover)]"
-                style={{
-                  borderColor: showGraph ? 'var(--accent)' : 'var(--border-subtle)',
-                  background: showGraph ? 'var(--bg-active)' : 'var(--bg-base)',
-                  color: showGraph ? 'var(--accent)' : 'var(--text-secondary)',
-                }}
+                label={t('sidebar.graph')}
+                className="h-7 w-7 p-0"
               >
-                <Network size={12} />
-                <span>{t('sidebar.graph')}</span>
-              </button>
+                <Network size={14} />
+              </IconToggle>
             </div>
           </div>
 
@@ -1567,15 +1513,12 @@ export default function App() {
                       <button
                         type="button"
                         title="New note"
+                        aria-label="New note"
                         onClick={() => void handleCreateNote()}
-                        className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-90"
-                        style={{
-                          background: 'var(--accent-surface)',
-                          color: 'var(--accent-fg)',
-                        }}
+                        className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
+                        style={{ color: 'var(--text-secondary)' }}
                       >
                         <FilePlus size={13} />
-                        <span>New</span>
                       </button>
                     )}
                     <div className="flex items-center gap-0.5">
@@ -1676,13 +1619,12 @@ export default function App() {
                   )}
                 </div>
 
-                {(pinnedNotes.length > 0 || recentNotes.length > 0) && (
+                {pinnedNotes.length > 0 && (
                   <div
-                    className="mx-2 mb-1.5 space-y-2 border-b pb-2"
+                    className="mx-2 mb-1.5 border-b pb-2"
                     style={{ borderColor: 'var(--border-subtle)' }}
                   >
-                    {pinnedNotes.length > 0 && (
-                      <div>
+                    <div>
                         <div
                           className="mb-1 flex items-center gap-1 px-1 text-[10px] font-semibold uppercase tracking-wider"
                           style={{ color: 'var(--text-muted)' }}
@@ -1722,51 +1664,6 @@ export default function App() {
                           })}
                         </div>
                       </div>
-                    )}
-                    {recentNotes.filter((p) => !pinnedNotes.includes(p)).length > 0 && (
-                      <div>
-                        <div
-                          className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          Recent
-                        </div>
-                        <div className="space-y-0.5">
-                          {recentNotes
-                            .filter((p) => !pinnedNotes.includes(p))
-                            .slice(0, 4)
-                            .map((p) => {
-                              const title = p.split('/').pop()?.replace(/\.md$/i, '') ?? p;
-                              const isAct = activeNote?.path === p;
-                              return (
-                                <div key={p} className="group flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => void openNote(p)}
-                                    className="min-w-0 flex-1 truncate rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-[var(--bg-hover)]"
-                                    style={{
-                                      background: isAct ? 'var(--accent-surface)' : undefined,
-                                      color: isAct ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                                    }}
-                                  >
-                                    {title}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    title="Pin note"
-                                    aria-label={`Pin ${title}`}
-                                    onClick={() => togglePinNote(p)}
-                                    className="rounded p-1 opacity-0 transition-opacity hover:bg-[var(--bg-hover)] group-hover:opacity-100"
-                                    style={{ color: 'var(--text-muted)' }}
-                                  >
-                                    <Pin size={11} />
-                                  </button>
-                                </div>
-                              );
-                            })}
-                        </div>
-                      </div>
-                    )}
                   </div>
                 )}
 
@@ -2013,6 +1910,7 @@ export default function App() {
               onPressedChange={setLeftOpen}
               label={t('header.toggleLeftSidebar')}
               shortcut={'Ctrl+\\'}
+              className={leftOpen ? 'md:hidden' : undefined}
             >
               <PanelLeft size={15} />
             </IconToggle>
@@ -2160,14 +2058,16 @@ export default function App() {
               })}
             </div>
 
-            <IconToggle
-              pressed={rightOpen}
-              onPressedChange={setRightOpen}
-              label={t('header.toggleInspector')}
-              className="hidden xl:inline-flex"
-            >
-              <PanelRight size={15} />
-            </IconToggle>
+            {!rightOpen && (
+              <IconToggle
+                pressed={rightOpen}
+                onPressedChange={setRightOpen}
+                label={t('header.toggleInspector')}
+                className="hidden xl:inline-flex"
+              >
+                <PanelRight size={15} />
+              </IconToggle>
+            )}
           </div>
         </header>
 
@@ -2438,13 +2338,28 @@ export default function App() {
       {/* Right Inspector */}
       {rightOpen && (
         <aside
-          className="relative hidden h-full shrink-0 flex-col border-l xl:flex"
+          className="group/inspector relative hidden h-full shrink-0 flex-col border-l xl:flex"
           style={{
             width: `${rightWidth}px`,
             background: 'var(--bg-sidebar)',
             borderColor: 'var(--border)',
           }}
         >
+          {/* Floating collapse handle (matching left sidebar) */}
+          <button
+            type="button"
+            title="Collapse inspector"
+            aria-label="Collapse inspector"
+            onClick={() => setRightOpen(false)}
+            className="hidden xl:flex absolute -left-3 top-1/2 z-30 h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover/inspector:opacity-100"
+            style={{
+              background: 'var(--bg-sidebar)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            <ChevronRight size={13} />
+          </button>
           {/* Resize handle */}
           <div
             onPointerDown={startResizeRight}

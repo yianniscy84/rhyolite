@@ -179,6 +179,13 @@ describe('SettingsModal', () => {
     await waitFor(() => {
       expect(screen.getByText('Notes/Old.md')).toBeInTheDocument();
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Notes/Old.md' }));
+    await waitFor(() => {
+      expect(api.restoreTrash).toHaveBeenCalledWith('Notes__Old.md');
+      expect(onReindex).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Backup' }));
     expect(screen.getByRole('link', { name: 'Export .zip' })).toHaveAttribute(
       'href',
       '/api/vaults/export',
@@ -210,12 +217,7 @@ describe('SettingsModal', () => {
       });
       expect(screen.getByText(/Imported into new vault "ImportedVault": 3 added, 0 overwritten, 1 skipped/i)).toBeInTheDocument();
     });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Restore Notes/Old.md' }));
-    await waitFor(() => {
-      expect(api.restoreTrash).toHaveBeenCalledWith('Notes__Old.md');
-      expect(onReindex).toHaveBeenCalledTimes(2);
-    });
+    expect(onReindex).toHaveBeenCalledTimes(2);
   });
 
   it('renders nothing when closed', () => {
