@@ -591,5 +591,15 @@
     "reindexVault": "Reindex Vault",
     "newNote": "New Note",
     "newVault": "New Vault"
+  },
+  "shortcutHelp": {
+    "title": "Keyboard shortcuts",
+    "close": "Close shortcut help",
+    "openHelp": "Show keyboard shortcuts",
+    "groups": {
+      "navigation": "Navigation",
+      "editing": "Editing",
+      "view": "View"
+    }
   }
 }

@@ -49,6 +49,7 @@ const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
 );
 import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
+import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
 import { formatClockTime } from './utils/time';
@@ -129,6 +130,7 @@ export default function App() {
   const [rightOpen, setRightOpen] = useState(() => window.innerWidth > 1180);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('explorer');
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [leftWidth, setLeftWidth] = useState<number>(() =>
     loadStoredWidth(LS_LEFT_WIDTH, DEFAULT_SETTINGS.leftWidth, 190, 420),
   );
@@ -688,7 +690,20 @@ export default function App() {
   // Global keyboard shortcuts (Ctrl+K, Ctrl+S, Ctrl+,)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        !!target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable ||
+          target.closest('.cm-editor') !== null);
+      if ((e.metaKey || e.ctrlKey) && e.key === '/') {
+        e.preventDefault();
+        setShortcutHelpOpen((prev) => !prev);
+      } else if (!typing && e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setShortcutHelpOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSwitcherOpen((prev) => !prev);
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
@@ -2730,6 +2745,7 @@ export default function App() {
         </Suspense>
       )}
 
+      <ShortcutHelpModal open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} />
       <AppModal modal={modal} onClose={() => setModal(null)} />
       {samplePromptOpen && (
         <div
