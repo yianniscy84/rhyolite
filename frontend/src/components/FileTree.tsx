@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ChevronDown,
   ChevronRight,
@@ -44,6 +45,7 @@ export function FileTree({
   onIgnoreFolder,
   onMove,
 }: FileTreeProps) {
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
   const nodesRef = useRef(nodes);
@@ -148,7 +150,7 @@ export function FileTree({
                 <div className="hidden items-center gap-0.5 group-hover:flex">
                   <button
                     type="button"
-                    title="New note in folder"
+                    title={t('fileTree.newNoteInFolder')}
                     className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -160,7 +162,7 @@ export function FileTree({
                   </button>
                   <button
                     type="button"
-                    title="New subfolder"
+                    title={t('fileTree.newSubfolder')}
                     className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -172,7 +174,7 @@ export function FileTree({
                   </button>
                   <button
                     type="button"
-                    title="Rename folder"
+                    title={t('fileTree.renameFolder')}
                     className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -184,8 +186,8 @@ export function FileTree({
                   {onIgnoreFolder && (
                     <button
                       type="button"
-                      title="Hide folder (add to ignored folders)"
-                      aria-label={`Hide folder ${node.name}`}
+                      title={t('fileTree.hideFolder')}
+                      aria-label={t('fileTree.hideFolderAria', { name: node.name })}
                       className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -197,7 +199,7 @@ export function FileTree({
                   )}
                   <button
                     type="button"
-                    title="Delete folder"
+                    title={t('fileTree.deleteFolder')}
                     className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--danger)]"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -278,7 +280,7 @@ export function FileTree({
             <div className="hidden items-center gap-0.5 group-hover:flex">
               <button
                 type="button"
-                title="Rename note"
+                title={t('fileTree.renameNote')}
                 className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -289,7 +291,7 @@ export function FileTree({
               </button>
               <button
                 type="button"
-                title="Delete note"
+                title={t('fileTree.deleteNote')}
                 className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--danger)]"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -307,7 +309,7 @@ export function FileTree({
   if (nodes.length === 0) {
     return (
       <div className="px-3 py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-        No notes yet. Create your first note to get started.
+        {t('fileTree.empty')}
       </div>
     );
   }

@@ -97,11 +97,11 @@ export function SecurityTab({
       onAuthChange(status);
       setSecNotice(
         nextAllowed
-          ? 'Public registration is now allowed on the sign-in screen.'
-          : 'New user registration is now blocked.',
+          ? t('security.registrationAllowedNotice')
+          : t('security.registrationBlockedNotice'),
       );
     } catch (err) {
-      setSecError(err instanceof Error ? err.message : 'Failed to update registration setting.');
+      setSecError(err instanceof Error ? err.message : t('security.registrationUpdateFailed'));
     } finally {
       setSecBusy(false);
     }
@@ -111,7 +111,7 @@ export function SecurityTab({
     setSecError(null);
     setSecNotice(null);
     if (!nextEnabled && !disablePassword) {
-      setSecError('Enter your current password to turn authentication off.');
+      setSecError(t('security.enterCurrentPasswordToDisable'));
       return;
     }
     setSecBusy(true);
@@ -124,11 +124,11 @@ export function SecurityTab({
       onAuthChange(status);
       setSecNotice(
         nextEnabled
-          ? 'Authentication enabled. Sign in is now required.'
-          : 'Authentication turned off. You can turn it back on anytime here.',
+          ? t('security.authEnabledNotice')
+          : t('security.authDisabledNotice'),
       );
     } catch (err) {
-      setSecError(err instanceof Error ? err.message : 'Failed to update authentication.');
+      setSecError(err instanceof Error ? err.message : t('security.authUpdateFailed'));
     } finally {
       setSecBusy(false);
     }
@@ -139,11 +139,11 @@ export function SecurityTab({
     setSecError(null);
     setSecNotice(null);
     if (!credCurrentPassword) {
-      setSecError('Enter your current password.');
+      setSecError(t('security.enterCurrentPassword'));
       return;
     }
     if (!credNewUsername.trim() && !credNewPassword) {
-      setSecError('Enter a new username or password.');
+      setSecError(t('security.enterNewCredentials'));
       return;
     }
     setSecBusy(true);
@@ -157,14 +157,14 @@ export function SecurityTab({
       setCredNewUsername('');
       setCredNewPassword('');
       onAuthChange(status);
-      setSecNotice('Account credentials updated.');
+      setSecNotice(t('security.credentialsUpdated'));
       if (isAdmin) {
         const res = await api.listUsers();
         setUsers(res.users);
         await refreshVaultPermissions();
       }
     } catch (err) {
-      setSecError(err instanceof Error ? err.message : 'Failed to update credentials.');
+      setSecError(err instanceof Error ? err.message : t('security.credentialsUpdateFailed'));
     } finally {
       setSecBusy(false);
     }
@@ -178,9 +178,9 @@ export function SecurityTab({
       const res = await api.deleteUser(username);
       setUsers(res.users);
       await refreshVaultPermissions();
-      setSecNotice(`Removed ${username}.`);
+      setSecNotice(t('security.userRemoved', { username }));
     } catch (err) {
-      setSecError(err instanceof Error ? err.message : 'Failed to remove user.');
+      setSecError(err instanceof Error ? err.message : t('security.userRemoveFailed'));
     } finally {
       setSecBusy(false);
     }
@@ -207,9 +207,9 @@ export function SecurityTab({
       setEditingUser(null);
       setEditNewPass('');
       await refreshVaultPermissions();
-      setSecNotice(`Updated ${username}.`);
+      setSecNotice(t('security.userUpdated', { username }));
     } catch (err) {
-      setSecError(err instanceof Error ? err.message : 'Failed to update user.');
+      setSecError(err instanceof Error ? err.message : t('security.userUpdateFailed'));
     } finally {
       setSecBusy(false);
     }
@@ -222,9 +222,9 @@ export function SecurityTab({
     try {
       const updated = await api.updateVaultPermissions(vaultName, rule);
       setVaultPerms(updated);
-      setSecNotice(`Updated permissions for ${vaultName}.`);
+      setSecNotice(t('security.vaultPermissionsUpdated', { vault: vaultName }));
     } catch (err) {
-      setSecError(err instanceof Error ? err.message : 'Failed to update vault permissions.');
+      setSecError(err instanceof Error ? err.message : t('security.vaultPermissionsUpdateFailed'));
     } finally {
       setSecBusy(false);
     }
@@ -248,7 +248,7 @@ export function SecurityTab({
             disabled={readOnly}
             value={displayName}
             onChange={(e) => onDisplayNameChange(e.target.value)}
-            placeholder={authUser ?? 'Local Vault'}
+            placeholder={authUser ?? t('security.localVaultPlaceholder')}
           />
         </Field>
       </div>
@@ -457,7 +457,7 @@ export function SecurityTab({
                       <div className="flex shrink-0 items-center gap-1">
                         <button
                           type="button"
-                          aria-label={`Edit ${u.username}`}
+                          aria-label={t('security.editUserAria', { username: u.username })}
                           aria-expanded={isEditing}
                           disabled={secBusy}
                           onClick={() => (isEditing ? setEditingUser(null) : startEditUser(u))}
@@ -471,7 +471,7 @@ export function SecurityTab({
                         </button>
                         <button
                           type="button"
-                          aria-label={`Remove ${u.username}`}
+                          aria-label={t('security.removeUserAria', { username: u.username })}
                           disabled={secBusy}
                           onClick={() => void handleDeleteUser(u.username)}
                           className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
@@ -601,7 +601,7 @@ export function SecurityTab({
                         </label>
                         <Select
                           id={`vault-default-${vaultName}`}
-                          aria-label={`${vaultName} default access`}
+                          aria-label={t('security.vaultDefaultAccessAria', { vault: vaultName })}
                           surface="base"
                           disabled={readOnly || secBusy}
                           value={rule.default}
@@ -648,7 +648,7 @@ export function SecurityTab({
                               </span>
                               <div className="w-36 shrink-0">
                                 <Select
-                                  aria-label={`${vaultName} access for ${member.username}`}
+                                  aria-label={t('security.vaultMemberAccessAria', { vault: vaultName, username: member.username })}
                                   surface="sidebar"
                                   disabled={readOnly || secBusy}
                                   value={explicit}
