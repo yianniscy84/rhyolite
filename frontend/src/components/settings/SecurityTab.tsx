@@ -566,10 +566,10 @@ export function SecurityTab({
                       >
                         {vaultName}
                       </span>
-                      <div className="flex items-center gap-2 sm:w-52">
+                      <div className="flex shrink-0 items-center gap-2">
                         <label
                           htmlFor={`vault-default-${vaultName}`}
-                          className="shrink-0 text-[11px]"
+                          className="shrink-0 whitespace-nowrap text-[11px]"
                           style={{ color: 'var(--text-muted)' }}
                         >
                           {t('security.vaultPermissionsDefault')}
@@ -580,6 +580,7 @@ export function SecurityTab({
                           surface="base"
                           disabled={readOnly || secBusy}
                           value={rule.default}
+                          className="w-auto min-w-[136px] shrink-0"
                           onChange={(e) => {
                             const nextRule: VaultAccessRule = {
                               default: e.target.value as VaultAccessLevel,

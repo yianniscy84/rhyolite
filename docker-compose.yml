@@ -10,7 +10,6 @@ services:
     volumes:
       - rhyolite_data:/data
       - ./vaults:/data/vaults
-      - ./sample_vault:/data/vaults/Sample
     restart: unless-stopped
 
 volumes:

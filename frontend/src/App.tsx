@@ -1776,7 +1776,9 @@ export default function App() {
                     {settings.displayName.trim() || authUser || 'Local Vault'}
                   </div>
                   <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    {readOnly ? 'Read-only mode' : `${notes.length} notes indexed`}
+                    {readOnly
+                      ? t('settings.vault.readOnlyMode')
+                      : t('settings.vault.notesIndexed', { count: notes.length })}
                   </div>
                 </div>
 
@@ -1964,7 +1966,7 @@ export default function App() {
                     <button
                       type="button"
                       disabled={readOnly}
-                      title={readOnly ? activeNote.title : 'Click to rename note'}
+                      title={readOnly ? activeNote.title : t('settings.vault.clickToRenameNote')}
                       onClick={() => {
                         if (readOnly) return;
                         setTitleDraft(activeNote.title);
@@ -2442,7 +2444,7 @@ export default function App() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Create sample vault"
+            aria-label={t('onboarding.sampleTitle')}
             className="w-full max-w-sm rounded-2xl border p-5 shadow-2xl"
             style={{
               background: 'var(--bg-sidebar)',
@@ -2450,10 +2452,9 @@ export default function App() {
               color: 'var(--text-primary)',
             }}
           >
-            <h2 className="text-sm font-semibold">Create a sample vault?</h2>
+            <h2 className="text-sm font-semibold">{t('onboarding.sampleTitle')}</h2>
             <p className="mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-              Get started right away with example notes, folders, wikilinks, and tasks. You can
-              always remove it later.
+              {t('onboarding.sampleDescription')}
             </p>
             <div className="mt-4 flex items-center justify-end gap-2">
               <button
@@ -2463,7 +2464,7 @@ export default function App() {
                 className="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
                 style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               >
-                Skip
+                {t('onboarding.skip')}
               </button>
               <button
                 type="button"
@@ -2483,7 +2484,7 @@ export default function App() {
                     })
                     .catch((err) => {
                       notify(
-                        err instanceof Error ? err.message : 'Failed to create sample vault',
+                        err instanceof Error ? err.message : t('onboarding.createSampleError'),
                       );
                     })
                     .finally(() => setCreatingSample(false));
@@ -2491,7 +2492,7 @@ export default function App() {
                 className="rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                 style={{ background: 'var(--accent)' }}
               >
-                {creatingSample ? 'Creating...' : 'Create sample vault'}
+                {creatingSample ? t('onboarding.creatingSample') : t('onboarding.createSample')}
               </button>
             </div>
           </div>

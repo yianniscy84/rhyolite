@@ -2,6 +2,14 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [0.3.6] - 2026-12-31
+
+### Improvements
+- **Redesigned Auth Brand Panel:** Added a floating frosted note preview card with subtle graph nodes, dot-grid texture, refined typography, and grounded feature pills, with full English and Greek translations.
+- **Complete Translations:** Translated remaining UI strings in Settings (`Color Palette`, `Editor Font Size` labels, keyboard shortcuts), Vault tab index summary, sample vault onboarding modal, and note title tooltip.
+- **Greek Dropdown Layout Fix:** Prevented the **Default access** select box in **Vault permissions** from truncating longer Greek labels.
+- **On-Demand Sample Vault:** Removed the `./sample_vault` bind mount from `docker-compose.yml` and auto-seeding from `run.sh` so the Sample vault is only created during onboarding.
+
 ## [0.3.5] - 2026-12-31
 
 ### Maintenance

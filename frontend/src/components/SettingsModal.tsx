@@ -49,14 +49,14 @@ interface SettingsModalProps {
   onAuthChange: (status: AuthStatus) => void;
 }
 
-const SHORTCUTS: Array<{ keys: string; desc: string }> = [
-  { keys: 'Ctrl+K', desc: 'Open Quick Switcher' },
-  { keys: 'Ctrl+S', desc: 'Save current note immediately' },
-  { keys: 'Ctrl+B', desc: 'Wrap selection in bold (**text**)' },
-  { keys: 'Ctrl+I', desc: 'Wrap selection in italic (*text*)' },
-  { keys: 'Ctrl+,', desc: 'Open Settings' },
-  { keys: 'Ctrl+\\', desc: 'Toggle Focus Mode (hide/show sidebars)' },
-  { keys: 'Esc', desc: 'Close active modal or menu' },
+const SHORTCUTS: Array<{ keys: string; descKey: string }> = [
+  { keys: 'Ctrl+K', descKey: 'shortcuts.quickSwitcher' },
+  { keys: 'Ctrl+S', descKey: 'shortcuts.saveNote' },
+  { keys: 'Ctrl+B', descKey: 'shortcuts.bold' },
+  { keys: 'Ctrl+I', descKey: 'shortcuts.italic' },
+  { keys: 'Ctrl+,', descKey: 'shortcuts.settings' },
+  { keys: 'Ctrl+\\', descKey: 'shortcuts.focusMode' },
+  { keys: 'Esc', descKey: 'shortcuts.closeModal' },
 ];
 
 export function SettingsModal({
@@ -240,7 +240,7 @@ export function SettingsModal({
 
                 <div>
                   <div className="mb-2 font-medium" style={{ color: 'var(--text-primary)' }}>
-                    Color Palette
+                    {t('settings.appearance.palette')}
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {THEME_PALETTES.map((p) => {
@@ -271,14 +271,14 @@ export function SettingsModal({
 
                 <div>
                   <div className="mb-2 font-medium" style={{ color: 'var(--text-primary)' }}>
-                    Editor Font Size
+                    {t('settings.editor.fontSize')}
                   </div>
                   <div className="grid grid-cols-4 gap-2">
                     {[
-                      [13.5, 'Compact'],
-                      [14.5, 'Default'],
-                      [16, 'Large'],
-                      [17.5, 'XL'],
+                      [13.5, t('settings.appearance.fontSizeCompact')],
+                      [14.5, t('settings.appearance.fontSizeDefault')],
+                      [16, t('settings.appearance.fontSizeLarge')],
+                      [17.5, t('settings.appearance.fontSizeXL')],
                     ].map(([size, label]) => {
                       const active = settings.editorFontSize === size;
                       return (
@@ -436,7 +436,7 @@ export function SettingsModal({
                       borderColor: 'var(--border-subtle)',
                     }}
                   >
-                    <span style={{ color: 'var(--text-secondary)' }}>{s.desc}</span>
+                    <span style={{ color: 'var(--text-secondary)' }}>{t(s.descKey)}</span>
                     <kbd
                       className="rounded-md border px-2 py-0.5 text-[11px] font-medium"
                       style={{

@@ -119,9 +119,9 @@ export function VaultTab({
             {t('settings.vault.vaultIndex')}
           </div>
           <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            {noteCount} notes indexed
-            {authUser ? ` · Signed in as ${authUser}` : ''}
-            {readOnly ? ' · Read-only' : ''}
+            {t('settings.vault.notesIndexed', { count: noteCount })}
+            {authUser ? ` · ${t('settings.vault.signedInAs', { username: authUser })}` : ''}
+            {readOnly ? ` · ${t('settings.vault.readOnlyTag')}` : ''}
           </div>
         </div>
         <Button onClick={onReindex}>
