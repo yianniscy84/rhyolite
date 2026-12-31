@@ -264,7 +264,7 @@ export function TasksPanel({
                     {showCompleted ? `${doneCount}/${grp.items.length}` : grp.items.length}
                   </span>
                 </button>
-                <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="divide-y divide-[var(--border-subtle)]" style={{ borderColor: 'var(--border-subtle)' }}>
                   {grp.items.map((task) => (
                     <label
                       key={`${task.path}:${task.line}`}

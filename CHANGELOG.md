@@ -2,6 +2,18 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [0.4.0] - 2026-12-31
+
+### New Features
+- **Vault Info & Maintenance Tab:** Added **Settings > Maintenance** with live vault metadata (location, note/attachment counts, oldest file date, disk size, and backup link), space usage analyzer, safe cleanup with inline checkbox preview, consistency scanner with clickable note links and safe auto-fix, and filesystem integrity checks.
+- **Reorganized Settings & Search:** Larger Settings modal (`max-w-5xl`) with grouped sidebar navigation (**Workspace**, **Vault & Data**, **Access**), a live **Search settings** input, a dedicated **Trash** tab with item count badge, and **Display name** moved into **Account & Security**.
+- **Device-Local vs. Vault-Synced Settings Split:** Visual/layout preferences (`theme`, `palette`, `language`, `editorFontSize`, `contentMaxWidth`, `defaultViewMode`, sidebar widths) now stay strictly per device in `localStorage`, while vault preferences sync via `.rhyolite/settings.json`.
+- **New Editor & Daily Note Settings:** Added **Editor font** (`sans`/`serif`/`mono`), **Line spacing**, **Indent width** (`2`/`4` spaces), **Line numbers**, **Templates folder**, **Daily note path format** (`YYYY-MM-DD` or `YYYY/MM/YYYY-MM-DD`), and **Daily note template**.
+
+### Fixes
+- **Docker Sample Vault Path:** Fixed `DEFAULT_VAULT` resolution in Docker so creating a sample vault copies the full `sample_vault` contents instead of falling back to only `Welcome.md`.
+- **Sample Vault Link:** Restored `Reference/Keyboard Shortcuts.md` from `sample_vault/.trash/` so all starter Tour wikilinks resolve cleanly.
+
 ## [0.3.9] - 2026-12-31
 
 ### New Features

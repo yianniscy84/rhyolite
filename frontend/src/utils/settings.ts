@@ -1,9 +1,12 @@
 import type { ViewMode } from '../types';
 
-export const APP_VERSION = '0.3.9';
+export const APP_VERSION = '0.4.0';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
 export type ThemePalette = 'indigo' | 'emerald' | 'sky' | 'violet' | 'rose' | 'amber';
+export type EditorFontFamily = 'sans' | 'serif' | 'mono';
+export type EditorLineHeight = 'compact' | 'normal' | 'relaxed';
+export type DailyDateFormat = 'YYYY-MM-DD' | 'YYYY/MM/YYYY-MM-DD';
 
 export interface PaletteOption {
   id: ThemePalette;
@@ -24,24 +27,64 @@ export const THEME_PALETTES: PaletteOption[] = [
 const VALID_PALETTES = new Set<ThemePalette>(THEME_PALETTES.map((p) => p.id));
 
 export interface RhyoliteSettings {
+  // Device-local (stored in localStorage only)
   theme: ThemePreference;
   palette: ThemePalette;
   language: string;
-  displayName: string;
   editorFontSize: number;
   contentMaxWidth: string;
   defaultViewMode: ViewMode;
+  leftWidth: number;
+  rightWidth: number;
+
+  // Vault-synced (stored in .rhyolite/settings.json)
+  displayName: string;
   livePreview: boolean;
   autoSaveMs: number;
   spellcheck: boolean;
+  editorFontFamily: EditorFontFamily;
+  lineHeight: EditorLineHeight;
+  lineNumbers: boolean;
+  tabSize: 2 | 4;
   dailyFolder: string;
+  dailyDateFormat: DailyDateFormat;
+  dailyTemplate: string;
+  templatesFolder: string;
   attachmentsFolder: string;
   hideAttachmentsFolder: boolean;
   ignoredFolders: string[];
   vaultNickname: string;
-  leftWidth: number;
-  rightWidth: number;
 }
+
+export const DEVICE_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
+  'theme',
+  'palette',
+  'language',
+  'editorFontSize',
+  'contentMaxWidth',
+  'defaultViewMode',
+  'leftWidth',
+  'rightWidth',
+];
+
+export const VAULT_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
+  'displayName',
+  'livePreview',
+  'autoSaveMs',
+  'spellcheck',
+  'editorFontFamily',
+  'lineHeight',
+  'lineNumbers',
+  'tabSize',
+  'dailyFolder',
+  'dailyDateFormat',
+  'dailyTemplate',
+  'templatesFolder',
+  'attachmentsFolder',
+  'hideAttachmentsFolder',
+  'ignoredFolders',
+  'vaultNickname',
+];
 
 export const SETTINGS_CACHE_KEY = 'rhyolite_settings';
 
@@ -49,21 +92,43 @@ export const DEFAULT_SETTINGS: RhyoliteSettings = {
   theme: 'dark',
   palette: 'indigo',
   language: 'system',
-  displayName: '',
   editorFontSize: 14.5,
   contentMaxWidth: '780px',
   defaultViewMode: 'split',
+  leftWidth: 240,
+  rightWidth: 288,
+  displayName: '',
   livePreview: true,
   autoSaveMs: 650,
   spellcheck: false,
+  editorFontFamily: 'sans',
+  lineHeight: 'normal',
+  lineNumbers: false,
+  tabSize: 2,
   dailyFolder: 'Daily',
+  dailyDateFormat: 'YYYY-MM-DD',
+  dailyTemplate: '',
+  templatesFolder: 'Templates',
   attachmentsFolder: 'Attachments',
   hideAttachmentsFolder: false,
   ignoredFolders: [],
   vaultNickname: '',
-  leftWidth: 240,
-  rightWidth: 288,
 };
+
+export function splitSettings(settings: RhyoliteSettings): {
+  device: Partial<RhyoliteSettings>;
+  vault: Record<string, unknown>;
+} {
+  const device: Record<string, unknown> = {};
+  const vault: Record<string, unknown> = {};
+  for (const key of DEVICE_SETTING_KEYS) {
+    device[key] = settings[key];
+  }
+  for (const key of VAULT_SETTING_KEYS) {
+    vault[key] = settings[key];
+  }
+  return { device: device as Partial<RhyoliteSettings>, vault };
+}
 
 export function normalizeIgnoredFolders(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -119,10 +184,27 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
     typeof raw.autoSaveMs === 'number' && raw.autoSaveMs >= 0 && raw.autoSaveMs <= 10000
       ? raw.autoSaveMs
       : DEFAULT_SETTINGS.autoSaveMs;
+  const editorFontFamily: EditorFontFamily =
+    raw.editorFontFamily === 'sans' || raw.editorFontFamily === 'serif' || raw.editorFontFamily === 'mono'
+      ? raw.editorFontFamily
+      : DEFAULT_SETTINGS.editorFontFamily;
+  const lineHeight: EditorLineHeight =
+    raw.lineHeight === 'compact' || raw.lineHeight === 'normal' || raw.lineHeight === 'relaxed'
+      ? raw.lineHeight
+      : DEFAULT_SETTINGS.lineHeight;
+  const tabSize: 2 | 4 = raw.tabSize === 4 ? 4 : 2;
   const dailyFolder =
     typeof raw.dailyFolder === 'string' && raw.dailyFolder.trim()
       ? raw.dailyFolder.trim().replace(/^\/+|\/+$/g, '')
       : DEFAULT_SETTINGS.dailyFolder;
+  const dailyDateFormat: DailyDateFormat =
+    raw.dailyDateFormat === 'YYYY/MM/YYYY-MM-DD' ? 'YYYY/MM/YYYY-MM-DD' : 'YYYY-MM-DD';
+  const dailyTemplate =
+    typeof raw.dailyTemplate === 'string' ? raw.dailyTemplate.trim().slice(0, 120) : DEFAULT_SETTINGS.dailyTemplate;
+  const templatesFolder =
+    typeof raw.templatesFolder === 'string' && raw.templatesFolder.trim()
+      ? raw.templatesFolder.trim().replace(/^\/+|\/+$/g, '')
+      : DEFAULT_SETTINGS.templatesFolder;
   const attachmentsFolder =
     typeof raw.attachmentsFolder === 'string' && raw.attachmentsFolder.trim()
       ? raw.attachmentsFolder.trim().replace(/^\/+|\/+$/g, '')
@@ -141,14 +223,23 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
     theme,
     palette,
     language,
-    displayName,
     editorFontSize: fontSize,
     contentMaxWidth: maxWidth,
     defaultViewMode: viewMode,
+    leftWidth,
+    rightWidth,
+    displayName,
     livePreview: typeof raw.livePreview === 'boolean' ? raw.livePreview : DEFAULT_SETTINGS.livePreview,
     autoSaveMs,
     spellcheck: typeof raw.spellcheck === 'boolean' ? raw.spellcheck : DEFAULT_SETTINGS.spellcheck,
+    editorFontFamily,
+    lineHeight,
+    lineNumbers: typeof raw.lineNumbers === 'boolean' ? raw.lineNumbers : DEFAULT_SETTINGS.lineNumbers,
+    tabSize,
     dailyFolder,
+    dailyDateFormat,
+    dailyTemplate,
+    templatesFolder,
     attachmentsFolder,
     hideAttachmentsFolder:
       typeof raw.hideAttachmentsFolder === 'boolean'
@@ -159,25 +250,31 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
       typeof raw.vaultNickname === 'string'
         ? raw.vaultNickname.slice(0, 48)
         : DEFAULT_SETTINGS.vaultNickname,
-    leftWidth,
-    rightWidth,
   };
+}
+
+/** Merge incoming vault-synced settings while keeping device-local keys untouched. */
+export function mergeVaultSettings(
+  current: RhyoliteSettings,
+  remote: Partial<Record<string, unknown>> | null | undefined,
+): RhyoliteSettings {
+  if (!remote || typeof remote !== 'object') return current;
+  const vaultOnly: Partial<Record<string, unknown>> = {};
+  for (const key of VAULT_SETTING_KEYS) {
+    if (key in remote) vaultOnly[key] = remote[key];
+  }
+  const merged = mergeSettings(vaultOnly);
+  const next: RhyoliteSettings = { ...current };
+  for (const key of VAULT_SETTING_KEYS) {
+    (next as unknown as Record<string, unknown>)[key] = merged[key];
+  }
+  return next;
 }
 
 export function loadCachedSettings(): RhyoliteSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_CACHE_KEY);
-    if (!raw) {
-      const legacyTheme = localStorage.getItem('rhyolite_theme');
-      const legacyView = localStorage.getItem('rhyolite_view_mode');
-      return mergeSettings({
-        theme: legacyTheme === 'light' ? 'light' : 'dark',
-        defaultViewMode:
-          legacyView === 'edit' || legacyView === 'split' || legacyView === 'preview'
-            ? legacyView
-            : 'split',
-      });
-    }
+    if (!raw) return { ...DEFAULT_SETTINGS };
     return mergeSettings(JSON.parse(raw) as Record<string, unknown>);
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -186,7 +283,8 @@ export function loadCachedSettings(): RhyoliteSettings {
 
 export function cacheSettings(settings: RhyoliteSettings): void {
   try {
-    localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(settings));
+    const { device } = splitSettings(settings);
+    localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(device));
   } catch {
     // ignore storage errors
   }

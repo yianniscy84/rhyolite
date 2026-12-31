@@ -32,12 +32,20 @@ from app.indexer import (
     normalize_rel,
 )
 from app.routers.auth import router as auth_router
+from app.routers.maintenance import router as maintenance_router
 from app.routers.trash import move_to_trash, router as trash_router
 from app.routers.vault_import import router as vault_import_router
 
 logger = logging.getLogger("rhyolite")
 
-DEFAULT_VAULT = Path(__file__).resolve().parents[2] / "sample_vault"
+_SAMPLE_VAULT_CANDIDATES = (
+    Path(__file__).resolve().parents[1] / "sample_vault",  # Docker (/app/sample_vault)
+    Path(__file__).resolve().parents[2] / "sample_vault",  # Local repo
+)
+DEFAULT_VAULT = next(
+    (p for p in _SAMPLE_VAULT_CANDIDATES if p.is_dir()),
+    _SAMPLE_VAULT_CANDIDATES[-1],
+)
 VAULT_DIR = Path(os.environ.get("VAULT_DIR", str(DEFAULT_VAULT))).resolve()
 VAULTS_DIR_ENV = os.environ.get("VAULTS_DIR", "").strip()
 VAULTS_DIR: Path | None = Path(VAULTS_DIR_ENV).resolve() if VAULTS_DIR_ENV else None
@@ -98,23 +106,22 @@ ALLOWED_UPLOAD_EXTS = {
 INLINE_SAFE_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif"}
 
 SETTINGS_ALLOWED_KEYS = {
-    "theme",
-    "palette",
-    "language",
     "displayName",
-    "editorFontSize",
-    "contentMaxWidth",
-    "defaultViewMode",
     "livePreview",
     "autoSaveMs",
     "spellcheck",
+    "editorFontFamily",
+    "lineHeight",
+    "lineNumbers",
+    "tabSize",
     "dailyFolder",
+    "dailyDateFormat",
+    "dailyTemplate",
+    "templatesFolder",
     "attachmentsFolder",
     "hideAttachmentsFolder",
     "ignoredFolders",
     "vaultNickname",
-    "leftWidth",
-    "rightWidth",
 }
 SETTINGS_MAX_BYTES = 64 * 1024
 UPLOAD_MAX_BYTES = 25 * 1024 * 1024
@@ -427,7 +434,7 @@ async def lifespan(_app: FastAPI):
                 pass
 
 
-app = FastAPI(title="Rhyolite", version="0.3.9", lifespan=lifespan)
+app = FastAPI(title="Rhyolite", version="0.4.0", lifespan=lifespan)
 
 CORS_ORIGINS_RAW = os.environ.get("CORS_ORIGINS", "").strip()
 if CORS_ORIGINS_RAW:
@@ -556,6 +563,7 @@ def _ensure_md_path(rel_path: str) -> str:
 
 
 app.include_router(auth_router)
+app.include_router(maintenance_router)
 app.include_router(trash_router)
 app.include_router(vault_import_router)
 

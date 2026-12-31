@@ -366,7 +366,7 @@ export function MarkdownPreview({
 
             {propsOpen && (
               <div
-                className="mt-2 divide-y overflow-hidden rounded-[10px] border text-xs"
+                className="mt-2 divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[10px] border text-xs"
                 style={{
                   background: 'var(--bg-sidebar)',
                   borderColor: 'var(--border)',

@@ -74,6 +74,24 @@ def load_vault_ignored_folders(vault_dir: Path) -> list[str]:
     return []
 
 
+def load_vault_templates_folder(vault_dir: Path) -> str:
+    """Read templatesFolder from vault_dir/.rhyolite/settings.json safely."""
+    path = vault_dir / SETTINGS_FILE_REL
+    if not path.is_file():
+        return "Templates"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            raw = data.get("templatesFolder")
+            if isinstance(raw, str) and raw.strip():
+                cleaned = normalize_rel(raw.strip())
+                if cleaned and ".." not in cleaned.split("/"):
+                    return cleaned
+    except Exception:
+        pass
+    return "Templates"
+
+
 def is_path_user_ignored(rel: Path, patterns: list[str]) -> bool:
     """Return True if a relative folder or file path matches any ignoredFolders entry.
 
@@ -843,11 +861,13 @@ class VaultIndex:
         return updated_count
 
     def list_templates(self) -> list[dict[str, str]]:
-        """List Markdown template notes under Templates/ (if folder exists)."""
+        """List Markdown template notes under configured templates folder (default Templates/)."""
+        folder = load_vault_templates_folder(self.vault_dir)
+        prefix = f"{folder.lower()}/"
         with self._lock:
             items: list[dict[str, str]] = []
             for rel_str, rec in sorted(self.notes.items(), key=lambda x: x[0].lower()):
-                if rel_str.lower().startswith("templates/"):
+                if rel_str.lower().startswith(prefix):
                     items.append({"path": rel_str, "title": rec.title})
             return items
 

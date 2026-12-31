@@ -16,6 +16,8 @@ import { Input } from '../ui/input';
 import { Select } from '../ui/select';
 
 interface SecurityTabProps {
+  displayName: string;
+  onDisplayNameChange: (value: string) => void;
   authUser: string | null;
   authRole: AuthRole | null;
   authEnabled: boolean;
@@ -25,6 +27,8 @@ interface SecurityTabProps {
 }
 
 export function SecurityTab({
+  displayName,
+  onDisplayNameChange,
   authUser,
   authRole,
   authEnabled,
@@ -228,6 +232,27 @@ export function SecurityTab({
 
   return (
     <div className="space-y-5">
+      <div
+        className="rounded-lg border p-3.5"
+        style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+      >
+        <Field
+          htmlFor="settings-display-name"
+          label={t('settings.appearance.displayName')}
+          hint={t('settings.appearance.displayNameHint')}
+        >
+          <Input
+            id="settings-display-name"
+            type="text"
+            maxLength={48}
+            disabled={readOnly}
+            value={displayName}
+            onChange={(e) => onDisplayNameChange(e.target.value)}
+            placeholder={authUser ?? 'Local Vault'}
+          />
+        </Field>
+      </div>
+
       {secError && (
         <div
           className="rounded-lg border px-3 py-2 text-[11px]"
@@ -404,7 +429,7 @@ export function SecurityTab({
             </span>
           </div>
 
-          <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="divide-y divide-[var(--border-subtle)]" style={{ borderColor: 'var(--border-subtle)' }}>
             {users.map((u) => {
               const isEditing = editingUser === u.username;
               return (
@@ -602,7 +627,7 @@ export function SecurityTab({
                       </p>
                     ) : (
                       <div
-                        className="divide-y rounded-md border"
+                        className="divide-y divide-[var(--border-subtle)] rounded-md border"
                         style={{
                           background: 'var(--bg-base)',
                           borderColor: 'var(--border-subtle)',

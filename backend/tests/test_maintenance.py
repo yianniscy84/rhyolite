@@ -1,0 +1,146 @@
+"""Integration tests for vault info, space usage, cleanup, consistency, and integrity routes."""
+
+from __future__ import annotations
+
+import importlib
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture()
+def make_vault_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    vaults_dir = tmp_path / "vaults"
+    alpha = vaults_dir / "Alpha"
+    alpha.mkdir(parents=True)
+    auth_file = tmp_path / "auth.json"
+
+    def _build(*, read_only: bool = False) -> tuple[TestClient, Path]:
+        monkeypatch.setenv("VAULTS_DIR", str(vaults_dir))
+        monkeypatch.delenv("VAULT_DIR", raising=False)
+        monkeypatch.setenv("AUTH_FILE", str(auth_file))
+        monkeypatch.setenv("AUTH_SECRET", "test-secret-maint")
+        monkeypatch.setenv("READ_ONLY", "1" if read_only else "0")
+        auth_file.write_text('{"enabled": false, "users": {}}', encoding="utf-8")
+        if "app.main" in sys.modules:
+            importlib.reload(sys.modules["app.main"])
+        import app.main as main_mod
+
+        return TestClient(main_mod.app), alpha
+
+    return _build
+
+
+def test_vault_info_and_analyze(make_vault_client):
+    client, vault_dir = make_vault_client()
+    (vault_dir / "Welcome.md").write_text("# Welcome\n\n" + ("a" * 500), encoding="utf-8")
+    (vault_dir / "Attachments").mkdir()
+    (vault_dir / "Attachments" / "img.png").write_bytes(b"\x89PNG" + b"\x00" * 1024)
+    (vault_dir / ".trash").mkdir()
+    (vault_dir / ".trash" / "Old.md").write_text("deleted note", encoding="utf-8")
+
+    with client:
+        info = client.get("/api/vault/maintenance/info")
+        assert info.status_code == 200
+        data = info.json()
+        assert data["note_count"] == 1
+        assert data["attachment_count"] == 1
+        assert data["trash_count"] == 1
+        assert data["trash_bytes"] == len("deleted note")
+        assert data["total_bytes"] >= 1028 + 500
+        assert data["created_at"] is not None
+
+        analyze = client.get("/api/vault/maintenance/analyze")
+        assert analyze.status_code == 200
+        adata = analyze.json()
+        cats = {c["id"]: c for c in adata["categories"]}
+        assert cats["notes"]["count"] == 1
+        assert cats["attachments"]["count"] == 1
+        assert cats["trash"]["count"] == 1
+        assert adata["largest_notes"][0]["path"] == "Welcome.md"
+        assert adata["largest_attachments"][0]["path"] == "Attachments/img.png"
+
+
+def test_cleanup_trash_and_empty_folders(make_vault_client):
+    client, vault_dir = make_vault_client()
+    (vault_dir / "Welcome.md").write_text("# Welcome\n", encoding="utf-8")
+    (vault_dir / ".trash").mkdir()
+    (vault_dir / ".trash" / "Gone.md").write_text("bye", encoding="utf-8")
+    (vault_dir / "Empty" / "Nested").mkdir(parents=True)
+    (vault_dir / ".rhyolite").mkdir()
+
+    with client:
+        res = client.post(
+            "/api/vault/maintenance/cleanup",
+            json={"empty_trash": True, "remove_empty_folders": True, "reindex": True},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["trash_items_removed"] == 1
+        assert body["trash_bytes_freed"] == 3
+        assert "Empty/Nested" in body["empty_folders_removed"]
+        assert "Empty" in body["empty_folders_removed"]
+        assert body["reindexed"] is True
+        assert not (vault_dir / ".trash").exists()
+        assert not (vault_dir / "Empty").exists()
+        assert (vault_dir / ".rhyolite").is_dir()
+
+
+def test_consistency_scan_and_safe_fix(make_vault_client):
+    client, vault_dir = make_vault_client()
+    (vault_dir / "Welcome.md").write_text(
+        "# Welcome\n\nSee [[MissingNote]] and ![[missing.png]].\n",
+        encoding="utf-8",
+    )
+    (vault_dir / "Orphan.md").write_text(
+        "---\nbroken: [unclosed\n---\nStandalone note.\n",
+        encoding="utf-8",
+    )
+    (vault_dir / "FolderA").mkdir()
+    (vault_dir / "FolderB").mkdir()
+    (vault_dir / "FolderA" / "Dup.md").write_text("one", encoding="utf-8")
+    (vault_dir / "FolderB" / "Dup.md").write_text("two", encoding="utf-8")
+    (vault_dir / "EmptyDir").mkdir()
+
+    with client:
+        scan = client.get("/api/vault/maintenance/consistency")
+        assert scan.status_code == 200
+        report = scan.json()
+        assert report["broken_links_count"] == 1
+        assert report["broken_links"][0]["target"] == "MissingNote"
+        assert report["missing_embeds_count"] == 1
+        assert report["missing_embeds"][0]["target"] == "missing.png"
+        assert report["invalid_frontmatter_count"] == 1
+        assert report["invalid_frontmatter"][0]["path"] == "Orphan.md"
+        assert report["duplicate_stems_count"] == 1
+        assert report["duplicate_stems"][0]["stem"] == "dup"
+        assert "Orphan.md" in report["orphaned_notes"]
+        assert report["empty_folders"] == ["EmptyDir"]
+
+        fix = client.post("/api/vault/maintenance/consistency/fix")
+        assert fix.status_code == 200
+        fdata = fix.json()
+        assert fdata["empty_folders_removed"] == ["EmptyDir"]
+        assert fdata["reindexed"] is True
+        assert fdata["report"]["empty_folders_count"] == 0
+        # Safe fix must not mutate user note content
+        assert fdata["report"]["broken_links_count"] == 1
+
+
+def test_integrity_check_reports_invalid_utf8_and_json(make_vault_client):
+    client, vault_dir = make_vault_client()
+    (vault_dir / "Good.md").write_text("# Good\n", encoding="utf-8")
+    (vault_dir / "Bad.md").write_bytes(b"\xff\xfeinvalid")
+    (vault_dir / ".rhyolite").mkdir()
+    (vault_dir / ".rhyolite" / "settings.json").write_text("{not json", encoding="utf-8")
+
+    with client:
+        res = client.get("/api/vault/maintenance/integrity")
+        assert res.status_code == 200
+        body = res.json()
+        assert body["ok"] is False
+        kinds = {(i["kind"], i["path"]) for i in body["issues"]}
+        assert ("invalid_utf8", "Bad.md") in kinds
+        assert ("invalid_json", ".rhyolite/settings.json") in kinds

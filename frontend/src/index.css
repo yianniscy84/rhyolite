@@ -25,6 +25,8 @@
   --code-bg: #F1F5F9;
   --radius: 0.625rem;
   --editor-font-size: 14.5px;
+  --editor-font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --editor-line-height: 1.65;
   --content-max-width: 780px;
   --shadow-modal: 0 20px 60px rgba(15, 23, 42, 0.16);
 }
@@ -280,7 +282,7 @@ h1, h2, h3 {
   background: var(--bg-base);
   color: var(--text-primary);
   font-size: var(--editor-font-size, 14.5px);
-  line-height: 1.7;
+  line-height: var(--editor-line-height, 1.65);
 }
 
 .cm-editor.cm-focused {
@@ -288,11 +290,14 @@ h1, h2, h3 {
 }
 
 .cm-editor .cm-scroller {
-  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--editor-font-family, "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  line-height: var(--editor-line-height, 1.65);
   padding: 1.5rem 2rem 4rem;
 }
 
 .cm-editor .cm-content {
+  font-family: inherit;
+  line-height: inherit;
   max-width: var(--content-max-width, 780px);
   margin: 0 auto;
 }
@@ -312,7 +317,23 @@ h1, h2, h3 {
 }
 
 .cm-editor .cm-gutters {
-  display: none;
+  background-color: var(--bg-base);
+  color: var(--text-muted);
+  border-right: 1px solid var(--border-subtle);
+  padding-right: 0.5rem;
+}
+
+.cm-editor .cm-lineNumbers .cm-gutterElement {
+  color: var(--text-muted);
+  line-height: var(--editor-line-height, 1.65);
+  font-variant-numeric: tabular-nums;
+  padding: 0 0.5rem 0 0.25rem;
+  min-width: 2.25rem;
+}
+
+.cm-editor .cm-activeLineGutter {
+  background-color: rgba(129, 140, 248, 0.1);
+  color: var(--text-primary);
 }
 
 .cm-tooltip {
