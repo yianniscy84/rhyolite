@@ -96,10 +96,22 @@ export interface HealthInfo {
   last_indexed?: number;
 }
 
+export type AuthRole = 'admin' | 'member';
+
+export interface AuthUser {
+  username: string;
+  role: AuthRole;
+  vault_dir?: string;
+  created_at: number | null;
+}
+
 export interface AuthStatus {
   enabled: boolean;
   authenticated: boolean;
   username: string | null;
+  role?: AuthRole | null;
+  needs_setup?: boolean;
+  has_account?: boolean;
   read_only?: boolean;
 }
 

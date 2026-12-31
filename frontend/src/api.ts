@@ -1,5 +1,7 @@
 import type {
+  AuthRole,
   AuthStatus,
+  AuthUser,
   GraphData,
   HealthInfo,
   NoteDetail,
@@ -53,13 +55,44 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 
 export const api = {
   authStatus: () => request<AuthStatus>('/api/auth/status'),
+  register: (username: string, password: string, remember = true) =>
+    request<{ authenticated: boolean; username: string | null; role?: AuthRole | null }>(
+      '/api/auth/register',
+      {
+        method: 'POST',
+        body: JSON.stringify({ username, password, remember }),
+      },
+    ),
   login: (username: string, password: string, remember = false) =>
-    request<{ authenticated: boolean; username: string | null }>('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ username, password, remember }),
-    }),
+    request<{ authenticated: boolean; username: string | null; role?: AuthRole | null }>(
+      '/api/auth/login',
+      {
+        method: 'POST',
+        body: JSON.stringify({ username, password, remember }),
+      },
+    ),
   logout: () =>
     request<{ authenticated: boolean }>('/api/auth/logout', { method: 'POST' }),
+  updateAuthSettings: (payload: {
+    enabled?: boolean;
+    current_password?: string;
+    new_username?: string;
+    new_password?: string;
+  }) =>
+    request<AuthStatus>('/api/auth/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  listUsers: () => request<{ users: AuthUser[] }>('/api/auth/users'),
+  createUser: (username: string, password: string, role: AuthRole = 'member', vault_dir?: string) =>
+    request<{ user: AuthUser; users: AuthUser[] }>('/api/auth/users', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, role, vault_dir }),
+    }),
+  deleteUser: (username: string) =>
+    request<{ users: AuthUser[] }>(`/api/auth/users/${encodeURIComponent(username)}`, {
+      method: 'DELETE',
+    }),
   health: () => request<HealthInfo>('/api/health'),
   tree: () => request<{ tree: TreeNode[]; note_count: number }>('/api/tree'),
   notes: () => request<{ notes: NoteSummary[] }>('/api/notes'),

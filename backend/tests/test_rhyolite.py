@@ -133,29 +133,33 @@ class VaultIndexTests(unittest.TestCase):
 
 class AuthManagerTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._old_env = {
-            k: os.environ.get(k)
-            for k in ("AUTH_USERNAME", "AUTH_PASSWORD", "AUTH_SECRET")
-        }
-        os.environ["AUTH_USERNAME"] = "admin"
-        os.environ["AUTH_PASSWORD"] = "s3cr3t!"
+        self._tmp = tempfile.TemporaryDirectory()
+        self.auth_file = Path(self._tmp.name) / "auth.json"
+        self._old_secret = os.environ.get("AUTH_SECRET")
         os.environ["AUTH_SECRET"] = "test-secret-key"
-        self.auth = AuthManager()
+        self.auth = AuthManager(auth_file=self.auth_file)
 
     def tearDown(self) -> None:
-        for k, v in self._old_env.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
+        if self._old_secret is None:
+            os.environ.pop("AUTH_SECRET", None)
+        else:
+            os.environ["AUTH_SECRET"] = self._old_secret
+        self._tmp.cleanup()
 
-    def test_credentials_verification(self) -> None:
+    def test_register_and_verify_credentials(self) -> None:
+        self.assertTrue(self.auth.needs_setup)
+        self.assertFalse(self.auth.enabled)
+        self.auth.register_first_admin("admin", "s3cr3t!")
+        self.assertFalse(self.auth.needs_setup)
         self.assertTrue(self.auth.enabled)
         self.assertTrue(self.auth.verify_credentials("admin", "s3cr3t!"))
         self.assertFalse(self.auth.verify_credentials("admin", "wrong"))
         self.assertFalse(self.auth.verify_credentials("other", "s3cr3t!"))
+        self.assertEqual(self.auth.get_role("admin"), "admin")
+        self.assertEqual(self.auth.get_vault_dir("admin"), "")
 
     def test_token_roundtrip_and_tamper_rejection(self) -> None:
+        self.auth.register_first_admin("admin", "s3cr3t!")
         token, ttl = self.auth.create_token("admin", remember=False)
         self.assertGreater(ttl, 0)
         self.assertEqual(self.auth.verify_token(token), "admin")
@@ -164,28 +168,39 @@ class AuthManagerTests(unittest.TestCase):
         self.assertIsNone(self.auth.verify_token(None))
 
     def test_token_revocation(self) -> None:
+        self.auth.register_first_admin("admin", "s3cr3t!")
         token, _ = self.auth.create_token("admin", remember=False)
         self.assertEqual(self.auth.verify_token(token), "admin")
         self.auth.revoke_token(token)
         self.assertIsNone(self.auth.verify_token(token))
 
+    def test_multi_user_and_vault_dirs(self) -> None:
+        self.auth.register_first_admin("alice", "alice-pass")
+        bob = self.auth.add_user("bob", "bob-pass", role="member")
+        self.assertEqual(bob["vault_dir"], "bob")
+        self.assertEqual(self.auth.get_vault_dir("bob"), "bob")
+        self.assertEqual(self.auth.get_role("bob"), "member")
+        self.assertTrue(self.auth.verify_credentials("bob", "bob-pass"))
+        # Cannot delete last admin
+        with self.assertRaises(ValueError):
+            self.auth.delete_user("alice")
+        self.auth.delete_user("bob")
+        self.assertEqual(len(self.auth.list_users()), 1)
+
+    def test_disable_and_reenable_auth(self) -> None:
+        self.auth.register_first_admin("admin", "s3cr3t!")
+        self.auth.set_enabled(False)
+        self.assertFalse(self.auth.enabled)
+        self.assertFalse(self.auth.needs_setup)
+        self.auth.set_enabled(True)
+        self.assertTrue(self.auth.enabled)
+
     def test_scrypt_password_hash(self) -> None:
         encoded = hash_password("my-strong-pass")
-        old_hash = os.environ.get("AUTH_PASSWORD_HASH")
-        old_pass = os.environ.pop("AUTH_PASSWORD", None)
-        os.environ["AUTH_PASSWORD_HASH"] = encoded
-        try:
-            hashed_auth = AuthManager()
-            self.assertTrue(hashed_auth.enabled)
-            self.assertTrue(hashed_auth.verify_credentials("admin", "my-strong-pass"))
-            self.assertFalse(hashed_auth.verify_credentials("admin", "wrong"))
-        finally:
-            if old_hash is None:
-                os.environ.pop("AUTH_PASSWORD_HASH", None)
-            else:
-                os.environ["AUTH_PASSWORD_HASH"] = old_hash
-            if old_pass is not None:
-                os.environ["AUTH_PASSWORD"] = old_pass
+        self.assertTrue(encoded.startswith("scrypt$"))
+        self.auth.register_first_admin("admin", "my-strong-pass")
+        self.assertTrue(self.auth.verify_credentials("admin", "my-strong-pass"))
+        self.assertFalse(self.auth.verify_credentials("admin", "wrong"))
 
     def test_login_rate_limiter(self) -> None:
         limiter = LoginRateLimiter(max_attempts=3, window_seconds=60)
@@ -196,7 +211,6 @@ class AuthManagerTests(unittest.TestCase):
         limited, retry_after = limiter.is_limited("1.2.3.4")
         self.assertTrue(limited)
         self.assertGreater(retry_after, 0)
-        # Other IP unaffected
         other_limited, _ = limiter.is_limited("5.6.7.8")
         self.assertFalse(other_limited)
         limiter.reset("1.2.3.4")

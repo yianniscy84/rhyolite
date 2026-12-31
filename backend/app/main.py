@@ -36,10 +36,10 @@ STATIC_DIR = Path(
 
 ACTIVE_VAULT_FILE_NAME = ".rhyolite-active-vault"
 HIDDEN_VAULTS_FILE_NAME = ".rhyolite-hidden-vaults"
-vault_index = VaultIndex(VAULT_DIR)
-_observer: Any | None = None
-_observer_lock = threading.Lock()
-_vault_switch_lock = threading.Lock()
+_indexes: dict[Path, VaultIndex] = {}
+_indexes_lock = threading.Lock()
+_watchers: dict[Path, Any] = {}
+_watchers_lock = threading.Lock()
 auth = AuthManager()
 READ_ONLY = os.environ.get("READ_ONLY", "").lower() in {"1", "true", "yes"}
 
@@ -47,6 +47,7 @@ PUBLIC_API_PATHS = {
     "/api/health",
     "/api/auth/status",
     "/api/auth/login",
+    "/api/auth/register",
     "/api/auth/logout",
 }
 
@@ -106,10 +107,10 @@ def _sanitize_vault_name(raw: str) -> str:
     return cleaned
 
 
-def _load_hidden_vaults() -> set[str]:
-    if VAULTS_DIR is None:
+def _load_hidden_vaults(scope_dir: Path | None) -> set[str]:
+    if scope_dir is None:
         return set()
-    marker = VAULTS_DIR / HIDDEN_VAULTS_FILE_NAME
+    marker = scope_dir / HIDDEN_VAULTS_FILE_NAME
     if not marker.is_file():
         return set()
     try:
@@ -121,33 +122,54 @@ def _load_hidden_vaults() -> set[str]:
     return set()
 
 
-def _save_hidden_vaults(hidden: set[str]) -> None:
-    if VAULTS_DIR is None:
+def _save_hidden_vaults(scope_dir: Path | None, hidden: set[str]) -> None:
+    if scope_dir is None:
         return
-    marker = VAULTS_DIR / HIDDEN_VAULTS_FILE_NAME
+    marker = scope_dir / HIDDEN_VAULTS_FILE_NAME
     try:
+        scope_dir.mkdir(parents=True, exist_ok=True)
         marker.write_text(json.dumps(sorted(hidden), indent=2), encoding="utf-8")
     except OSError:
         pass
 
 
-def _discover_vaults(include_hidden: bool = False) -> list[Path]:
-    """Return list of available vault directories."""
+def _user_vaults_root(request: Request) -> Path | None:
+    """Return the multi-vault root directory for the current user, or None in single-vault mode."""
     if VAULTS_DIR is None:
-        return [vault_index.vault_dir]
-    VAULTS_DIR.mkdir(parents=True, exist_ok=True)
+        return None
+    if not auth.enabled:
+        return VAULTS_DIR
+    user = auth.current_user(request)
+    rel_dir = auth.get_vault_dir(user)
+    if not rel_dir:
+        return VAULTS_DIR
+    scoped = (VAULTS_DIR / rel_dir).resolve()
+    if VAULTS_DIR not in scoped.parents:
+        return VAULTS_DIR
+    scoped.mkdir(parents=True, exist_ok=True)
+    return scoped
+
+
+def _discover_vaults(scope_dir: Path | None, include_hidden: bool = False) -> list[Path]:
+    """Return list of available vault directories inside scope_dir."""
+    if scope_dir is None:
+        return [VAULT_DIR]
+    scope_dir.mkdir(parents=True, exist_ok=True)
     all_dirs = [
         p.resolve()
-        for p in sorted(VAULTS_DIR.iterdir(), key=lambda x: x.name.lower())
+        for p in sorted(scope_dir.iterdir(), key=lambda x: x.name.lower())
         if p.is_dir() and not p.name.startswith(".")
     ]
     if not all_dirs:
-        fallback = (VAULTS_DIR / "Default").resolve()
+        fallback = (scope_dir / "Default").resolve()
         fallback.mkdir(parents=True, exist_ok=True)
+        welcome = fallback / "Welcome.md"
+        if not welcome.exists():
+            welcome.write_text("# Welcome\n\nYour Rhyolite vault is ready.\n", encoding="utf-8")
         return [fallback]
     if include_hidden:
         return all_dirs
-    hidden = _load_hidden_vaults()
+    hidden = _load_hidden_vaults(scope_dir)
     visible = [d for d in all_dirs if d.name not in hidden]
     return visible if visible else all_dirs
 
@@ -161,22 +183,33 @@ def _count_md_files(directory: Path) -> int:
     return count
 
 
-def _switch_active_vault(target_dir: Path) -> None:
-    global VAULT_DIR, vault_index
+def _active_vault_dir(scope_dir: Path | None) -> Path:
+    if scope_dir is None:
+        VAULT_DIR.mkdir(parents=True, exist_ok=True)
+        return VAULT_DIR
+    vaults = _discover_vaults(scope_dir)
+    saved_name = ""
+    marker = scope_dir / ACTIVE_VAULT_FILE_NAME
+    if marker.is_file():
+        try:
+            saved_name = marker.read_text(encoding="utf-8").strip()
+        except OSError:
+            pass
+    return next((v for v in vaults if v.name == saved_name), vaults[0])
+
+
+def _set_active_vault(scope_dir: Path | None, target_dir: Path) -> VaultIndex:
     resolved = target_dir.resolve()
     resolved.mkdir(parents=True, exist_ok=True)
-    with _vault_switch_lock:
-        VAULT_DIR = resolved
-        vault_index = VaultIndex(resolved)
-        if VAULTS_DIR is not None:
-            try:
-                (VAULTS_DIR / ACTIVE_VAULT_FILE_NAME).write_text(resolved.name, encoding="utf-8")
-            except OSError:
-                pass
-    _restart_watcher(resolved)
+    if scope_dir is not None:
+        try:
+            (scope_dir / ACTIVE_VAULT_FILE_NAME).write_text(resolved.name, encoding="utf-8")
+        except OSError:
+            pass
+    return _get_or_create_index(resolved)
 
 
-def _start_watcher(target_dir: Path) -> Any | None:
+def _start_watcher(target_dir: Path, idx: VaultIndex) -> Any | None:
     """Best-effort filesystem watcher to reindex on external edits."""
     try:
         from watchdog.events import FileSystemEventHandler
@@ -191,7 +224,7 @@ def _start_watcher(target_dir: Path) -> Any | None:
                 with self._lock:
                     if self._timer is not None:
                         self._timer.cancel()
-                    self._timer = threading.Timer(0.4, vault_index.reindex)
+                    self._timer = threading.Timer(0.4, idx.reindex)
                     self._timer.daemon = True
                     self._timer.start()
 
@@ -211,42 +244,69 @@ def _start_watcher(target_dir: Path) -> Any | None:
         return None
 
 
-def _restart_watcher(target_dir: Path) -> None:
-    global _observer
-    with _observer_lock:
-        if _observer is not None:
-            try:
-                _observer.stop()
-                _observer.join(timeout=2)
-            except Exception:
-                pass
-        _observer = _start_watcher(target_dir)
+def _ensure_watcher(target_dir: Path, idx: VaultIndex) -> None:
+    resolved = target_dir.resolve()
+    with _watchers_lock:
+        if resolved not in _watchers:
+            obs = _start_watcher(resolved, idx)
+            if obs is not None:
+                _watchers[resolved] = obs
+
+
+def _stop_watcher(target_dir: Path) -> None:
+    resolved = target_dir.resolve()
+    with _watchers_lock:
+        obs = _watchers.pop(resolved, None)
+    if obs is not None:
+        try:
+            obs.stop()
+            obs.join(timeout=2)
+        except Exception:
+            pass
+
+
+def _get_or_create_index(target_dir: Path) -> VaultIndex:
+    resolved = target_dir.resolve()
+    with _indexes_lock:
+        idx = _indexes.get(resolved)
+        if idx is None:
+            resolved.mkdir(parents=True, exist_ok=True)
+            idx = VaultIndex(resolved)
+            _indexes[resolved] = idx
+    _ensure_watcher(resolved, idx)
+    return idx
+
+
+def _drop_index(target_dir: Path) -> None:
+    resolved = target_dir.resolve()
+    _stop_watcher(resolved)
+    with _indexes_lock:
+        _indexes.pop(resolved, None)
+
+
+def _get_index(request: Request) -> VaultIndex:
+    scope_dir = _user_vaults_root(request)
+    return _get_or_create_index(_active_vault_dir(scope_dir))
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     if VAULTS_DIR is not None:
-        vaults = _discover_vaults()
-        saved_name = ""
-        marker = VAULTS_DIR / ACTIVE_VAULT_FILE_NAME
-        if marker.is_file():
-            try:
-                saved_name = marker.read_text(encoding="utf-8").strip()
-            except OSError:
-                pass
-        initial = next((v for v in vaults if v.name == saved_name), vaults[0])
-        _switch_active_vault(initial)
+        _get_or_create_index(_active_vault_dir(VAULTS_DIR))
     else:
-        VAULT_DIR.mkdir(parents=True, exist_ok=True)
-        vault_index.reindex()
-        _restart_watcher(VAULT_DIR)
+        _get_or_create_index(VAULT_DIR)
     try:
         yield
     finally:
-        with _observer_lock:
-            if _observer is not None:
-                _observer.stop()
-                _observer.join(timeout=2)
+        with _watchers_lock:
+            observers = list(_watchers.values())
+            _watchers.clear()
+        for obs in observers:
+            try:
+                obs.stop()
+                obs.join(timeout=2)
+            except Exception:
+                pass
 
 
 app = FastAPI(title="Rhyolite", version="0.2.2", lifespan=lifespan)
@@ -280,7 +340,7 @@ CONTENT_SECURITY_POLICY = (
 async def security_and_auth_middleware(request: Request, call_next):
     path = request.url.path
     if (
-        auth.enabled
+        (auth.enabled or auth.needs_setup)
         and path.startswith("/api/")
         and path not in PUBLIC_API_PATHS
         and request.method != "OPTIONS"
@@ -313,6 +373,26 @@ class LoginRequest(BaseModel):
     username: str
     password: str
     remember: bool = False
+
+
+class RegisterRequest(BaseModel):
+    username: str
+    password: str
+    remember: bool = True
+
+
+class AuthSettingsRequest(BaseModel):
+    enabled: bool | None = None
+    current_password: str | None = None
+    new_username: str | None = None
+    new_password: str | None = None
+
+
+class UserCreateRequest(BaseModel):
+    username: str
+    password: str
+    role: str = "member"
+    vault_dir: str | None = None
 
 
 class NoteWriteRequest(BaseModel):
@@ -357,22 +437,16 @@ def _ensure_md_path(rel_path: str) -> str:
     return norm
 
 
+def _require_admin(request: Request) -> None:
+    if auth.enabled:
+        user = auth.current_user(request)
+        if not user or auth.get_role(user) != "admin":
+            raise HTTPException(status_code=403, detail="Admin privileges required")
+
+
 @app.get("/api/auth/status")
 def auth_status(request: Request) -> dict[str, Any]:
-    if not auth.enabled:
-        return {
-            "enabled": False,
-            "authenticated": True,
-            "username": None,
-            "read_only": READ_ONLY,
-        }
-    user = auth.current_user(request)
-    return {
-        "enabled": True,
-        "authenticated": user is not None,
-        "username": user,
-        "read_only": READ_ONLY,
-    }
+    return auth.status_dict(request, read_only=READ_ONLY)
 
 
 def _get_client_ip(request: Request) -> str:
@@ -383,10 +457,26 @@ def _get_client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+@app.post("/api/auth/register")
+def auth_register(body: RegisterRequest, response: Response) -> dict[str, Any]:
+    if READ_ONLY:
+        raise HTTPException(status_code=403, detail="Vault is in read-only mode")
+    try:
+        user = auth.register_first_admin(body.username, body.password)
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    auth.set_session_cookie(response, user["username"], remember=body.remember)
+    return {"authenticated": True, "username": user["username"], "role": user["role"]}
+
+
 @app.post("/api/auth/login")
 def auth_login(body: LoginRequest, request: Request, response: Response) -> dict[str, Any]:
+    if auth.needs_setup:
+        raise HTTPException(status_code=400, detail="Create an account first")
     if not auth.enabled:
-        return {"authenticated": True, "username": None}
+        return {"authenticated": True, "username": None, "role": "admin"}
     client_ip = _get_client_ip(request)
     limited, retry_after = auth.limiter.is_limited(client_ip)
     if limited:
@@ -399,8 +489,14 @@ def auth_login(body: LoginRequest, request: Request, response: Response) -> dict
         auth.limiter.record_failure(client_ip)
         raise HTTPException(status_code=401, detail="Invalid username or password")
     auth.limiter.reset(client_ip)
-    auth.set_session_cookie(response, auth.username, remember=body.remember)
-    return {"authenticated": True, "username": auth.username}
+    found = auth._find_user(body.username.strip())
+    actual_user = found["username"] if found else body.username.strip()
+    auth.set_session_cookie(response, actual_user, remember=body.remember)
+    return {
+        "authenticated": True,
+        "username": actual_user,
+        "role": auth.get_role(actual_user),
+    }
 
 
 @app.post("/api/auth/logout")
@@ -410,57 +506,153 @@ def auth_logout(request: Request, response: Response) -> dict[str, Any]:
     return {"authenticated": False}
 
 
+@app.put("/api/auth/settings")
+def update_auth_settings(
+    body: AuthSettingsRequest,
+    request: Request,
+    response: Response,
+) -> dict[str, Any]:
+    if auth.needs_setup:
+        raise HTTPException(status_code=400, detail="Create an account first")
+
+    current_user = auth.current_user(request)
+    client_ip = _get_client_ip(request)
+
+    def _verify_current_password() -> None:
+        assert current_user is not None
+        limited, retry_after = auth.limiter.is_limited(client_ip)
+        if limited:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many failed attempts. Try again later.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        if not body.current_password or not auth.verify_credentials(current_user, body.current_password):
+            auth.limiter.record_failure(client_ip)
+            raise HTTPException(status_code=401, detail="Current password is incorrect")
+        auth.limiter.reset(client_ip)
+
+    if body.new_username is not None or body.new_password is not None:
+        if not auth.enabled or not current_user:
+            raise HTTPException(status_code=400, detail="Sign in while authentication is enabled to change credentials")
+        _verify_current_password()
+        try:
+            updated = auth.update_user_credentials(
+                current_user,
+                new_username=body.new_username,
+                new_password=body.new_password,
+            )
+        except FileExistsError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        auth.set_session_cookie(response, updated["username"], remember=True)
+        current_user = updated["username"]
+
+    if body.enabled is not None:
+        if auth.enabled:
+            _require_admin(request)
+            if not body.enabled:
+                _verify_current_password()
+        try:
+            auth.set_enabled(body.enabled)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not body.enabled:
+            auth.revoke_token(request.cookies.get(COOKIE_NAME))
+            auth.clear_session_cookie(response)
+
+    return auth.status_dict(request, read_only=READ_ONLY)
+
+
+@app.get("/api/auth/users")
+def list_auth_users(request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    return {"users": auth.list_users()}
+
+
+@app.post("/api/auth/users")
+def create_auth_user(body: UserCreateRequest, request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    try:
+        user = auth.add_user(body.username, body.password, role=body.role, vault_dir=body.vault_dir)
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"user": user, "users": auth.list_users()}
+
+
+@app.delete("/api/auth/users/{username}")
+def delete_auth_user(username: str, request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    try:
+        auth.delete_user(username)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"users": auth.list_users()}
+
+
 @app.get("/api/health")
 def health(request: Request) -> dict[str, Any]:
-    if auth.enabled and not auth.is_authenticated(request):
+    if (auth.enabled or auth.needs_setup) and not auth.is_authenticated(request):
         return {"status": "ok"}
+    idx = _get_index(request)
     return {
         "status": "ok",
-        "vault_dir": str(VAULT_DIR),
-        "note_count": len(vault_index.notes),
-        "last_indexed": vault_index.last_indexed,
+        "vault_dir": str(idx.vault_dir),
+        "note_count": len(idx.notes),
+        "last_indexed": idx.last_indexed,
     }
 
 
 @app.get("/api/tree")
-def get_tree() -> dict[str, Any]:
-    return {"tree": vault_index.build_tree(), "note_count": len(vault_index.notes)}
+def get_tree(request: Request) -> dict[str, Any]:
+    idx = _get_index(request)
+    return {"tree": idx.build_tree(), "note_count": len(idx.notes)}
 
 
 @app.get("/api/notes")
-def list_notes() -> dict[str, Any]:
-    return {"notes": vault_index.list_notes()}
+def list_notes(request: Request) -> dict[str, Any]:
+    return {"notes": _get_index(request).list_notes()}
 
 
 @app.get("/api/note")
-def read_note(path: str = Query(..., description="Relative path or note title")) -> dict[str, Any]:
-    note = vault_index.get_note(path)
+def read_note(
+    request: Request,
+    path: str = Query(..., description="Relative path or note title"),
+) -> dict[str, Any]:
+    note = _get_index(request).get_note(path)
     if not note:
         raise HTTPException(status_code=404, detail="Note not found")
     return note
 
 
 @app.post("/api/note")
-def create_note(body: NoteWriteRequest) -> dict[str, Any]:
+def create_note(body: NoteWriteRequest, request: Request) -> dict[str, Any]:
+    idx = _get_index(request)
     norm = _ensure_md_path(body.path)
     try:
-        full = vault_index.safe_path(norm)
+        full = idx.safe_path(norm)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if full.exists():
         raise HTTPException(status_code=409, detail="Note already exists")
     full.parent.mkdir(parents=True, exist_ok=True)
     full.write_text(body.content, encoding="utf-8")
-    vault_index.upsert_note(norm)
-    note = vault_index.get_note(norm)
+    idx.upsert_note(norm)
+    note = idx.get_note(norm)
     return note or {"path": norm, "content": body.content}
 
 
 @app.put("/api/note")
-def save_note(body: NoteWriteRequest) -> dict[str, Any]:
+def save_note(body: NoteWriteRequest, request: Request) -> dict[str, Any]:
+    idx = _get_index(request)
     norm = _ensure_md_path(body.path)
     try:
-        full = vault_index.safe_path(norm)
+        full = idx.safe_path(norm)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     # External-edit conflict check
@@ -485,57 +677,61 @@ def save_note(body: NoteWriteRequest) -> dict[str, Any]:
         if os.path.exists(tmp_name):
             os.unlink(tmp_name)
         raise
-    vault_index.upsert_note(norm)
-    note = vault_index.get_note(norm)
+    idx.upsert_note(norm)
+    note = idx.get_note(norm)
     return note or {"path": norm, "content": body.content}
 
 
 @app.delete("/api/note")
-def delete_note(path: str = Query(...)) -> dict[str, Any]:
+def delete_note(request: Request, path: str = Query(...)) -> dict[str, Any]:
+    idx = _get_index(request)
     norm = _ensure_md_path(path)
     try:
-        full = vault_index.safe_path(norm)
+        full = idx.safe_path(norm)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not full.is_file():
         raise HTTPException(status_code=404, detail="Note not found")
     full.unlink()
-    vault_index.remove_note(norm)
+    idx.remove_note(norm)
     return {"deleted": norm}
 
 
 @app.post("/api/folder")
-def create_folder(body: FolderRequest) -> dict[str, Any]:
+def create_folder(body: FolderRequest, request: Request) -> dict[str, Any]:
+    idx = _get_index(request)
     norm = normalize_rel(body.path)
     try:
-        full = vault_index.safe_path(norm)
+        full = idx.safe_path(norm)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     full.mkdir(parents=True, exist_ok=True)
-    vault_index.reindex()
+    idx.reindex()
     return {"path": norm}
 
 
 @app.delete("/api/folder")
-def delete_folder(path: str = Query(...)) -> dict[str, Any]:
+def delete_folder(request: Request, path: str = Query(...)) -> dict[str, Any]:
+    idx = _get_index(request)
     norm = normalize_rel(path)
     try:
-        full = vault_index.safe_path(norm)
+        full = idx.safe_path(norm)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if full == vault_index.vault_dir or vault_index.vault_dir not in full.parents:
+    if full == idx.vault_dir or idx.vault_dir not in full.parents:
         raise HTTPException(status_code=400, detail="Invalid folder path")
     if not full.is_dir():
         raise HTTPException(status_code=404, detail="Folder not found")
     shutil.rmtree(full)
-    vault_index.reindex()
+    idx.reindex()
     return {"deleted": norm}
 
 
 @app.post("/api/rename")
-def rename_item(body: RenameRequest) -> dict[str, Any]:
+def rename_item(body: RenameRequest, request: Request) -> dict[str, Any]:
+    idx = _get_index(request)
     try:
-        old_full = vault_index.safe_path(body.old_path)
+        old_full = idx.safe_path(body.old_path)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not old_full.exists():
@@ -545,7 +741,7 @@ def rename_item(body: RenameRequest) -> dict[str, Any]:
     if old_full.is_file() and old_full.suffix.lower() == ".md" and not new_rel.lower().endswith(".md"):
         new_rel = f"{new_rel}.md"
     try:
-        new_full = vault_index.safe_path(new_rel)
+        new_full = idx.safe_path(new_rel)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if new_full.exists():
@@ -558,8 +754,8 @@ def rename_item(body: RenameRequest) -> dict[str, Any]:
     old_full.rename(new_full)
     updated_links = 0
     if is_md_file:
-        updated_links = vault_index.rewrite_wikilinks(old_rel, new_rel)
-    vault_index.reindex()
+        updated_links = idx.rewrite_wikilinks(old_rel, new_rel)
+    idx.reindex()
     return {
         "old_path": old_rel,
         "new_path": new_rel,
@@ -568,21 +764,21 @@ def rename_item(body: RenameRequest) -> dict[str, Any]:
 
 
 @app.get("/api/tasks")
-def get_tasks(include_completed: bool = Query(False)) -> dict[str, Any]:
-    return {"tasks": vault_index.list_tasks(include_completed=include_completed)}
+def get_tasks(request: Request, include_completed: bool = Query(False)) -> dict[str, Any]:
+    return {"tasks": _get_index(request).list_tasks(include_completed=include_completed)}
 
 
 @app.post("/api/tasks/toggle")
-def toggle_task(body: TaskToggleRequest) -> dict[str, Any]:
-    ok = vault_index.toggle_task_line(body.path, body.line)
+def toggle_task(body: TaskToggleRequest, request: Request) -> dict[str, Any]:
+    ok = _get_index(request).toggle_task_line(body.path, body.line)
     if not ok:
         raise HTTPException(status_code=404, detail="Task not found")
     return {"ok": True}
 
 
 @app.get("/api/templates")
-def get_templates() -> dict[str, Any]:
-    return {"templates": vault_index.list_templates()}
+def get_templates(request: Request) -> dict[str, Any]:
+    return {"templates": _get_index(request).list_templates()}
 
 
 def _sanitize_filename(raw: str) -> str:
@@ -593,9 +789,11 @@ def _sanitize_filename(raw: str) -> str:
 
 @app.post("/api/upload")
 async def upload_attachment(
+    request: Request,
     file: UploadFile = File(...),
     folder: str = Form("Attachments"),
 ) -> dict[str, Any]:
+    idx = _get_index(request)
     clean_name = _sanitize_filename(file.filename or "image.png")
     ext = Path(clean_name).suffix.lower()
     if ext not in ALLOWED_UPLOAD_EXTS:
@@ -607,7 +805,7 @@ async def upload_attachment(
     norm_folder = normalize_rel(folder) if folder else ""
     rel_path = f"{norm_folder}/{clean_name}" if norm_folder else clean_name
     try:
-        target = vault_index.safe_path(rel_path)
+        target = idx.safe_path(rel_path)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -618,7 +816,7 @@ async def upload_attachment(
         stamp = int(time.time())
         clean_name = f"{stem}-{stamp}{suffix}"
         rel_path = f"{norm_folder}/{clean_name}" if norm_folder else clean_name
-        target = vault_index.safe_path(rel_path)
+        target = idx.safe_path(rel_path)
 
     total = 0
     fd, tmp_name = tempfile.mkstemp(prefix=".rhyolite-upload-", suffix=".tmp", dir=str(target.parent))
@@ -649,31 +847,33 @@ async def upload_attachment(
 
 
 @app.get("/api/tags")
-def get_tags() -> dict[str, Any]:
+def get_tags(request: Request) -> dict[str, Any]:
+    idx = _get_index(request)
     return {
         "tags": [
             {"tag": tag, "count": len(paths), "notes": paths}
-            for tag, paths in vault_index.tags.items()
+            for tag, paths in idx.tags.items()
         ]
     }
 
 
 @app.get("/api/search")
-def search(q: str = Query("", min_length=0)) -> dict[str, Any]:
-    return {"query": q, "results": vault_index.search(q)}
+def search(request: Request, q: str = Query("", min_length=0)) -> dict[str, Any]:
+    return {"query": q, "results": _get_index(request).search(q)}
 
 
 @app.get("/api/graph")
 def get_graph(
+    request: Request,
     center: str | None = Query(None),
     depth: int = Query(1, ge=1, le=3),
 ) -> dict[str, Any]:
-    return vault_index.graph(center=center, depth=depth)
+    return _get_index(request).graph(center=center, depth=depth)
 
 
 @app.get("/api/attachment")
-def get_attachment(path: str = Query(...)) -> FileResponse:
-    found = vault_index.find_attachment(path)
+def get_attachment(request: Request, path: str = Query(...)) -> FileResponse:
+    found = _get_index(request).find_attachment(path)
     if not found:
         raise HTTPException(status_code=404, detail="Attachment not found")
     ext = found.suffix.lower()
@@ -692,13 +892,11 @@ def get_attachment(path: str = Query(...)) -> FileResponse:
 
 
 @app.get("/api/settings")
-def get_settings() -> dict[str, Any]:
-    path = VAULT_DIR / SETTINGS_FILE_REL
+def get_settings(request: Request) -> dict[str, Any]:
+    path = _get_index(request).vault_dir / SETTINGS_FILE_REL
     if not path.is_file():
         return {"settings": {}}
     try:
-        import json
-
         data = json.loads(path.read_text(encoding="utf-8"))
         return {"settings": data if isinstance(data, dict) else {}}
     except Exception:
@@ -706,9 +904,7 @@ def get_settings() -> dict[str, Any]:
 
 
 @app.put("/api/settings")
-def save_settings(body: dict[str, Any]) -> dict[str, Any]:
-    import json
-
+def save_settings(body: dict[str, Any], request: Request) -> dict[str, Any]:
     settings_obj = body.get("settings", body)
     if not isinstance(settings_obj, dict):
         raise HTTPException(status_code=400, detail="settings must be a JSON object")
@@ -721,7 +917,7 @@ def save_settings(body: dict[str, Any]) -> dict[str, Any]:
     serialized = json.dumps(settings_obj, indent=2, sort_keys=True)
     if len(serialized.encode("utf-8")) > SETTINGS_MAX_BYTES:
         raise HTTPException(status_code=400, detail="settings payload is too large")
-    target = VAULT_DIR / SETTINGS_FILE_REL
+    target = _get_index(request).vault_dir / SETTINGS_FILE_REL
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_suffix(".json.tmp")
     tmp.write_text(serialized, encoding="utf-8")
@@ -729,35 +925,44 @@ def save_settings(body: dict[str, Any]) -> dict[str, Any]:
     return {"settings": settings_obj}
 
 
-@app.get("/api/vaults")
-def list_vaults() -> dict[str, Any]:
-    all_dirs = _discover_vaults(include_hidden=True)
-    hidden = _load_hidden_vaults()
+def _vaults_payload(scope_dir: Path | None) -> dict[str, Any]:
+    all_dirs = _discover_vaults(scope_dir, include_hidden=True)
+    hidden = _load_hidden_vaults(scope_dir)
     visible_dirs = [d for d in all_dirs if d.name not in hidden]
     if not visible_dirs:
         visible_dirs = all_dirs
+    active_dir = _active_vault_dir(scope_dir).resolve()
     items = []
     for d in visible_dirs:
-        is_active = d.resolve() == vault_index.vault_dir.resolve()
+        is_active = d.resolve() == active_dir
+        note_count = (
+            len(_get_or_create_index(d).notes) if is_active else _count_md_files(d)
+        )
         items.append(
             {
                 "name": d.name,
                 "active": is_active,
-                "note_count": len(vault_index.notes) if is_active else _count_md_files(d),
+                "note_count": note_count,
             }
         )
-    hidden_names = [d.name for d in all_dirs if d.name in hidden] if VAULTS_DIR is not None else []
+    hidden_names = [d.name for d in all_dirs if d.name in hidden] if scope_dir is not None else []
     return {
-        "multi_vault": VAULTS_DIR is not None,
-        "active": vault_index.vault_dir.name,
+        "multi_vault": scope_dir is not None,
+        "active": active_dir.name,
         "vaults": items,
         "hidden_vaults": hidden_names,
     }
 
 
+@app.get("/api/vaults")
+def list_vaults(request: Request) -> dict[str, Any]:
+    return _vaults_payload(_user_vaults_root(request))
+
+
 @app.post("/api/vaults")
-def create_vault(body: VaultCreateRequest) -> dict[str, Any]:
-    if VAULTS_DIR is None:
+def create_vault(body: VaultCreateRequest, request: Request) -> dict[str, Any]:
+    scope_dir = _user_vaults_root(request)
+    if scope_dir is None:
         raise HTTPException(
             status_code=400,
             detail="Multiple vaults require VAULTS_DIR to be configured.",
@@ -766,8 +971,8 @@ def create_vault(body: VaultCreateRequest) -> dict[str, Any]:
         name = _sanitize_vault_name(body.name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    target = (VAULTS_DIR / name).resolve()
-    if VAULTS_DIR not in target.parents:
+    target = (scope_dir / name).resolve()
+    if scope_dir not in target.parents:
         raise HTTPException(status_code=400, detail="Invalid vault path")
     if target.exists():
         raise HTTPException(status_code=409, detail="Vault already exists")
@@ -777,36 +982,38 @@ def create_vault(body: VaultCreateRequest) -> dict[str, Any]:
         f"# Welcome to {name}\n\nYour new Rhyolite vault is ready.\n",
         encoding="utf-8",
     )
-    hidden = _load_hidden_vaults()
+    hidden = _load_hidden_vaults(scope_dir)
     if name in hidden:
         hidden.discard(name)
-        _save_hidden_vaults(hidden)
-    _switch_active_vault(target)
-    return list_vaults()
+        _save_hidden_vaults(scope_dir, hidden)
+    _set_active_vault(scope_dir, target)
+    return _vaults_payload(scope_dir)
 
 
 @app.post("/api/vaults/select")
-def select_vault(body: VaultSelectRequest) -> dict[str, Any]:
-    dirs = _discover_vaults(include_hidden=True)
+def select_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
+    scope_dir = _user_vaults_root(request)
+    dirs = _discover_vaults(scope_dir, include_hidden=True)
     match = next((d for d in dirs if d.name == body.name), None)
     if match is None:
         raise HTTPException(status_code=404, detail="Vault not found")
-    hidden = _load_hidden_vaults()
+    hidden = _load_hidden_vaults(scope_dir)
     if match.name in hidden:
         hidden.discard(match.name)
-        _save_hidden_vaults(hidden)
-    _switch_active_vault(match)
-    return list_vaults()
+        _save_hidden_vaults(scope_dir, hidden)
+    _set_active_vault(scope_dir, match)
+    return _vaults_payload(scope_dir)
 
 
 @app.post("/api/vaults/rename")
-def rename_vault(body: VaultRenameRequest) -> dict[str, Any]:
-    if VAULTS_DIR is None:
+def rename_vault(body: VaultRenameRequest, request: Request) -> dict[str, Any]:
+    scope_dir = _user_vaults_root(request)
+    if scope_dir is None:
         raise HTTPException(
             status_code=400,
             detail="Multiple vaults require VAULTS_DIR to be configured.",
         )
-    all_dirs = _discover_vaults(include_hidden=True)
+    all_dirs = _discover_vaults(scope_dir, include_hidden=True)
     old_dir = next((d for d in all_dirs if d.name == body.old_name), None)
     if old_dir is None:
         raise HTTPException(status_code=404, detail="Vault not found")
@@ -815,124 +1022,123 @@ def rename_vault(body: VaultRenameRequest) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if new_name == old_dir.name:
-        return list_vaults()
-    new_dir = (VAULTS_DIR / new_name).resolve()
-    if VAULTS_DIR not in new_dir.parents:
+        return _vaults_payload(scope_dir)
+    new_dir = (scope_dir / new_name).resolve()
+    if scope_dir not in new_dir.parents:
         raise HTTPException(status_code=400, detail="Invalid vault path")
     if new_dir.exists():
         raise HTTPException(status_code=409, detail="A vault with that name already exists")
 
-    is_active = old_dir.resolve() == vault_index.vault_dir.resolve()
-    if is_active:
-        with _observer_lock:
-            if _observer is not None:
-                try:
-                    _observer.stop()
-                    _observer.join(timeout=2)
-                except Exception:
-                    pass
+    active_dir = _active_vault_dir(scope_dir).resolve()
+    is_active = old_dir.resolve() == active_dir
+    _drop_index(old_dir)
     try:
         old_dir.rename(new_dir)
     except OSError as exc:
         logger.exception("Failed to rename vault %s -> %s: %s", old_dir.name, new_dir.name, exc)
         if is_active:
-            _restart_watcher(old_dir)
+            _get_or_create_index(old_dir)
         raise HTTPException(status_code=500, detail="Failed to rename vault") from exc
 
-    hidden = _load_hidden_vaults()
+    hidden = _load_hidden_vaults(scope_dir)
     if old_dir.name in hidden:
         hidden.discard(old_dir.name)
         hidden.add(new_dir.name)
-        _save_hidden_vaults(hidden)
+        _save_hidden_vaults(scope_dir, hidden)
 
     if is_active:
-        _switch_active_vault(new_dir)
-    return list_vaults()
+        _set_active_vault(scope_dir, new_dir)
+    return _vaults_payload(scope_dir)
 
 
 @app.post("/api/vaults/close")
-def close_vault(body: VaultSelectRequest) -> dict[str, Any]:
-    if VAULTS_DIR is None:
+def close_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
+    scope_dir = _user_vaults_root(request)
+    if scope_dir is None:
         raise HTTPException(
             status_code=400,
             detail="Multiple vaults require VAULTS_DIR to be configured.",
         )
-    visible_dirs = _discover_vaults(include_hidden=False)
+    visible_dirs = _discover_vaults(scope_dir, include_hidden=False)
     match = next((d for d in visible_dirs if d.name == body.name), None)
     if match is None:
         raise HTTPException(status_code=404, detail="Vault not found")
     if len(visible_dirs) <= 1:
         raise HTTPException(status_code=400, detail="Cannot close the last open vault")
 
-    hidden = _load_hidden_vaults()
+    hidden = _load_hidden_vaults(scope_dir)
     hidden.add(match.name)
-    _save_hidden_vaults(hidden)
+    _save_hidden_vaults(scope_dir, hidden)
 
-    if match.resolve() == vault_index.vault_dir.resolve():
+    if match.resolve() == _active_vault_dir(scope_dir).resolve():
         fallback = next(d for d in visible_dirs if d.name != match.name)
-        _switch_active_vault(fallback)
-    return list_vaults()
+        _set_active_vault(scope_dir, fallback)
+    return _vaults_payload(scope_dir)
 
 
 @app.post("/api/vaults/reopen")
-def reopen_vault(body: VaultSelectRequest) -> dict[str, Any]:
-    if VAULTS_DIR is None:
+def reopen_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
+    scope_dir = _user_vaults_root(request)
+    if scope_dir is None:
         raise HTTPException(
             status_code=400,
             detail="Multiple vaults require VAULTS_DIR to be configured.",
         )
-    all_dirs = _discover_vaults(include_hidden=True)
+    all_dirs = _discover_vaults(scope_dir, include_hidden=True)
     match = next((d for d in all_dirs if d.name == body.name), None)
     if match is None:
         raise HTTPException(status_code=404, detail="Vault not found")
-    hidden = _load_hidden_vaults()
+    hidden = _load_hidden_vaults(scope_dir)
     hidden.discard(match.name)
-    _save_hidden_vaults(hidden)
-    return list_vaults()
+    _save_hidden_vaults(scope_dir, hidden)
+    return _vaults_payload(scope_dir)
 
 
 @app.delete("/api/vaults/{name}")
-def delete_vault(name: str) -> dict[str, Any]:
-    if VAULTS_DIR is None:
+def delete_vault(name: str, request: Request) -> dict[str, Any]:
+    scope_dir = _user_vaults_root(request)
+    if scope_dir is None:
         raise HTTPException(
             status_code=400,
             detail="Multiple vaults require VAULTS_DIR to be configured.",
         )
-    all_dirs = _discover_vaults(include_hidden=True)
+    all_dirs = _discover_vaults(scope_dir, include_hidden=True)
     target = next((d for d in all_dirs if d.name == name), None)
     if target is None:
         raise HTTPException(status_code=404, detail="Vault not found")
-    if VAULTS_DIR not in target.resolve().parents:
+    if scope_dir not in target.resolve().parents:
         raise HTTPException(status_code=400, detail="Invalid vault path")
     if len(all_dirs) <= 1:
         raise HTTPException(status_code=400, detail="Cannot delete the last vault")
 
-    is_active = target.resolve() == vault_index.vault_dir.resolve()
+    is_active = target.resolve() == _active_vault_dir(scope_dir).resolve()
     if is_active:
-        visible = [d for d in _discover_vaults(include_hidden=False) if d.name != name]
+        visible = [d for d in _discover_vaults(scope_dir, include_hidden=False) if d.name != name]
         fallback = visible[0] if visible else next(d for d in all_dirs if d.name != name)
-        _switch_active_vault(fallback)
+        _set_active_vault(scope_dir, fallback)
 
+    _drop_index(target)
     try:
         shutil.rmtree(target)
     except OSError as exc:
         logger.exception("Failed to delete vault %s: %s", name, exc)
         raise HTTPException(status_code=500, detail="Failed to delete vault") from exc
 
-    hidden = _load_hidden_vaults()
+    hidden = _load_hidden_vaults(scope_dir)
     if name in hidden:
         hidden.discard(name)
-        _save_hidden_vaults(hidden)
-    return list_vaults()
+        _save_hidden_vaults(scope_dir, hidden)
+    return _vaults_payload(scope_dir)
 
 
 @app.post("/api/reindex")
-def reindex() -> dict[str, Any]:
-    vault_index.reindex()
+def reindex(request: Request) -> dict[str, Any]:
+    idx = _get_index(request)
+    idx.reindex()
     return {
         "status": "ok",
-        "note_count": len(vault_index.notes),
-        "last_indexed": vault_index.last_indexed,
+        "note_count": len(idx.notes),
+        "last_indexed": idx.last_indexed,
     }
 
 

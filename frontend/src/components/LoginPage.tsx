@@ -1,17 +1,26 @@
 import { useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, Moon, Sun, User } from 'lucide-react';
 import { api } from '../api';
+import type { AuthRole } from '../types';
 import { AuthBrandPanel } from './AuthBrandPanel';
 
 interface LoginPageProps {
+  mode?: 'login' | 'register';
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
-  onSuccess: (username: string | null) => void;
+  onSuccess: (username: string | null, role?: AuthRole | null) => void;
 }
 
-export function LoginPage({ theme, onToggleTheme, onSuccess }: LoginPageProps) {
+export function LoginPage({
+  mode = 'login',
+  theme,
+  onToggleTheme,
+  onSuccess,
+}: LoginPageProps) {
+  const isRegister = mode === 'register';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [remember, setRemember] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -23,15 +32,33 @@ export function LoginPage({ theme, onToggleTheme, onSuccess }: LoginPageProps) {
       setError('Enter both username and password.');
       return;
     }
+    if (isRegister) {
+      if (password.length < 6) {
+        setError('Password must be at least 6 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+    }
     setSubmitting(true);
     setError(null);
     try {
-      const res = await api.login(username.trim(), password, remember);
+      const res = isRegister
+        ? await api.register(username.trim(), password, remember)
+        : await api.login(username.trim(), password, remember);
       if (res.authenticated) {
-        onSuccess(res.username);
+        onSuccess(res.username, res.role ?? (isRegister ? 'admin' : null));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign in failed.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : isRegister
+            ? 'Account creation failed.'
+            : 'Sign in failed.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -75,9 +102,13 @@ export function LoginPage({ theme, onToggleTheme, onSuccess }: LoginPageProps) {
 
         <div className="w-full max-w-sm">
           <div className="mb-7">
-            <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {isRegister ? 'Create admin account' : 'Sign in'}
+            </h1>
             <p className="mt-1.5 text-sm" style={{ color: 'var(--text-muted)' }}>
-              Enter your credentials to open your vault.
+              {isRegister
+                ? 'Set up your first account to secure this vault. You can manage users or turn login off later in Settings.'
+                : 'Enter your credentials to open your vault.'}
             </p>
           </div>
 
@@ -133,10 +164,10 @@ export function LoginPage({ theme, onToggleTheme, onSuccess }: LoginPageProps) {
                   id="rhyolite-password"
                   name="password"
                   type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
+                  autoComplete={isRegister ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
+                  placeholder={isRegister ? 'At least 6 characters' : 'Enter your password'}
                   className="w-full bg-transparent text-sm outline-none"
                   style={{ color: 'var(--text-primary)' }}
                 />
@@ -151,6 +182,38 @@ export function LoginPage({ theme, onToggleTheme, onSuccess }: LoginPageProps) {
                 </button>
               </div>
             </div>
+
+            {isRegister && (
+              <div>
+                <label
+                  htmlFor="rhyolite-confirm-password"
+                  className="mb-1.5 block text-xs font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  Confirm password
+                </label>
+                <div
+                  className="flex items-center gap-2.5 rounded-[10px] border px-3 py-2.5 transition-colors focus-within:border-[var(--accent)]"
+                  style={{
+                    background: 'var(--bg-sidebar)',
+                    borderColor: 'var(--border)',
+                  }}
+                >
+                  <Lock size={15} style={{ color: 'var(--text-muted)' }} />
+                  <input
+                    id="rhyolite-confirm-password"
+                    name="confirmPassword"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Repeat your password"
+                    className="w-full bg-transparent text-sm outline-none"
+                    style={{ color: 'var(--text-primary)' }}
+                  />
+                </div>
+              </div>
+            )}
 
             <label className="flex cursor-pointer items-center gap-2 text-xs select-none">
               <input
@@ -181,7 +244,13 @@ export function LoginPage({ theme, onToggleTheme, onSuccess }: LoginPageProps) {
               className="w-full rounded-[10px] py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-60"
               style={{ background: 'var(--accent)' }}
             >
-              {submitting ? 'Signing in...' : 'Sign in'}
+              {submitting
+                ? isRegister
+                  ? 'Creating account...'
+                  : 'Signing in...'
+                : isRegister
+                  ? 'Create account'
+                  : 'Sign in'}
             </button>
           </form>
         </div>

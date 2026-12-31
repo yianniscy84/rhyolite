@@ -12,16 +12,21 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture()
 def make_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Factory that loads app.main with isolated env vars and multi-vault dir."""
+    """Factory that loads app.main with isolated env vars, auth.json, and multi-vault dir."""
+    import json
+    from app.auth import hash_password
+
     vaults_dir = tmp_path / "vaults"
     alpha = vaults_dir / "Alpha"
     alpha.mkdir(parents=True)
     (alpha / "Welcome.md").write_text("# Welcome\n\nHello Alpha.\n", encoding="utf-8")
+    auth_file = tmp_path / "auth.json"
 
     def _build(
         *,
         auth_username: str = "",
         auth_password: str = "",
+        fresh_setup: bool = False,
         read_only: bool = False,
         multi_vault: bool = True,
     ) -> TestClient:
@@ -32,14 +37,34 @@ def make_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             monkeypatch.setenv("VAULT_DIR", str(alpha))
             monkeypatch.delenv("VAULTS_DIR", raising=False)
 
-        if auth_username and auth_password:
-            monkeypatch.setenv("AUTH_USERNAME", auth_username)
-            monkeypatch.setenv("AUTH_PASSWORD", auth_password)
-            monkeypatch.setenv("AUTH_SECRET", "test-secret-fixed")
+        monkeypatch.setenv("AUTH_FILE", str(auth_file))
+        monkeypatch.setenv("AUTH_SECRET", "test-secret-fixed")
+
+        if fresh_setup:
+            if auth_file.exists():
+                auth_file.unlink()
+        elif auth_username and auth_password:
+            auth_file.write_text(
+                json.dumps(
+                    {
+                        "enabled": True,
+                        "users": [
+                            {
+                                "username": auth_username,
+                                "password_hash": hash_password(auth_password),
+                                "role": "admin",
+                                "vault_dir": "",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
         else:
-            monkeypatch.delenv("AUTH_USERNAME", raising=False)
-            monkeypatch.delenv("AUTH_PASSWORD", raising=False)
-            monkeypatch.delenv("AUTH_SECRET", raising=False)
+            auth_file.write_text(
+                json.dumps({"enabled": False, "users": []}),
+                encoding="utf-8",
+            )
 
         if read_only:
             monkeypatch.setenv("READ_ONLY", "true")
@@ -500,3 +525,64 @@ def test_login_rate_limit_and_logout_revocation(make_client):
         blocked = client.post("/api/auth/login", json={"username": "admin", "password": "secret"})
         assert blocked.status_code == 429
         assert "retry-after" in blocked.headers
+
+
+def test_first_run_register_disable_and_per_user_vaults(make_client):
+    with make_client(fresh_setup=True) as client:
+        # Fresh install locks API and reports needs_setup
+        st = client.get("/api/auth/status").json()
+        assert st["needs_setup"] is True
+        assert client.get("/api/tree").status_code == 401
+
+        # First user registers as admin
+        reg = client.post(
+            "/api/auth/register",
+            json={"username": "alice", "password": "alice-password"},
+        )
+        assert reg.status_code == 200
+        assert reg.json()["role"] == "admin"
+        assert client.get("/api/tree").status_code == 200
+
+        # Second registration rejected
+        dup = client.post(
+            "/api/auth/register",
+            json={"username": "intruder", "password": "password123"},
+        )
+        assert dup.status_code == 409
+
+        # Admin creates bob with isolated vault subfolder "bob"
+        added = client.post(
+            "/api/auth/users",
+            json={"username": "bob", "password": "bob-password", "role": "member"},
+        )
+        assert added.status_code == 200
+        assert added.json()["user"]["vault_dir"] == "bob"
+
+        # Alice creates a note in her root Alpha vault
+        assert (
+            client.post("/api/note", json={"path": "AliceOnly.md", "content": "secret"}).status_code
+            == 200
+        )
+
+        # Bob signs in and cannot see Alice's note
+        client.post("/api/auth/logout")
+        assert (
+            client.post("/api/auth/login", json={"username": "bob", "password": "bob-password"}).status_code
+            == 200
+        )
+        bob_notes = [n["path"] for n in client.get("/api/notes").json()["notes"]]
+        assert "AliceOnly.md" not in bob_notes
+        assert client.post("/api/note", json={"path": "BobOnly.md", "content": "bob"}).status_code == 200
+        # Member cannot manage users or disable auth
+        assert client.get("/api/auth/users").status_code == 403
+        assert client.put("/api/auth/settings", json={"enabled": False, "current_password": "bob-password"}).status_code == 403
+
+        # Admin turns off login via settings (requires current password)
+        client.post("/api/auth/logout")
+        client.post("/api/auth/login", json={"username": "alice", "password": "alice-password"})
+        assert client.put("/api/auth/settings", json={"enabled": False, "current_password": "wrong"}).status_code == 401
+        off = client.put("/api/auth/settings", json={"enabled": False, "current_password": "alice-password"})
+        assert off.status_code == 200
+        assert off.json()["enabled"] is False
+        client.cookies.clear()
+        assert client.get("/api/tree").status_code == 200

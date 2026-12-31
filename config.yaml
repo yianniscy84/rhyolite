@@ -31,8 +31,6 @@ stage: experimental
 options:
   vaults_dir: "/share/rhyolite"
   vault_dir: ""
-  auth_username: ""
-  auth_password: ""
   auth_secret: ""
   auth_cookie_secure: false
   read_only: false
@@ -40,8 +38,6 @@ options:
 schema:
   vaults_dir: str
   vault_dir: str?
-  auth_username: str
-  auth_password: password
   auth_secret: password
   auth_cookie_secure: bool
   read_only: bool

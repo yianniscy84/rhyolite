@@ -15,12 +15,15 @@ describe('SettingsModal', () => {
         settings={DEFAULT_SETTINGS}
         noteCount={20}
         authUser="admin"
+        authRole="admin"
+        authEnabled
         readOnly={false}
         reindexing={false}
         onClose={onClose}
         onUpdate={onUpdate}
         onReset={onReset}
         onReindex={vi.fn()}
+        onAuthChange={vi.fn()}
       />,
     );
 
@@ -41,12 +44,15 @@ describe('SettingsModal', () => {
         settings={DEFAULT_SETTINGS}
         noteCount={0}
         authUser={null}
+        authRole={null}
+        authEnabled={false}
         readOnly={false}
         reindexing={false}
         onClose={vi.fn()}
         onUpdate={vi.fn()}
         onReset={vi.fn()}
         onReindex={vi.fn()}
+        onAuthChange={vi.fn()}
       />,
     );
     expect(container.innerHTML).toBe('');

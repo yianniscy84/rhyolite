@@ -11,8 +11,6 @@ if [ -f "${CONFIG_PATH}" ]; then
 
     HA_VAULTS_DIR=$(bashio::config 'vaults_dir')
     HA_VAULT_DIR=$(bashio::config 'vault_dir')
-    HA_AUTH_USERNAME=$(bashio::config 'auth_username')
-    HA_AUTH_PASSWORD=$(bashio::config 'auth_password')
     HA_AUTH_SECRET=$(bashio::config 'auth_secret')
     HA_AUTH_COOKIE_SECURE=$(bashio::config 'auth_cookie_secure')
     HA_READ_ONLY=$(bashio::config 'read_only')
@@ -24,8 +22,6 @@ if [ -f "${CONFIG_PATH}" ]; then
         export VAULTS_DIR="${HA_VAULTS_DIR}"
     fi
 
-    [ -n "${HA_AUTH_USERNAME}" ] && export AUTH_USERNAME="${HA_AUTH_USERNAME}"
-    [ -n "${HA_AUTH_PASSWORD}" ] && export AUTH_PASSWORD="${HA_AUTH_PASSWORD}"
     [ -n "${HA_AUTH_COOKIE_SECURE}" ] && export AUTH_COOKIE_SECURE="${HA_AUTH_COOKIE_SECURE}"
     [ -n "${HA_READ_ONLY}" ] && export READ_ONLY="${HA_READ_ONLY}"
 
@@ -35,7 +31,7 @@ if [ -f "${CONFIG_PATH}" ]; then
 fi
 
 # Persist a generated signing secret across restarts/rebuilds (HAOS + Docker)
-if [ -z "${AUTH_SECRET:-}" ] && [ -n "${AUTH_USERNAME:-}" ] && [ -n "${AUTH_PASSWORD:-}" ]; then
+if [ -z "${AUTH_SECRET:-}" ]; then
     SECRET_FILE="${AUTH_SECRET_FILE:-/data/auth_secret}"
     mkdir -p "$(dirname "${SECRET_FILE}")"
     if [ -f "${SECRET_FILE}" ]; then

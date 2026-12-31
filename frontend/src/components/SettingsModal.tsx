@@ -8,9 +8,14 @@ import {
   PenLine,
   RefreshCw,
   RotateCcw,
+  Shield,
   Sun,
+  Trash2,
+  UserPlus,
   X,
 } from 'lucide-react';
+import { api } from '../api';
+import type { AuthRole, AuthStatus, AuthUser } from '../types';
 import {
   APP_VERSION,
   DEFAULT_SETTINGS,
@@ -20,19 +25,22 @@ import {
   type ThemePreference,
 } from '../utils/settings';
 
-type SettingsTab = 'appearance' | 'editor' | 'vault' | 'shortcuts';
+type SettingsTab = 'appearance' | 'editor' | 'vault' | 'security' | 'shortcuts';
 
 interface SettingsModalProps {
   open: boolean;
   settings: RhyoliteSettings;
   noteCount: number;
   authUser: string | null;
+  authRole: AuthRole | null;
+  authEnabled: boolean;
   readOnly: boolean;
   reindexing: boolean;
   onClose: () => void;
   onUpdate: (patch: Partial<RhyoliteSettings>) => void;
   onReset: () => void;
   onReindex: () => void;
+  onAuthChange: (status: AuthStatus) => void;
 }
 
 const SHORTCUTS: Array<{ keys: string; desc: string }> = [
@@ -50,14 +58,53 @@ export function SettingsModal({
   settings,
   noteCount,
   authUser,
+  authRole,
+  authEnabled,
   readOnly,
   reindexing,
   onClose,
   onUpdate,
   onReset,
   onReindex,
+  onAuthChange,
 }: SettingsModalProps) {
   const [tab, setTab] = useState<SettingsTab>('appearance');
+  const [users, setUsers] = useState<AuthUser[]>([]);
+  const [secError, setSecError] = useState<string | null>(null);
+  const [secNotice, setSecNotice] = useState<string | null>(null);
+  const [secBusy, setSecBusy] = useState(false);
+
+  // Toggle auth form
+  const [disablePassword, setDisablePassword] = useState('');
+
+  // Change own credentials form
+  const [credCurrentPassword, setCredCurrentPassword] = useState('');
+  const [credNewUsername, setCredNewUsername] = useState('');
+  const [credNewPassword, setCredNewPassword] = useState('');
+
+  // Add user form
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserPass, setNewUserPass] = useState('');
+  const [newUserRole, setNewUserRole] = useState<AuthRole>('member');
+  const [newUserVaultDir, setNewUserVaultDir] = useState('');
+
+  const isAdmin = !authEnabled || authRole === 'admin';
+
+  useEffect(() => {
+    if (!open || tab !== 'security' || !isAdmin) return;
+    let active = true;
+    api
+      .listUsers()
+      .then((res) => {
+        if (active) setUsers(res.users);
+      })
+      .catch(() => {
+        if (active) setUsers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, tab, isAdmin, authEnabled]);
 
   useEffect(() => {
     if (!open) return;
@@ -77,8 +124,115 @@ export function SettingsModal({
     { id: 'appearance', label: 'Appearance', Icon: Palette },
     { id: 'editor', label: 'Editor', Icon: PenLine },
     { id: 'vault', label: 'Vault', Icon: FolderCog },
+    { id: 'security', label: 'Security', Icon: Shield },
     { id: 'shortcuts', label: 'Shortcuts', Icon: Keyboard },
   ];
+
+  const handleToggleAuth = async (nextEnabled: boolean) => {
+    setSecError(null);
+    setSecNotice(null);
+    if (!nextEnabled && !disablePassword) {
+      setSecError('Enter your current password to turn authentication off.');
+      return;
+    }
+    setSecBusy(true);
+    try {
+      const status = await api.updateAuthSettings({
+        enabled: nextEnabled,
+        current_password: nextEnabled ? undefined : disablePassword,
+      });
+      setDisablePassword('');
+      onAuthChange(status);
+      setSecNotice(
+        nextEnabled
+          ? 'Authentication enabled. Sign in is now required.'
+          : 'Authentication turned off. You can turn it back on anytime here.',
+      );
+    } catch (err) {
+      setSecError(err instanceof Error ? err.message : 'Failed to update authentication.');
+    } finally {
+      setSecBusy(false);
+    }
+  };
+
+  const handleChangeCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSecError(null);
+    setSecNotice(null);
+    if (!credCurrentPassword) {
+      setSecError('Enter your current password.');
+      return;
+    }
+    if (!credNewUsername.trim() && !credNewPassword) {
+      setSecError('Enter a new username or password.');
+      return;
+    }
+    setSecBusy(true);
+    try {
+      const status = await api.updateAuthSettings({
+        current_password: credCurrentPassword,
+        new_username: credNewUsername.trim() || undefined,
+        new_password: credNewPassword || undefined,
+      });
+      setCredCurrentPassword('');
+      setCredNewUsername('');
+      setCredNewPassword('');
+      onAuthChange(status);
+      setSecNotice('Account credentials updated.');
+      if (isAdmin) {
+        const res = await api.listUsers();
+        setUsers(res.users);
+      }
+    } catch (err) {
+      setSecError(err instanceof Error ? err.message : 'Failed to update credentials.');
+    } finally {
+      setSecBusy(false);
+    }
+  };
+
+  const handleAddUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSecError(null);
+    setSecNotice(null);
+    if (!newUserName.trim() || newUserPass.length < 6) {
+      setSecError('Enter a username and a password of at least 6 characters.');
+      return;
+    }
+    setSecBusy(true);
+    try {
+      const res = await api.createUser(
+        newUserName.trim(),
+        newUserPass,
+        newUserRole,
+        newUserVaultDir.trim() || undefined,
+      );
+      setUsers(res.users);
+      setNewUserName('');
+      setNewUserPass('');
+      setNewUserRole('member');
+      setNewUserVaultDir('');
+      setSecNotice('User added.');
+    } catch (err) {
+      setSecError(err instanceof Error ? err.message : 'Failed to add user.');
+    } finally {
+      setSecBusy(false);
+    }
+  };
+
+  const handleDeleteUser = async (username: string) => {
+    setSecError(null);
+    setSecNotice(null);
+    setSecBusy(true);
+    try {
+      const res = await api.deleteUser(username);
+      setUsers(res.users);
+      setSecNotice(`Removed ${username}.`);
+    } catch (err) {
+      setSecError(err instanceof Error ? err.message : 'Failed to remove user.');
+    } finally {
+      setSecBusy(false);
+    }
+  };
 
   const themeOptions: Array<{ value: ThemePreference; label: string; Icon: typeof Sun }> = [
     { value: 'dark', label: 'Dark', Icon: Moon },
@@ -478,6 +632,282 @@ export function SettingsModal({
                     Reindex
                   </button>
                 </div>
+              </div>
+            )}
+
+            {tab === 'security' && (
+              <div className="space-y-5">
+                {secError && (
+                  <div
+                    className="rounded-lg border px-3 py-2 text-[11px]"
+                    style={{
+                      background: 'rgba(244, 63, 94, 0.1)',
+                      borderColor: 'rgba(244, 63, 94, 0.3)',
+                      color: 'var(--danger)',
+                    }}
+                  >
+                    {secError}
+                  </div>
+                )}
+                {secNotice && (
+                  <div
+                    className="rounded-lg border px-3 py-2 text-[11px]"
+                    style={{
+                      background: 'rgba(16, 185, 129, 0.1)',
+                      borderColor: 'rgba(16, 185, 129, 0.3)',
+                      color: 'var(--success)',
+                    }}
+                  >
+                    {secNotice}
+                  </div>
+                )}
+
+                {isAdmin && (
+                  <div
+                    className="space-y-3 rounded-lg border p-3.5"
+                    style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                          Require sign-in
+                        </div>
+                        <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                          {authEnabled
+                            ? 'Vault access requires signing in with an account.'
+                            : 'Authentication is disabled. Anyone with network access can open this vault.'}
+                        </div>
+                      </div>
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                        style={{
+                          background: authEnabled ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-elevated)',
+                          color: authEnabled ? 'var(--success)' : 'var(--text-muted)',
+                        }}
+                      >
+                        {authEnabled ? 'Enabled' : 'Disabled'}
+                      </span>
+                    </div>
+
+                    {authEnabled ? (
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          type="password"
+                          autoComplete="current-password"
+                          disabled={readOnly || secBusy}
+                          value={disablePassword}
+                          onChange={(e) => setDisablePassword(e.target.value)}
+                          placeholder="Confirm current password to turn off"
+                          className="min-w-0 flex-1 rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
+                          style={{
+                            background: 'var(--bg-sidebar)',
+                            borderColor: 'var(--border)',
+                            color: 'var(--text-primary)',
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={readOnly || secBusy}
+                          onClick={() => void handleToggleAuth(false)}
+                          className="shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                          style={{ borderColor: 'var(--border)', color: 'var(--danger)' }}
+                        >
+                          Turn off login
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={readOnly || secBusy}
+                        onClick={() => void handleToggleAuth(true)}
+                        className="rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                        style={{ background: 'var(--accent)' }}
+                      >
+                        Turn on login
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {authEnabled && authUser && (
+                  <form
+                    onSubmit={(e) => void handleChangeCredentials(e)}
+                    className="space-y-3 rounded-lg border p-3.5"
+                    style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+                  >
+                    <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                      Update my account ({authUser})
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        disabled={readOnly || secBusy}
+                        value={credNewUsername}
+                        onChange={(e) => setCredNewUsername(e.target.value)}
+                        placeholder="New username (optional)"
+                        className="rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
+                        style={{
+                          background: 'var(--bg-sidebar)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        disabled={readOnly || secBusy}
+                        value={credNewPassword}
+                        onChange={(e) => setCredNewPassword(e.target.value)}
+                        placeholder="New password (optional)"
+                        className="rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
+                        style={{
+                          background: 'var(--bg-sidebar)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="password"
+                        autoComplete="current-password"
+                        disabled={readOnly || secBusy}
+                        value={credCurrentPassword}
+                        onChange={(e) => setCredCurrentPassword(e.target.value)}
+                        placeholder="Current password (required)"
+                        className="min-w-0 flex-1 rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
+                        style={{
+                          background: 'var(--bg-sidebar)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        disabled={readOnly || secBusy}
+                        className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                        style={{ background: 'var(--accent)' }}
+                      >
+                        Save changes
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {isAdmin && (
+                  <div
+                    className="space-y-3 rounded-lg border p-3.5"
+                    style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+                  >
+                    <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                      Users & vault directories
+                    </div>
+                    <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                      {users.map((u) => (
+                        <div key={u.username} className="flex items-center justify-between py-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span style={{ color: 'var(--text-primary)' }}>{u.username}</span>
+                            <span
+                              className="rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase"
+                              style={{
+                                background:
+                                  u.role === 'admin' ? 'var(--accent-surface)' : 'var(--bg-elevated)',
+                                color: u.role === 'admin' ? 'var(--accent-fg)' : 'var(--text-muted)',
+                              }}
+                            >
+                              {u.role}
+                            </span>
+                            <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                              {u.vault_dir ? `/${u.vault_dir}` : '/ (root)'}
+                            </span>
+                          </div>
+                          {!readOnly && (
+                            <button
+                              type="button"
+                              aria-label={`Remove ${u.username}`}
+                              disabled={secBusy}
+                              onClick={() => void handleDeleteUser(u.username)}
+                              className="rounded p-1 transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {!readOnly && (
+                      <form onSubmit={(e) => void handleAddUser(e)} className="space-y-2 pt-1">
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <input
+                            type="text"
+                            disabled={secBusy}
+                            value={newUserName}
+                            onChange={(e) => setNewUserName(e.target.value)}
+                            placeholder="Username"
+                            className="min-w-0 rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
+                            style={{
+                              background: 'var(--bg-sidebar)',
+                              borderColor: 'var(--border)',
+                              color: 'var(--text-primary)',
+                            }}
+                          />
+                          <input
+                            type="password"
+                            autoComplete="new-password"
+                            disabled={secBusy}
+                            value={newUserPass}
+                            onChange={(e) => setNewUserPass(e.target.value)}
+                            placeholder="Password (6+ chars)"
+                            className="min-w-0 rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
+                            style={{
+                              background: 'var(--bg-sidebar)',
+                              borderColor: 'var(--border)',
+                              color: 'var(--text-primary)',
+                            }}
+                          />
+                        </div>
+                        <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+                          <input
+                            type="text"
+                            disabled={secBusy}
+                            value={newUserVaultDir}
+                            onChange={(e) => setNewUserVaultDir(e.target.value)}
+                            placeholder="Vault subfolder (default: username)"
+                            className="min-w-0 rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
+                            style={{
+                              background: 'var(--bg-sidebar)',
+                              borderColor: 'var(--border)',
+                              color: 'var(--text-primary)',
+                            }}
+                          />
+                          <select
+                            value={newUserRole}
+                            onChange={(e) => setNewUserRole(e.target.value as AuthRole)}
+                            className="rounded-lg border px-2 py-1.5 text-xs outline-none"
+                            style={{
+                              background: 'var(--bg-sidebar)',
+                              borderColor: 'var(--border)',
+                              color: 'var(--text-primary)',
+                            }}
+                          >
+                            <option value="member">Member</option>
+                            <option value="admin">Admin</option>
+                          </select>
+                          <button
+                            type="submit"
+                            disabled={secBusy}
+                            className="inline-flex items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                            style={{ background: 'var(--accent)' }}
+                          >
+                            <UserPlus size={12} /> Add
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 

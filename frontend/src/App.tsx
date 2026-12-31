@@ -105,8 +105,10 @@ export default function App() {
 
   const [authReady, setAuthReady] = useState(false);
   const [authEnabled, setAuthEnabled] = useState(false);
+  const [authNeedsSetup, setAuthNeedsSetup] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [authUser, setAuthUser] = useState<string | null>(null);
+  const [authRole, setAuthRole] = useState<'admin' | 'member' | null>(null);
   const [readOnly, setReadOnly] = useState(false);
 
   const [tree, setTree] = useState<TreeNode[]>([]);
@@ -384,8 +386,10 @@ export default function App() {
       .then((status) => {
         if (!mounted) return;
         setAuthEnabled(status.enabled);
+        setAuthNeedsSetup(Boolean(status.needs_setup));
         setAuthenticated(status.authenticated);
         setAuthUser(status.username);
+        setAuthRole(status.role ?? null);
         setReadOnly(Boolean(status.read_only));
         if (status.read_only) {
           setViewMode('preview');
@@ -1317,15 +1321,19 @@ export default function App() {
     );
   }
 
-  if (authEnabled && !authenticated) {
+  if ((authNeedsSetup || authEnabled) && !authenticated) {
     return (
       <LoginPage
+        mode={authNeedsSetup ? 'register' : 'login'}
         theme={resolvedTheme}
         onToggleTheme={() =>
           updateSettings({ theme: resolvedTheme === 'dark' ? 'light' : 'dark' })
         }
-        onSuccess={(username) => {
+        onSuccess={(username, role) => {
+          setAuthNeedsSetup(false);
+          setAuthEnabled(true);
           setAuthUser(username);
+          setAuthRole(role ?? null);
           setAuthenticated(true);
         }}
       />
@@ -2498,12 +2506,21 @@ export default function App() {
         settings={settings}
         noteCount={notes.length}
         authUser={authUser}
+        authRole={authRole}
+        authEnabled={authEnabled}
         readOnly={readOnly}
         reindexing={reindexing}
         onClose={() => setSettingsOpen(false)}
         onUpdate={updateSettings}
         onReset={resetSettings}
         onReindex={() => void handleReindex()}
+        onAuthChange={(status) => {
+          setAuthEnabled(status.enabled);
+          setAuthNeedsSetup(Boolean(status.needs_setup));
+          setAuthenticated(status.authenticated);
+          setAuthUser(status.username);
+          setAuthRole(status.role ?? null);
+        }}
       />
 
       <AppModal modal={modal} onClose={() => setModal(null)} />
