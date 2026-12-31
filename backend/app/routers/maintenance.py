@@ -23,6 +23,7 @@ from app.indexer import (
     SETTINGS_FILE_REL,
     VaultIndex,
     is_path_user_ignored,
+    load_vault_templates_folder,
     parse_wikilink_target,
 )
 
@@ -292,6 +293,7 @@ def cleanup_vault(body: CleanupRequest, request: Request) -> dict[str, Any]:
 def _scan_consistency(idx: VaultIndex) -> dict[str, Any]:
     vault_dir = idx.vault_dir.resolve()
     ignored_low = list(idx.custom_ignored_low)
+    templates_prefix = f"{load_vault_templates_folder(vault_dir).strip('/').lower()}/"
 
     broken_links: list[dict[str, str]] = []
     missing_embeds: list[dict[str, str]] = []
@@ -321,7 +323,9 @@ def _scan_consistency(idx: VaultIndex) -> dict[str, Any]:
 
         incoming = backlinks_snapshot.get(path, [])
         if not incoming and not rec.resolved_links:
-            orphaned_notes.append(path)
+            # Template notes are never linked by design; do not report them as orphans.
+            if not path.lower().startswith(templates_prefix):
+                orphaned_notes.append(path)
 
     duplicate_stems: list[dict[str, Any]] = [
         {"stem": stem, "paths": sorted(paths)}
