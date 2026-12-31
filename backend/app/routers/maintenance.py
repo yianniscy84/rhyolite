@@ -13,7 +13,7 @@ from typing import Any
 from urllib.parse import unquote
 
 import yaml
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.indexer import (
@@ -38,6 +38,14 @@ class CleanupRequest(BaseModel):
     empty_trash: bool = False
     remove_empty_folders: bool = False
     reindex: bool = False
+
+
+class TrashAttachmentRequest(BaseModel):
+    path: str
+
+
+class TrashAttachmentsRequest(BaseModel):
+    paths: list[str]
 
 
 def _is_under_dir(rel: Path, folder_names: set[str]) -> bool:
@@ -414,6 +422,84 @@ def check_consistency(request: Request) -> dict[str, Any]:
 
     idx = state._get_index(request)
     return _scan_consistency(idx)
+
+
+@router.post("/trash-attachment")
+def trash_attachment(body: TrashAttachmentRequest, request: Request) -> dict[str, Any]:
+    from app import main as state
+    from app.routers.trash import move_to_trash
+
+    idx = state._get_index(request)
+    rel_clean = body.path.replace("\\", "/").strip("/")
+    try:
+        target = idx.safe_path(rel_clean)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    rel_posix = target.relative_to(idx.vault_dir).as_posix()
+    if rel_posix.lower().endswith(".md"):
+        raise HTTPException(status_code=400, detail="Only attachments can be trashed here")
+    if any(part.startswith(".") or part in IGNORED_DIRS for part in Path(rel_posix).parts):
+        raise HTTPException(status_code=400, detail="Invalid attachment path")
+    trash_name = move_to_trash(idx.vault_dir, target, rel_posix)
+    with idx._lock:
+        if rel_posix in idx.attachments:
+            idx.attachments.remove(rel_posix)
+        name_low = Path(rel_posix).name.lower()
+        bucket = idx.attachments_by_name.get(name_low)
+        if bucket and rel_posix in bucket:
+            bucket.remove(rel_posix)
+            if not bucket:
+                idx.attachments_by_name.pop(name_low, None)
+    return {"trashed": trash_name, "path": rel_posix}
+
+
+@router.post("/trash-attachments")
+def trash_attachments_batch(body: TrashAttachmentsRequest, request: Request) -> dict[str, Any]:
+    from app import main as state
+    from app.routers.trash import move_to_trash
+
+    idx = state._get_index(request)
+    trashed: list[str] = []
+    skipped: list[str] = []
+
+    for raw_path in body.paths:
+        rel_clean = raw_path.replace("\\", "/").strip("/")
+        try:
+            target = idx.safe_path(rel_clean)
+        except ValueError:
+            skipped.append(raw_path)
+            continue
+        if not target.is_file():
+            skipped.append(raw_path)
+            continue
+        rel_posix = target.relative_to(idx.vault_dir).as_posix()
+        if rel_posix.lower().endswith(".md") or any(
+            part.startswith(".") or part in IGNORED_DIRS for part in Path(rel_posix).parts
+        ):
+            skipped.append(raw_path)
+            continue
+        try:
+            move_to_trash(idx.vault_dir, target, rel_posix)
+        except (OSError, ValueError):
+            skipped.append(raw_path)
+            continue
+        trashed.append(rel_posix)
+
+    if trashed:
+        trashed_set = set(trashed)
+        with idx._lock:
+            idx.attachments = [p for p in idx.attachments if p not in trashed_set]
+            for rel_posix in trashed:
+                name_low = Path(rel_posix).name.lower()
+                bucket = idx.attachments_by_name.get(name_low)
+                if bucket and rel_posix in bucket:
+                    bucket.remove(rel_posix)
+                    if not bucket:
+                        idx.attachments_by_name.pop(name_low, None)
+
+    return {"trashed_count": len(trashed), "trashed": trashed, "skipped": skipped}
 
 
 @router.post("/consistency/fix")

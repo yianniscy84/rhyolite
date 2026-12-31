@@ -68,6 +68,7 @@ import type {
 } from './types';
 import { toggleTaskCheckbox } from './utils/markdown';
 import {
+  APP_VERSION,
   DEFAULT_SETTINGS,
   cacheSettings,
   loadCachedSettings,
@@ -614,9 +615,6 @@ export default function App() {
           list[0];
         if (match) {
           await openNote(match.path, false);
-          if (!urlNote && resolvedVault) {
-            syncUrl(resolvedVault, match.path, true);
-          }
         }
       } catch (err) {
         if (mounted) {
@@ -1632,6 +1630,12 @@ export default function App() {
             <div className="flex items-center gap-2.5">
               <img src="/favicon.svg" alt="Rhyolite" className="h-6 w-6 shrink-0" />
               <span className="text-[17px] font-bold tracking-tight">Rhyolite</span>
+              <span
+                className="rounded-md border px-1.5 py-0.5 text-[10px] font-medium"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+              >
+                v{APP_VERSION}
+              </span>
             </div>
           </div>
 

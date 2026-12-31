@@ -137,6 +137,29 @@ def test_consistency_scan_and_safe_fix(make_vault_client):
         # Safe fix must not mutate user note content
         assert fdata["report"]["broken_links_count"] == 1
 
+        trash_res = client.post(
+            "/api/vault/maintenance/trash-attachment",
+            json={"path": "Attachments/unused.png"},
+        )
+        assert trash_res.status_code == 200
+        assert not (vault_dir / "Attachments" / "unused.png").exists()
+        assert (vault_dir / ".trash").is_dir()
+        rescan = client.get("/api/vault/maintenance/consistency").json()
+        assert rescan["orphaned_attachments_count"] == 0
+
+        # Batch trash attachments
+        (vault_dir / "Attachments" / "a.png").write_bytes(b"\x89PNGa")
+        (vault_dir / "Attachments" / "b.png").write_bytes(b"\x89PNGb")
+        batch = client.post(
+            "/api/vault/maintenance/trash-attachments",
+            json={"paths": ["Attachments/a.png", "Attachments/b.png", "Welcome.md"]},
+        )
+        assert batch.status_code == 200
+        bdata = batch.json()
+        assert bdata["trashed_count"] == 2
+        assert "Welcome.md" in bdata["skipped"]
+        assert (vault_dir / "Welcome.md").is_file()
+
 
 def test_integrity_check_reports_invalid_utf8_and_json(make_vault_client):
     client, vault_dir = make_vault_client()

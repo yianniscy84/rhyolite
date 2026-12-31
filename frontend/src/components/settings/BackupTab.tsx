@@ -41,7 +41,7 @@ export function BackupTab({ readOnly, onReindex }: BackupTabProps) {
       }
       onReindex();
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Import failed.');
+      setImportError(err instanceof Error ? err.message : t('settings.vault.importFailed'));
     } finally {
       setImportBusy(false);
       if (importInputRef.current) {
@@ -93,7 +93,7 @@ export function BackupTab({ readOnly, onReindex }: BackupTabProps) {
               ref={importInputRef}
               type="file"
               accept=".zip,application/zip"
-              aria-label="Import zip archive"
+              aria-label={t('settings.vault.importZipAria')}
               className="hidden"
               onChange={(e) => {
                 const selected = e.target.files?.[0];
@@ -151,7 +151,7 @@ export function BackupTab({ readOnly, onReindex }: BackupTabProps) {
               <Input
                 surface="sidebar"
                 type="text"
-                aria-label="New vault name"
+                aria-label={t('settings.vault.newVaultNameAria')}
                 value={importVaultName}
                 onChange={(e) => setImportVaultName(e.target.value)}
                 placeholder={t('settings.vault.newVaultPlaceholder')}
@@ -192,11 +192,21 @@ export function BackupTab({ readOnly, onReindex }: BackupTabProps) {
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-sidebar)', color: 'var(--text-secondary)' }}
             >
               <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                {importResult.created_vault
-                  ? `Imported into new vault "${importResult.vault}": `
-                  : `Imported into "${importResult.vault}": `}
-                {importResult.imported} added, {importResult.overwritten} overwritten, {importResult.skipped} skipped
-                {importResult.rejected > 0 ? `, ${importResult.rejected} ignored` : ''}.
+                {t(
+                  importResult.created_vault
+                    ? 'settings.vault.importResultNew'
+                    : 'settings.vault.importResultActive',
+                  {
+                    vault: importResult.vault,
+                    imported: importResult.imported,
+                    overwritten: importResult.overwritten,
+                    skipped: importResult.skipped,
+                    rejectedPart:
+                      importResult.rejected > 0
+                        ? t('settings.vault.importResultRejected', { count: importResult.rejected })
+                        : '',
+                  },
+                )}
               </div>
               {importResult.warnings.map((w) => (
                 <div key={w} style={{ color: 'var(--warning)' }}>

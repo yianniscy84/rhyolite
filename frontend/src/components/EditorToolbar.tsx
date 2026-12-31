@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Bold,
   ChevronDown,
@@ -72,6 +73,7 @@ export function EditorToolbar({
   onUploadFile,
   onFind,
 }: EditorToolbarProps) {
+  const { t } = useTranslation();
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [imageFilter, setImageFilter] = useState('');
   const toolbarRef = useRef<HTMLDivElement | null>(null);
@@ -117,7 +119,7 @@ export function EditorToolbar({
     <div
       ref={toolbarRef}
       role="toolbar"
-      aria-label="Editor formatting toolbar"
+      aria-label={t('toolbar.ariaLabel')}
       className="relative flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5"
       style={{
         background: 'var(--bg-sidebar)',
@@ -129,8 +131,8 @@ export function EditorToolbar({
         {/* History */}
         <button
           type="button"
-          title="Undo (Ctrl+Z)"
-          aria-label="Undo"
+          title={t('toolbar.undoTitle')}
+          aria-label={t('toolbar.undo')}
           disabled={!active.canUndo}
           className={btnClass()}
           onClick={onUndo}
@@ -139,8 +141,8 @@ export function EditorToolbar({
         </button>
         <button
           type="button"
-          title="Redo (Ctrl+Y)"
-          aria-label="Redo"
+          title={t('toolbar.redoTitle')}
+          aria-label={t('toolbar.redo')}
           disabled={!active.canRedo}
           className={btnClass()}
           onClick={onRedo}
@@ -154,8 +156,8 @@ export function EditorToolbar({
         <div className="relative">
           <button
             type="button"
-            title="Heading"
-            aria-label="Heading"
+            title={t('toolbar.heading')}
+            aria-label={t('toolbar.heading')}
             aria-expanded={openMenu === 'heading'}
             className={`${btnClass(active.headingLevel > 0)} gap-0.5 px-1.5`}
             onClick={() => toggleMenu('heading')}
@@ -190,7 +192,7 @@ export function EditorToolbar({
                   }}
                 >
                   <span className="w-5 font-mono text-[11px] font-bold">H{lvl}</span>
-                  <span>Heading {lvl}</span>
+                  <span>{t('toolbar.headingLevel', { level: lvl })}</span>
                 </button>
               ))}
               <button
@@ -202,7 +204,7 @@ export function EditorToolbar({
                 }}
               >
                 <span className="w-5 font-mono text-[11px]">P</span>
-                <span>Normal text</span>
+                <span>{t('toolbar.normalText')}</span>
               </button>
             </div>
           )}
@@ -213,8 +215,8 @@ export function EditorToolbar({
         {/* Inline formatting */}
         <button
           type="button"
-          title="Bold (Ctrl+B)"
-          aria-label="Bold"
+          title={t('toolbar.boldTitle')}
+          aria-label={t('toolbar.bold')}
           className={btnClass()}
           onClick={() => onWrap('**', '**', 'bold')}
         >
@@ -222,8 +224,8 @@ export function EditorToolbar({
         </button>
         <button
           type="button"
-          title="Italic (Ctrl+I)"
-          aria-label="Italic"
+          title={t('toolbar.italicTitle')}
+          aria-label={t('toolbar.italic')}
           className={btnClass()}
           onClick={() => onWrap('*', '*', 'italic')}
         >
@@ -231,8 +233,8 @@ export function EditorToolbar({
         </button>
         <button
           type="button"
-          title="Strikethrough"
-          aria-label="Strikethrough"
+          title={t('toolbar.strikethrough')}
+          aria-label={t('toolbar.strikethrough')}
           className={btnClass()}
           onClick={() => onWrap('~~', '~~', 'text')}
         >
@@ -240,8 +242,8 @@ export function EditorToolbar({
         </button>
         <button
           type="button"
-          title="Highlight"
-          aria-label="Highlight"
+          title={t('toolbar.highlight')}
+          aria-label={t('toolbar.highlight')}
           className={btnClass()}
           onClick={() => onWrap('==', '==', 'highlight')}
         >
@@ -249,8 +251,8 @@ export function EditorToolbar({
         </button>
         <button
           type="button"
-          title="Inline code"
-          aria-label="Inline code"
+          title={t('toolbar.inlineCode')}
+          aria-label={t('toolbar.inlineCode')}
           className={btnClass()}
           onClick={() => onWrap('`', '`', 'code')}
         >
@@ -262,8 +264,8 @@ export function EditorToolbar({
         {/* Lists & quote */}
         <button
           type="button"
-          title="Bullet list"
-          aria-label="Bullet list"
+          title={t('toolbar.bulletList')}
+          aria-label={t('toolbar.bulletList')}
           aria-pressed={active.inBulletList}
           className={btnClass(active.inBulletList)}
           onClick={() => onPrefixLine('- ')}
@@ -272,8 +274,8 @@ export function EditorToolbar({
         </button>
         <button
           type="button"
-          title="Numbered list"
-          aria-label="Numbered list"
+          title={t('toolbar.numberedList')}
+          aria-label={t('toolbar.numberedList')}
           aria-pressed={active.inOrderedList}
           className={btnClass(active.inOrderedList)}
           onClick={() => onPrefixLine('1. ')}
@@ -282,8 +284,8 @@ export function EditorToolbar({
         </button>
         <button
           type="button"
-          title="Task checkbox"
-          aria-label="Task checkbox"
+          title={t('toolbar.taskCheckbox')}
+          aria-label={t('toolbar.taskCheckbox')}
           aria-pressed={active.inTaskList}
           className={btnClass(active.inTaskList)}
           onClick={() => onPrefixLine('- [ ] ')}
@@ -292,8 +294,8 @@ export function EditorToolbar({
         </button>
         <button
           type="button"
-          title="Blockquote"
-          aria-label="Blockquote"
+          title={t('toolbar.blockquote')}
+          aria-label={t('toolbar.blockquote')}
           aria-pressed={active.inQuote}
           className={btnClass(active.inQuote)}
           onClick={() => onPrefixLine('> ')}
@@ -306,8 +308,8 @@ export function EditorToolbar({
         {/* Links & Images */}
         <button
           type="button"
-          title="Wikilink"
-          aria-label="Wikilink"
+          title={t('toolbar.wikilink')}
+          aria-label={t('toolbar.wikilink')}
           className={btnClass()}
           onClick={() => onWrap('[[', ']]', 'Note')}
         >
@@ -315,8 +317,8 @@ export function EditorToolbar({
         </button>
         <button
           type="button"
-          title="External link"
-          aria-label="External link"
+          title={t('toolbar.externalLink')}
+          aria-label={t('toolbar.externalLink')}
           className={btnClass()}
           onClick={() => onWrap('[', '](https://)', 'label')}
         >
@@ -327,8 +329,8 @@ export function EditorToolbar({
         <div className="relative">
           <button
             type="button"
-            title="Image"
-            aria-label="Image"
+            title={t('toolbar.image')}
+            aria-label={t('toolbar.image')}
             aria-expanded={openMenu === 'image'}
             className={`${btnClass(openMenu === 'image')} gap-0.5 px-1.5`}
             onClick={() => {
@@ -343,7 +345,7 @@ export function EditorToolbar({
             ref={fileInputRef}
             type="file"
             accept="image/*"
-            aria-label="Upload image file"
+            aria-label={t('toolbar.uploadImageAria')}
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
@@ -370,7 +372,7 @@ export function EditorToolbar({
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <Upload size={13} style={{ color: 'var(--text-muted)' }} />
-                  <span>Upload image...</span>
+                  <span>{t('toolbar.uploadImage')}</span>
                 </button>
               )}
               <button
@@ -382,7 +384,7 @@ export function EditorToolbar({
                 }}
               >
                 <ExternalLink size={13} style={{ color: 'var(--text-muted)' }} />
-                <span>Insert from URL</span>
+                <span>{t('toolbar.insertFromUrl')}</span>
               </button>
 
               {availableImages.length > 0 && (
@@ -396,8 +398,8 @@ export function EditorToolbar({
                     type="text"
                     value={imageFilter}
                     onChange={(e) => setImageFilter(e.target.value)}
-                    placeholder="Filter vault images..."
-                    aria-label="Filter vault images"
+                    placeholder={t('toolbar.filterVaultImages')}
+                    aria-label={t('toolbar.filterVaultImagesAria')}
                     className="mb-1 w-full rounded-md border px-2 py-1 text-[11px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     style={{
                       background: 'var(--bg-base)',
@@ -408,7 +410,7 @@ export function EditorToolbar({
                   <div className="max-h-40 overflow-y-auto">
                     {filteredImages.length === 0 ? (
                       <div className="px-2 py-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                        No matching images.
+                        {t('toolbar.noMatchingImages')}
                       </div>
                     ) : (
                       filteredImages.map((imgPath) => {
@@ -441,8 +443,8 @@ export function EditorToolbar({
         <div className="relative">
           <button
             type="button"
-            title="Insert block"
-            aria-label="Insert block"
+            title={t('toolbar.insertBlock')}
+            aria-label={t('toolbar.insertBlock')}
             aria-expanded={openMenu === 'insert'}
             className={`${btnClass(openMenu === 'insert' || active.inCodeBlock)} gap-0.5 px-1.5`}
             onClick={() => toggleMenu('insert')}
@@ -468,7 +470,7 @@ export function EditorToolbar({
                 }}
               >
                 <Table2 size={13} style={{ color: 'var(--text-muted)' }} />
-                <span>Table</span>
+                <span>{t('toolbar.table')}</span>
               </button>
               <button
                 type="button"
@@ -479,7 +481,7 @@ export function EditorToolbar({
                 }}
               >
                 <Info size={13} style={{ color: 'var(--text-muted)' }} />
-                <span>Callout</span>
+                <span>{t('toolbar.callout')}</span>
               </button>
               <button
                 type="button"
@@ -490,7 +492,7 @@ export function EditorToolbar({
                 }}
               >
                 <GitBranch size={13} style={{ color: 'var(--text-muted)' }} />
-                <span>Mermaid diagram</span>
+                <span>{t('toolbar.mermaidDiagram')}</span>
               </button>
               <button
                 type="button"
@@ -501,7 +503,7 @@ export function EditorToolbar({
                 }}
               >
                 <Sigma size={13} style={{ color: 'var(--text-muted)' }} />
-                <span>Math block</span>
+                <span>{t('toolbar.mathBlock')}</span>
               </button>
               <button
                 type="button"
@@ -512,7 +514,7 @@ export function EditorToolbar({
                 }}
               >
                 <Minus size={13} style={{ color: 'var(--text-muted)' }} />
-                <span>Divider</span>
+                <span>{t('toolbar.divider')}</span>
               </button>
 
               <div
@@ -528,7 +530,7 @@ export function EditorToolbar({
                   }}
                 >
                   <FileCode2 size={13} style={{ color: 'var(--text-muted)' }} />
-                  <span>Code block (plain)</span>
+                  <span>{t('toolbar.codeBlockPlain')}</span>
                 </button>
                 <div className="flex flex-wrap gap-1 px-2 py-1">
                   {CODE_LANGUAGES.map((lang) => (
@@ -559,8 +561,8 @@ export function EditorToolbar({
 
         <button
           type="button"
-          title="Find (Ctrl+F)"
-          aria-label="Find"
+          title={t('toolbar.findTitle')}
+          aria-label={t('toolbar.find')}
           className={btnClass()}
           onClick={onFind}
         >
@@ -572,8 +574,8 @@ export function EditorToolbar({
       <button
         type="button"
         onClick={onToggleLivePreview}
-        title="Toggle Live Preview (hides Markdown syntax on inactive lines)"
-        aria-label="Toggle Live Preview"
+        title={t('toolbar.toggleLivePreviewTitle')}
+        aria-label={t('toolbar.toggleLivePreview')}
         aria-pressed={livePreview}
         className="flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors"
         style={{
@@ -583,7 +585,7 @@ export function EditorToolbar({
         }}
       >
         <Sparkles size={11} />
-        {livePreview ? 'Live' : 'Source'}
+        {livePreview ? t('toolbar.live') : t('toolbar.source')}
       </button>
     </div>
   );

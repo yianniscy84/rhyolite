@@ -3,6 +3,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useTranslation } from 'react-i18next';
 import {
   Archive,
+  Check,
   FolderCog,
   Keyboard,
   Monitor,
@@ -21,7 +22,6 @@ import { api } from '../api';
 import { SUPPORTED_LANGUAGES } from '../i18n';
 import type { AuthRole, AuthStatus, TemplateItem } from '../types';
 import {
-  APP_VERSION,
   THEME_PALETTES,
   resolveTheme,
   type EditorFontFamily,
@@ -388,63 +388,110 @@ export function SettingsModal({
                     </Select>
                   </Field>
 
-                  <div>
-                    <div className="mb-2 font-medium" style={{ color: 'var(--text-primary)' }}>
-                      {t('settings.appearance.theme')}
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      {themeOptions.map(({ value, label, Icon }) => {
-                        const active = settings.theme === value;
-                        return (
-                          <button
-                            key={value}
-                            type="button"
-                            onClick={() => onUpdate({ theme: value })}
-                            className="flex items-center justify-center gap-2 rounded-lg border py-2.5 text-xs font-medium transition-colors"
-                            style={{
-                              background: active ? 'var(--accent-surface)' : 'var(--bg-base)',
-                              borderColor: active ? 'var(--accent)' : 'var(--border)',
-                              color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                            }}
-                          >
-                            <Icon size={14} />
-                            <span>{label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                  {/* Segmented Light / Dark / System switcher */}
+                  <div
+                    className="inline-flex rounded-lg border p-1"
+                    style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+                  >
+                    {themeOptions.map(({ value, label, Icon }) => {
+                      const active = settings.theme === value;
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onUpdate({ theme: value })}
+                          className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+                          style={{
+                            background: active ? 'var(--bg-sidebar)' : undefined,
+                            color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+                            boxShadow: active ? '0 1px 2px rgba(0,0,0,0.12)' : undefined,
+                          }}
+                        >
+                          <Icon size={13} />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  <div>
-                    <div className="mb-2 font-medium" style={{ color: 'var(--text-primary)' }}>
-                      {t('settings.appearance.palette')}
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      {THEME_PALETTES.map((p) => {
-                        const active = settings.palette === p.id;
-                        const swatch =
-                          resolveTheme(settings.theme) === 'dark' ? p.darkSwatch : p.lightSwatch;
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => onUpdate({ palette: p.id })}
-                            className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors"
-                            style={{
-                              background: active ? 'var(--accent-surface)' : 'var(--bg-base)',
-                              borderColor: active ? 'var(--accent)' : 'var(--border)',
-                              color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                            }}
+                  {/* Visual Theme Cards (Securo-style mini UI preview) */}
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {THEME_PALETTES.map((p) => {
+                      const active = settings.palette === p.id;
+                      const isDark = resolveTheme(settings.theme) === 'dark';
+                      const accent = isDark ? p.darkSwatch : p.lightSwatch;
+                      const cardBg = isDark ? '#14161f' : '#ffffff';
+                      const shellBg = isDark ? '#0e1017' : '#f8fafc';
+                      const railBg = isDark ? '#161822' : '#f1f5f9';
+                      const lineStrong = isDark ? '#e2e8f0' : '#1e293b';
+                      const lineMuted = isDark ? '#64748b' : '#94a3b8';
+                      const shellBorder = isDark ? '#272a3a' : '#e2e8f0';
+                      const paletteLabel = t(`settings.appearance.palettes.${p.id}`, p.label);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          aria-label={paletteLabel}
+                          aria-pressed={active}
+                          onClick={() => onUpdate({ palette: p.id })}
+                          className="group flex flex-col gap-2.5 rounded-xl border p-2.5 text-left transition-all"
+                          style={{
+                            background: 'var(--bg-base)',
+                            borderColor: active ? accent : 'var(--border)',
+                            boxShadow: active ? `0 0 0 1px ${accent}` : undefined,
+                          }}
+                        >
+                          {/* Mini UI preview */}
+                          <div
+                            className="flex h-20 w-full gap-1.5 overflow-hidden rounded-lg border p-1.5"
+                            style={{ background: shellBg, borderColor: shellBorder }}
                           >
-                            <span
-                              className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/10"
-                              style={{ background: swatch }}
+                            <div
+                              className="h-full w-4 shrink-0 rounded-md"
+                              style={{ background: railBg, border: `1px solid ${shellBorder}` }}
                             />
-                            <span>{p.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                            <div
+                              className="flex flex-1 flex-col justify-between rounded-md p-2"
+                              style={{ background: cardBg, border: `1px solid ${shellBorder}` }}
+                            >
+                              <div className="space-y-1.5">
+                                <div
+                                  className="h-1.5 w-3/4 rounded-full"
+                                  style={{ background: lineStrong }}
+                                />
+                                <div
+                                  className="h-1 w-1/2 rounded-full opacity-70"
+                                  style={{ background: lineMuted }}
+                                />
+                              </div>
+                              <div className="flex items-end justify-between gap-2">
+                                <div
+                                  className="h-2.5 w-8 rounded-full"
+                                  style={{ background: accent }}
+                                />
+                                <div className="flex items-end gap-0.5">
+                                  <span className="h-1.5 w-1 rounded-sm opacity-40" style={{ background: accent }} />
+                                  <span className="h-2.5 w-1 rounded-sm opacity-60" style={{ background: accent }} />
+                                  <span className="h-2 w-1 rounded-sm opacity-80" style={{ background: accent }} />
+                                  <span className="h-3.5 w-1 rounded-sm" style={{ background: accent }} />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between px-0.5">
+                            <span
+                              className="text-xs font-medium"
+                              style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+                            >
+                              {paletteLabel}
+                            </span>
+                            {active && <Check size={13} style={{ color: accent }} />}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <div>
@@ -624,8 +671,8 @@ export function SettingsModal({
                           onUpdate({ tabSize: Number(e.target.value) === 4 ? 4 : 2 })
                         }
                       >
-                        <option value={2}>2 spaces</option>
-                        <option value={4}>4 spaces</option>
+                        <option value={2}>{t('settings.editor.spaces', { count: 2 })}</option>
+                        <option value={4}>{t('settings.editor.spaces', { count: 4 })}</option>
                       </Select>
                     </div>
 
@@ -747,9 +794,6 @@ export function SettingsModal({
             <Button variant="ghost" disabled={readOnly} onClick={onReset}>
               <RotateCcw size={12} /> {t('common.resetDefaults')}
             </Button>
-            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Rhyolite v{APP_VERSION}
-            </span>
           </div>
           <Button variant="primary" onClick={onClose}>
             {t('common.done')}

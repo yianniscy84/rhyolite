@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../../api';
 import type {
   ConsistencyReport,
@@ -80,6 +80,10 @@ export function MaintenanceTab({
 
   const [integrity, setIntegrity] = useState<IntegrityReport | null>(null);
   const [integrityBusy, setIntegrityBusy] = useState(false);
+  const [trashingPath, setTrashingPath] = useState<string | null>(null);
+  const [confirmTrashAll, setConfirmTrashAll] = useState(false);
+  const [trashAllBusy, setTrashAllBusy] = useState(false);
+  const [trashAttNotice, setTrashAttNotice] = useState<{ text: string; isError?: boolean } | null>(null);
 
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -188,6 +192,82 @@ export function MaintenanceTab({
       setActionError(err instanceof Error ? err.message : t('settings.maintenance.actionError'));
     } finally {
       setIntegrityBusy(false);
+    }
+  };
+
+  const handleTrashAttachment = async (path: string) => {
+    setTrashingPath(path);
+    setActionError(null);
+    setTrashAttNotice(null);
+    const fileName = path.split('/').pop() ?? path;
+    const removeFromList = () =>
+      setConsistency((prev) =>
+        prev
+          ? {
+              ...prev,
+              orphaned_attachments_count: Math.max(0, prev.orphaned_attachments_count - 1),
+              orphaned_attachments: prev.orphaned_attachments.filter((a) => a.path !== path),
+            }
+          : prev,
+      );
+    try {
+      await api.trashMaintenanceAttachment(path);
+      removeFromList();
+      setTrashAttNotice({
+        text: t('settings.maintenance.movedAttachmentToTrash', { name: fileName }),
+      });
+      loadInfo();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('settings.maintenance.actionError');
+      if (msg.toLowerCase().includes('not found')) {
+        removeFromList();
+        setTrashAttNotice({
+          text: t('settings.maintenance.attachmentAlreadyMoved', { name: fileName }),
+        });
+        loadInfo();
+        return;
+      }
+      setTrashAttNotice({ text: msg, isError: true });
+    } finally {
+      setTrashingPath(null);
+    }
+  };
+
+  const handleTrashAllAttachments = async () => {
+    if (!consistency || consistency.orphaned_attachments.length === 0) return;
+    setTrashAllBusy(true);
+    setTrashAttNotice(null);
+    setActionError(null);
+    try {
+      const paths = consistency.orphaned_attachments.map((a) => a.path);
+      const res = await api.trashMaintenanceAttachments(paths);
+      const remaining = Math.max(0, consistency.orphaned_attachments_count - res.trashed_count);
+      const trashedSet = new Set(res.trashed);
+      setConsistency((prev) =>
+        prev
+          ? {
+              ...prev,
+              orphaned_attachments_count: Math.max(0, prev.orphaned_attachments_count - res.trashed_count),
+              orphaned_attachments: prev.orphaned_attachments.filter((a) => !trashedSet.has(a.path)),
+            }
+          : prev,
+      );
+      setConfirmTrashAll(false);
+      setTrashAttNotice({
+        text: t('settings.maintenance.movedAttachmentsToTrash', { count: res.trashed_count }),
+      });
+      loadInfo();
+      if (remaining > 0) {
+        const refreshed = await api.checkVaultConsistency();
+        setConsistency(refreshed);
+      }
+    } catch (err) {
+      setTrashAttNotice({
+        text: err instanceof Error ? err.message : t('settings.maintenance.actionError'),
+        isError: true,
+      });
+    } finally {
+      setTrashAllBusy(false);
     }
   };
 
@@ -780,11 +860,60 @@ export function MaintenanceTab({
                     </div>
                   )}
 
-                  {consistency.orphaned_attachments_count > 0 && (
+                  {(consistency.orphaned_attachments_count > 0 || trashAttNotice) && (
                     <div className="space-y-1">
-                      <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                        {t('settings.maintenance.orphanedAttachments')} ({consistency.orphaned_attachments_count})
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                          {t('settings.maintenance.orphanedAttachments')} ({consistency.orphaned_attachments_count})
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {trashAttNotice && (
+                            <div
+                              role="status"
+                              className="truncate text-[11px]"
+                              style={{ color: trashAttNotice.isError ? 'var(--danger)' : 'var(--accent)' }}
+                            >
+                              {trashAttNotice.text}
+                            </div>
+                          )}
+                          {!readOnly && consistency.orphaned_attachments_count > 1 && (
+                            confirmTrashAll ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={trashAllBusy}
+                                  onClick={() => setConfirmTrashAll(false)}
+                                  className="rounded px-2 py-0.5 text-[11px] transition-colors hover:bg-[var(--bg-hover)]"
+                                  style={{ color: 'var(--text-secondary)' }}
+                                >
+                                  {t('common.cancel')}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={trashAllBusy}
+                                  onClick={() => void handleTrashAllAttachments()}
+                                  className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-white disabled:opacity-50"
+                                  style={{ background: 'var(--danger)' }}
+                                >
+                                  {trashAllBusy && <RefreshCw size={10} className="animate-spin" />}
+                                  {t('settings.maintenance.confirm')}
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={trashAllBusy}
+                                onClick={() => setConfirmTrashAll(true)}
+                                className="rounded px-2 py-0.5 text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                                style={{ color: 'var(--danger)' }}
+                              >
+                                {t('settings.maintenance.moveAllToTrash')}
+                              </button>
+                            )
+                          )}
+                        </div>
                       </div>
+                      {consistency.orphaned_attachments_count > 0 && (
                       <div
                         className="max-h-32 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-md border"
                         style={{
@@ -803,15 +932,35 @@ export function MaintenanceTab({
                             >
                               {item.path}
                             </span>
-                            <span
-                              className="shrink-0 font-mono text-[11px]"
-                              style={{ color: 'var(--text-muted)' }}
-                            >
-                              {formatBytes(item.bytes)}
-                            </span>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span
+                                className="font-mono text-[11px]"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                {formatBytes(item.bytes)}
+                              </span>
+                              {!readOnly && (
+                                <button
+                                  type="button"
+                                  aria-label={t('settings.maintenance.movePathToTrash', { path: item.path })}
+                                  title={t('settings.maintenance.moveToTrash')}
+                                  disabled={trashingPath === item.path}
+                                  onClick={() => void handleTrashAttachment(item.path)}
+                                  className="rounded p-1 transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--danger)] disabled:opacity-40"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  {trashingPath === item.path ? (
+                                    <RefreshCw size={12} className="animate-spin" />
+                                  ) : (
+                                    <Trash2 size={12} />
+                                  )}
+                                </button>
+                              )}
+                            </div>
                           </div>
                         ))}
                       </div>
+                      )}
                     </div>
                   )}
 

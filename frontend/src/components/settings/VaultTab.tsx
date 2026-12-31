@@ -39,10 +39,10 @@ export function VaultTab({
     setSampleNotice(null);
     try {
       const res = await api.createSampleVault();
-      setSampleNotice({ text: `Created sample vault "${res.active}".` });
+      setSampleNotice({ text: t('settings.vault.sampleCreated', { name: res.active }) });
       onReindex();
     } catch {
-      setSampleNotice({ text: 'Failed to create sample vault.', isError: true });
+      setSampleNotice({ text: t('settings.vault.sampleCreateFailed'), isError: true });
     } finally {
       setSampleBusy(false);
     }
@@ -150,11 +150,9 @@ export function VaultTab({
         </Field>
         <SwitchRow
           label={t('settings.vault.hideAttachmentsFolder')}
-          description={
-            <>
-              Hide <code>{settings.attachmentsFolder || DEFAULT_SETTINGS.attachmentsFolder}/</code> from the Files sidebar
-            </>
-          }
+          description={t('settings.vault.hideAttachmentsFolderHint', {
+            folder: settings.attachmentsFolder || DEFAULT_SETTINGS.attachmentsFolder,
+          })}
           checked={settings.hideAttachmentsFolder}
           disabled={readOnly}
           onCheckedChange={(checked) => onUpdate({ hideAttachmentsFolder: checked })}
@@ -218,7 +216,7 @@ export function VaultTab({
                   <button
                     type="button"
                     onClick={() => handleRemoveIgnoredFolder(folder)}
-                    aria-label={`Remove ignored folder ${folder}`}
+                    aria-label={t('settings.vault.removeIgnoredFolder', { folder })}
                     className="rounded p-0.5 transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]"
                   >
                     <X size={11} />

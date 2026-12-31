@@ -44,10 +44,10 @@ export function TrashTab({ readOnly, onReindex, onCountChange }: TrashTabProps) 
       const next = trashItems.filter((it) => it.name !== name);
       setTrashItems(next);
       onCountChange?.(next.length);
-      setTrashNotice(`Restored ${res.restored}`);
+      setTrashNotice(t('settings.vault.trashRestored', { path: res.restored }));
       onReindex();
     } catch {
-      setTrashNotice('Failed to restore item.');
+      setTrashNotice(t('settings.vault.trashRestoreFailed'));
     } finally {
       setTrashBusy(false);
     }
@@ -60,9 +60,9 @@ export function TrashTab({ readOnly, onReindex, onCountChange }: TrashTabProps) 
       await api.emptyTrash();
       setTrashItems([]);
       onCountChange?.(0);
-      setTrashNotice('Trash emptied.');
+      setTrashNotice(t('settings.vault.trashEmptied'));
     } catch {
-      setTrashNotice('Failed to empty trash.');
+      setTrashNotice(t('settings.vault.trashEmptyFailed'));
     } finally {
       setTrashBusy(false);
     }
@@ -85,7 +85,7 @@ export function TrashTab({ readOnly, onReindex, onCountChange }: TrashTabProps) 
             </span>
           </div>
           <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            Deleted notes and folders are kept in <code>.trash/</code> so you can restore them.
+            {t('settings.vault.trashHint', { folder: '.trash' })}
           </div>
         </div>
         {!readOnly && trashItems.length > 0 && (
@@ -124,13 +124,13 @@ export function TrashTab({ readOnly, onReindex, onCountChange }: TrashTabProps) 
               {!readOnly && (
                 <button
                   type="button"
-                  aria-label={`Restore ${item.display_path}`}
+                  aria-label={t('settings.vault.trashRestoreAria', { path: item.display_path })}
                   disabled={trashBusy}
                   onClick={() => void handleRestoreTrash(item.name)}
                   className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-1 text-[11px] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
                   style={{ color: 'var(--accent)' }}
                 >
-                  <Undo2 size={11} /> Restore
+                  <Undo2 size={11} /> {t('common.restore')}
                 </button>
               )}
             </div>
