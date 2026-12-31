@@ -407,5 +407,8 @@
     "toggleLivePreviewTitle": "Toggle Live Preview (hides Markdown syntax on inactive lines)",
     "live": "Live",
     "source": "Source"
+  },
+  "statusBar": {
+    "savedAt": "Saved {{time}}"
   }
 }
