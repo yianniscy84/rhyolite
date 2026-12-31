@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CheckCircle2, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../../api';
 import type {
   ConsistencyReport,
@@ -51,6 +51,17 @@ function formatDate(timestamp: number | null, locale?: string): string {
   });
 }
 
+/** Build the path for a missing note in the source note's folder. */
+function missingNotePath(source: string, target: string): string | null {
+  const raw = target.replace(/\\/g, '/').trim();
+  const cleaned = raw.replace(/^\/+|\/+$/g, '').replace(/\.md$/i, '').trim();
+  if (!cleaned) return null;
+  if (cleaned.split('/').some((part) => !part || part === '.' || part === '..')) return null;
+  const slash = source.lastIndexOf('/');
+  const folder = slash === -1 ? '' : source.slice(0, slash);
+  return `${folder ? `${folder}/` : ''}${cleaned}.md`;
+}
+
 export function MaintenanceTab({
   noteCount,
   authUser,
@@ -84,6 +95,8 @@ export function MaintenanceTab({
   const [confirmTrashAll, setConfirmTrashAll] = useState(false);
   const [trashAllBusy, setTrashAllBusy] = useState(false);
   const [trashAttNotice, setTrashAttNotice] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [creatingLinkKey, setCreatingLinkKey] = useState<string | null>(null);
+  const [brokenLinkNotice, setBrokenLinkNotice] = useState<{ text: string; isError?: boolean } | null>(null);
 
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -192,6 +205,52 @@ export function MaintenanceTab({
       setActionError(err instanceof Error ? err.message : t('settings.maintenance.actionError'));
     } finally {
       setIntegrityBusy(false);
+    }
+  };
+
+  const handleCreateMissingNote = async (source: string, target: string) => {
+    const key = `${source}::${target}`;
+    const path = missingNotePath(source, target);
+    if (!path) {
+      setBrokenLinkNotice({
+        text: t('settings.maintenance.invalidLinkTarget', { target }),
+        isError: true,
+      });
+      return;
+    }
+    setCreatingLinkKey(key);
+    setBrokenLinkNotice(null);
+    setActionError(null);
+    try {
+      const title = path.split('/').pop()?.replace(/\.md$/i, '') ?? target;
+      const created = await api.createNote(path, `# ${title}\n\n`);
+      setConsistency((prev) =>
+        prev
+          ? {
+              ...prev,
+              broken_links_count: Math.max(0, prev.broken_links_count - 1),
+              broken_links: prev.broken_links.filter(
+                (item) => !(item.source === source && item.target === target),
+              ),
+            }
+          : prev,
+      );
+      setBrokenLinkNotice({
+        text: t('settings.maintenance.createdNote', { path: created.path }),
+      });
+      onReindex();
+      if (onOpenNote) onOpenNote(created.path);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('settings.maintenance.actionError');
+      const isCollision = msg.toLowerCase().includes('already exists');
+      setBrokenLinkNotice({
+        text: isCollision
+          ? t('settings.maintenance.noteExists', { path })
+          : t('settings.maintenance.createNoteFailed', { error: msg }),
+        isError: true,
+      });
+    } finally {
+      setCreatingLinkKey(null);
     }
   };
 
@@ -719,6 +778,17 @@ export function MaintenanceTab({
               className="space-y-2.5 border-t pt-3"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
+              {brokenLinkNotice && (
+                <div
+                  role={brokenLinkNotice.isError ? 'alert' : 'status'}
+                  className="truncate text-[11px]"
+                  style={{
+                    color: brokenLinkNotice.isError ? 'var(--danger)' : 'var(--accent)',
+                  }}
+                >
+                  {brokenLinkNotice.text}
+                </div>
+              )}
               {totalConsistencyIssues === 0 ? (
                 <div
                   className="flex items-center gap-2 text-[11px]"
@@ -741,20 +811,48 @@ export function MaintenanceTab({
                           borderColor: 'var(--border-subtle)',
                         }}
                       >
-                        {consistency.broken_links.map((item, i) => (
-                          <div
-                            key={`${item.source}-${item.target}-${i}`}
-                            className="flex items-center justify-between gap-2 px-2.5 py-1"
-                          >
-                            {renderNoteLink(item.source)}
-                            <span
-                              className="shrink-0 font-mono"
-                              style={{ color: 'var(--warning)' }}
+                        {consistency.broken_links.map((item, i) => {
+                          const key = `${item.source}::${item.target}`;
+                          const creating = creatingLinkKey === key;
+                          return (
+                            <div
+                              key={`${item.source}-${item.target}-${i}`}
+                              className="flex items-center justify-between gap-2 px-2.5 py-1"
                             >
-                              [[{item.target}]]
-                            </span>
-                          </div>
-                        ))}
+                              {renderNoteLink(item.source)}
+                              <div className="flex shrink-0 items-center gap-2">
+                                <span className="font-mono" style={{ color: 'var(--warning)' }}>
+                                  [[{item.target}]]
+                                </span>
+                                {!readOnly && (
+                                  <button
+                                    type="button"
+                                    disabled={creating}
+                                    aria-label={t('settings.maintenance.createNoteAria', {
+                                      target: item.target,
+                                    })}
+                                    title={t('settings.maintenance.createNote')}
+                                    onClick={() =>
+                                      void handleCreateMissingNote(item.source, item.target)
+                                    }
+                                    className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                                    style={{
+                                      borderColor: 'var(--border-subtle)',
+                                      color: 'var(--text-secondary)',
+                                    }}
+                                  >
+                                    {creating ? (
+                                      <RefreshCw size={10} className="animate-spin" />
+                                    ) : (
+                                      <Plus size={10} />
+                                    )}
+                                    {t('settings.maintenance.createNote')}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
