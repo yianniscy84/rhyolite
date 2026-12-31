@@ -16,6 +16,7 @@ const GROUPS: Array<{
     titleKey: 'shortcutHelp.groups.navigation',
     items: [
       { keys: ['Ctrl', 'K'], descKey: 'shortcuts.quickSwitcher' },
+      { keys: ['Ctrl', 'Shift', 'T'], descKey: 'shortcuts.reopenClosedTab' },
       { keys: ['Ctrl', ','], descKey: 'shortcuts.settings' },
       { keys: ['?'], descKey: 'shortcutHelp.openHelp' },
     ],

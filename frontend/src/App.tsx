@@ -56,6 +56,7 @@ import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
 import { formatClockTime } from './utils/time';
 import { clearRecentNotes, loadRecentNotes, recordRecentNote } from './utils/recentNotes';
+import { TAB_DRAG_TYPE, pushClosedTab, reorderTabs } from './utils/tabOrder';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { setAppLanguage } from './i18n';
 import { IconToggle } from './components/ui/icon-toggle';
@@ -190,6 +191,7 @@ export default function App() {
   }, []);
 
   const [openTabs, setOpenTabs] = useState<string[]>([]);
+  const closedTabsRef = useRef<string[]>([]);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [cursorPos, setCursorPos] = useState<{ line: number; col: number }>({ line: 1, col: 1 });
@@ -503,6 +505,14 @@ export default function App() {
     [activeVault, syncUrl, rememberRecentNote],
   );
 
+  const handleReopenClosedTab = useCallback(() => {
+    const stack = closedTabsRef.current;
+    if (stack.length === 0) return;
+    const path = stack[stack.length - 1];
+    closedTabsRef.current = stack.slice(0, -1);
+    void openNote(path);
+  }, [openNote]);
+
   const flushSave = useCallback(
     async (pathOverride?: string, contentOverride?: string, force = false) => {
       const targetPath = pathOverride ?? latestPathRef.current;
@@ -727,6 +737,9 @@ export default function App() {
       } else if (!typing && e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         setShortcutHelpOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        handleReopenClosedTab();
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSwitcherOpen((prev) => !prev);
@@ -754,7 +767,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [flushSave, rightOpen]);
+  }, [flushSave, handleReopenClosedTab, rightOpen]);
 
   // Debounced search
   useEffect(() => {
@@ -1444,6 +1457,7 @@ export default function App() {
 
   const handleCloseTab = useCallback(
     (tabPath: string) => {
+      closedTabsRef.current = pushClosedTab(closedTabsRef.current, tabPath);
       setOpenTabs((prev) => {
         const idx = prev.indexOf(tabPath);
         const next = prev.filter((p) => p !== tabPath);
@@ -2537,6 +2551,24 @@ export default function App() {
               return (
                 <div
                   key={tabPath}
+                  draggable
+                  title={t('app.tabDragHint')}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(TAB_DRAG_TYPE, tabPath);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => {
+                    if (Array.from(e.dataTransfer.types ?? []).includes(TAB_DRAG_TYPE)) {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                    }
+                  }}
+                  onDrop={(e) => {
+                    const dragged = e.dataTransfer.getData(TAB_DRAG_TYPE);
+                    if (!dragged) return;
+                    e.preventDefault();
+                    setOpenTabs((prev) => reorderTabs(prev, dragged, tabPath));
+                  }}
                   data-tab-path={tabPath}
                   data-unsaved={
                     isActive && (saveState === 'dirty' || saveState === 'saving') ? 'true' : undefined
