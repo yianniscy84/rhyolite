@@ -10,7 +10,7 @@ import {
   type SimulationLinkDatum,
   type SimulationNodeDatum,
 } from 'd3-force';
-import { Globe, Maximize2, Tag, Target } from 'lucide-react';
+import { Globe, Maximize2, Search, Tag, Target, X } from 'lucide-react';
 import { api } from '../api';
 import type { GraphData } from '../types';
 
@@ -75,7 +75,14 @@ export function GraphView({ activePath, onSelectNote, theme }: GraphViewProps) {
   const [showOrphans, setShowOrphans] = useState(true);
   const [showLabels, setShowLabels] = useState<'auto' | 'all' | 'off'>('auto');
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const [graphQuery, setGraphQuery] = useState('');
   const [data, setData] = useState<GraphData>({ nodes: [], edges: [] });
+
+  const matchedNodes = useMemo(() => {
+    const q = graphQuery.trim().toLowerCase();
+    if (!q) return [];
+    return data.nodes.filter((n) => n.title.toLowerCase().includes(q)).slice(0, 6);
+  }, [data.nodes, graphQuery]);
 
   onSelectNoteRef.current = onSelectNote;
   activePathRef.current = activePath;
@@ -545,7 +552,61 @@ export function GraphView({ activePath, onSelectNote, theme }: GraphViewProps) {
         >
           <Maximize2 size={12} />
         </button>
+        <span className="mx-0.5 h-4 w-px" style={{ background: 'var(--border)' }} />
+        <div
+          className="flex items-center gap-1 rounded-lg border px-2 py-0.5 focus-within:border-[var(--accent)]"
+          style={{ background: 'var(--bg-base)', borderColor: 'var(--border-subtle)' }}
+        >
+          <Search size={11} style={{ color: 'var(--text-muted)' }} />
+          <input
+            type="text"
+            value={graphQuery}
+            onChange={(e) => setGraphQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && matchedNodes[0]) {
+                e.preventDefault();
+                onSelectNote(matchedNodes[0].id);
+              }
+            }}
+            placeholder="Find node..."
+            className="w-24 bg-transparent text-[11px] outline-none sm:w-32"
+            style={{ color: 'var(--text-primary)' }}
+          />
+          {graphQuery && (
+            <button
+              type="button"
+              aria-label="Clear graph search"
+              onClick={() => setGraphQuery('')}
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X size={11} />
+            </button>
+          )}
+        </div>
       </div>
+
+      {matchedNodes.length > 0 && (
+        <div
+          className="absolute left-4 top-16 z-10 flex flex-wrap gap-1 rounded-xl border p-1.5 text-[11px]"
+          style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
+        >
+          {matchedNodes.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              onClick={() => onSelectNote(n.id)}
+              className="rounded-md border px-2 py-0.5 transition-colors hover:border-[var(--accent)]"
+              style={{
+                background: 'var(--bg-elevated)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {n.title}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Folder color legend */}
       {groups.length > 1 && (

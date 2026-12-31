@@ -96,10 +96,23 @@ export interface HealthInfo {
   last_indexed?: number;
 }
 
+export type AuthRole = 'admin' | 'member';
+
+export interface AuthUser {
+  username: string;
+  role: AuthRole;
+  vault_dir?: string;
+  created_at: number | null;
+}
+
 export interface AuthStatus {
   enabled: boolean;
   authenticated: boolean;
   username: string | null;
+  role?: AuthRole | null;
+  needs_setup?: boolean;
+  has_account?: boolean;
+  allow_registration?: boolean;
   read_only?: boolean;
 }
 
@@ -119,6 +132,14 @@ export interface VaultsResponse {
   active: string;
   vaults: VaultItem[];
   hidden_vaults?: string[];
+}
+
+export interface TrashItem {
+  name: string;
+  display_path: string;
+  type: 'file' | 'folder';
+  size: number;
+  deleted_at: number;
 }
 
 export type ViewMode = 'edit' | 'split' | 'preview';

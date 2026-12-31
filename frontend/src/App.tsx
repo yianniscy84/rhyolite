@@ -20,6 +20,8 @@ import {
   PanelLeft,
   PanelRight,
   PenLine,
+  Pin,
+  PinOff,
   RefreshCw,
   Search,
   Settings,
@@ -67,6 +69,18 @@ type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 
 const LS_LEFT_WIDTH = 'rhyolite_left_width';
 const LS_RIGHT_WIDTH = 'rhyolite_right_width';
+const LS_PINNED_NOTES = 'rhyolite_pinned_notes';
+const LS_RECENT_NOTES = 'rhyolite_recent_notes';
+
+function loadStoredList(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 function loadStoredWidth(key: string, fallback: number, min: number, max: number): number {
   try {
@@ -105,8 +119,11 @@ export default function App() {
 
   const [authReady, setAuthReady] = useState(false);
   const [authEnabled, setAuthEnabled] = useState(false);
+  const [authNeedsSetup, setAuthNeedsSetup] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [authUser, setAuthUser] = useState<string | null>(null);
+  const [authRole, setAuthRole] = useState<'admin' | 'member' | null>(null);
+  const [authAllowRegistration, setAuthAllowRegistration] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
 
   const [tree, setTree] = useState<TreeNode[]>([]);
@@ -125,6 +142,22 @@ export default function App() {
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [tasksList, setTasksList] = useState<TaskItem[]>([]);
   const [showCompletedTasks, setShowCompletedTasks] = useState(false);
+  const [taskFilter, setTaskFilter] = useState('');
+  const [searchActiveIdx, setSearchActiveIdx] = useState(0);
+  const [pinnedNotes, setPinnedNotes] = useState<string[]>(() => loadStoredList(LS_PINNED_NOTES));
+  const [recentNotes, setRecentNotes] = useState<string[]>(() => loadStoredList(LS_RECENT_NOTES));
+
+  const togglePinNote = useCallback((path: string) => {
+    setPinnedNotes((prev) => {
+      const next = prev.includes(path) ? prev.filter((p) => p !== path) : [path, ...prev];
+      try {
+        localStorage.setItem(LS_PINNED_NOTES, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
 
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -310,6 +343,15 @@ export default function App() {
         setShowCalendar(false);
         setEditingTitle(false);
         setOpenTabs((prev) => (prev.includes(detail.path) ? prev : [...prev.slice(-7), detail.path]));
+        setRecentNotes((prev) => {
+          const next = [detail.path, ...prev.filter((p) => p !== detail.path)].slice(0, 5);
+          try {
+            localStorage.setItem(LS_RECENT_NOTES, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
         localStorage.setItem(LS_LAST_NOTE, detail.path);
         if (pushHistory) {
           syncUrl(activeVault, detail.path);
@@ -384,8 +426,11 @@ export default function App() {
       .then((status) => {
         if (!mounted) return;
         setAuthEnabled(status.enabled);
+        setAuthNeedsSetup(Boolean(status.needs_setup));
         setAuthenticated(status.authenticated);
         setAuthUser(status.username);
+        setAuthRole(status.role ?? null);
+        setAuthAllowRegistration(Boolean(status.allow_registration));
         setReadOnly(Boolean(status.read_only));
         if (status.read_only) {
           setViewMode('preview');
@@ -818,7 +863,7 @@ export default function App() {
   );
 
   const handleOpenWikilink = useCallback(
-    async (target: string, resolvedPath?: string) => {
+    async (target: string, resolvedPath?: string, heading?: string) => {
       // Check for duplicate titles across folders when target has no folder path
       const cleaned = target.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
       const hasSlash = cleaned.includes('/');
@@ -835,7 +880,11 @@ export default function App() {
               detail: m.folder || 'root',
               value: m.path,
             })),
-            onPick: (picked) => void openNote(picked),
+            onPick: (picked) => {
+              void openNote(picked).then(() => {
+                if (heading) window.setTimeout(() => handleJumpToHeading(heading), 80);
+              });
+            },
           });
           return;
         }
@@ -843,6 +892,9 @@ export default function App() {
 
       if (resolvedPath) {
         await openNote(resolvedPath);
+        if (heading) {
+          window.setTimeout(() => handleJumpToHeading(heading), 80);
+        }
         return;
       }
 
@@ -1100,7 +1152,7 @@ export default function App() {
   const handleJumpToHeading = useCallback((headingText: string) => {
     const preview = document.querySelector('.markdown-preview');
     if (!preview) return;
-    const headings = Array.from(preview.querySelectorAll('h1, h2, h3'));
+    const headings = Array.from(preview.querySelectorAll('h1, h2, h3, h4, h5, h6'));
     const match = headings.find(
       (h) => (h.textContent ?? '').trim().toLowerCase() === headingText.toLowerCase(),
     );
@@ -1317,15 +1369,20 @@ export default function App() {
     );
   }
 
-  if (authEnabled && !authenticated) {
+  if ((authNeedsSetup || authEnabled) && !authenticated) {
     return (
       <LoginPage
+        mode={authNeedsSetup ? 'register' : 'login'}
+        allowRegistration={authAllowRegistration}
         theme={resolvedTheme}
         onToggleTheme={() =>
           updateSettings({ theme: resolvedTheme === 'dark' ? 'light' : 'dark' })
         }
-        onSuccess={(username) => {
+        onSuccess={(username, role) => {
+          setAuthNeedsSetup(false);
+          setAuthEnabled(true);
           setAuthUser(username);
+          setAuthRole(role ?? null);
           setAuthenticated(true);
         }}
       />
@@ -1579,6 +1636,100 @@ export default function App() {
                   )}
                 </div>
 
+                {(pinnedNotes.length > 0 || recentNotes.length > 0) && (
+                  <div
+                    className="mx-2 mb-1.5 space-y-2 border-b pb-2"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    {pinnedNotes.length > 0 && (
+                      <div>
+                        <div
+                          className="mb-1 flex items-center gap-1 px-1 text-[10px] font-semibold uppercase tracking-wider"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <Pin size={10} />
+                          Pinned
+                        </div>
+                        <div className="space-y-0.5">
+                          {pinnedNotes.map((p) => {
+                            const title = p.split('/').pop()?.replace(/\.md$/i, '') ?? p;
+                            const isAct = activeNote?.path === p;
+                            return (
+                              <div key={p} className="group flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => void openNote(p)}
+                                  className="min-w-0 flex-1 truncate rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-[var(--bg-hover)]"
+                                  style={{
+                                    background: isAct ? 'var(--accent-surface)' : undefined,
+                                    color: isAct ? 'var(--accent-fg)' : 'var(--text-primary)',
+                                  }}
+                                >
+                                  {title}
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Unpin note"
+                                  aria-label={`Unpin ${title}`}
+                                  onClick={() => togglePinNote(p)}
+                                  className="rounded p-1 opacity-0 transition-opacity hover:bg-[var(--bg-hover)] group-hover:opacity-100"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  <PinOff size={11} />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {recentNotes.filter((p) => !pinnedNotes.includes(p)).length > 0 && (
+                      <div>
+                        <div
+                          className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          Recent
+                        </div>
+                        <div className="space-y-0.5">
+                          {recentNotes
+                            .filter((p) => !pinnedNotes.includes(p))
+                            .slice(0, 4)
+                            .map((p) => {
+                              const title = p.split('/').pop()?.replace(/\.md$/i, '') ?? p;
+                              const isAct = activeNote?.path === p;
+                              return (
+                                <div key={p} className="group flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => void openNote(p)}
+                                    className="min-w-0 flex-1 truncate rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-[var(--bg-hover)]"
+                                    style={{
+                                      background: isAct ? 'var(--accent-surface)' : undefined,
+                                      color: isAct ? 'var(--accent-fg)' : 'var(--text-secondary)',
+                                    }}
+                                  >
+                                    {title}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Pin note"
+                                    aria-label={`Pin ${title}`}
+                                    onClick={() => togglePinNote(p)}
+                                    className="rounded p-1 opacity-0 transition-opacity hover:bg-[var(--bg-hover)] group-hover:opacity-100"
+                                    style={{ color: 'var(--text-muted)' }}
+                                  >
+                                    <Pin size={11} />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <FileTree
                   nodes={tree}
                   activePath={activeNote?.path ?? null}
@@ -1615,8 +1766,23 @@ export default function App() {
                   <input
                     type="text"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search notes, tags, text..."
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setSearchActiveIdx(0);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setSearchActiveIdx((i) => Math.min(i + 1, Math.max(searchResults.length - 1, 0)));
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setSearchActiveIdx((i) => Math.max(i - 1, 0));
+                      } else if (e.key === 'Enter' && searchResults[searchActiveIdx]) {
+                        e.preventDefault();
+                        void openNote(searchResults[searchActiveIdx].path);
+                      }
+                    }}
+                    placeholder="Search or tag:#x, path:Tour/, has:task"
                     autoFocus
                     className="w-full bg-transparent text-xs outline-none"
                     style={{ color: 'var(--text-primary)' }}
@@ -1628,6 +1794,7 @@ export default function App() {
                       onClick={() => {
                         setSearchQuery('');
                         setSearchResults([]);
+                        setSearchActiveIdx(0);
                       }}
                       className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
                       style={{ color: 'var(--text-muted)' }}
@@ -1635,6 +1802,25 @@ export default function App() {
                       <X size={12} />
                     </button>
                   )}
+                </div>
+                <div className="mb-2 flex flex-wrap gap-1 px-0.5">
+                  {['tag:#', 'path:', 'has:task'].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() =>
+                        setSearchQuery((q) => (q.trim() ? `${q.trim()} ${chip}` : chip))
+                      }
+                      className="rounded border px-1.5 py-0.5 text-[10px] transition-colors hover:border-[var(--accent)]"
+                      style={{
+                        background: 'var(--bg-base)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      {chip}
+                    </button>
+                  ))}
                 </div>
                 {searchQuery.trim() && searchResults.length === 0 ? (
                   <p
@@ -1645,109 +1831,176 @@ export default function App() {
                   </p>
                 ) : (
                   <div className="space-y-1.5">
-                    {searchResults.map((res) => (
-                      <button
-                        key={res.path}
-                        type="button"
-                        onClick={() => void openNote(res.path)}
-                        className="w-full rounded-lg border p-2 text-left transition-colors hover:border-[var(--accent)]"
-                        style={{
-                          background: 'var(--bg-elevated)',
-                          borderColor: 'var(--border-subtle)',
-                        }}
-                      >
-                        <div className="truncate text-xs font-medium">
-                          {highlightText(res.title, searchQuery)}
-                        </div>
-                        <div
-                          className="truncate text-[10px]"
-                          style={{ color: 'var(--text-muted)' }}
+                    {searchResults.map((res, idx) => {
+                      const isSel = idx === searchActiveIdx;
+                      return (
+                        <button
+                          key={res.path}
+                          type="button"
+                          onMouseEnter={() => setSearchActiveIdx(idx)}
+                          onClick={() => void openNote(res.path)}
+                          className="w-full rounded-lg border p-2 text-left transition-colors hover:border-[var(--accent)]"
+                          style={{
+                            background: isSel ? 'var(--accent-surface)' : 'var(--bg-elevated)',
+                            borderColor: isSel ? 'var(--accent)' : 'var(--border-subtle)',
+                          }}
                         >
-                          {res.folder || 'root'}
-                        </div>
-                        {res.snippet && (
-                          <div
-                            className="mt-1 line-clamp-2 text-[11px] leading-snug"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            {highlightText(res.snippet, searchQuery)}
+                          <div className="truncate text-xs font-medium">
+                            {highlightText(res.title, searchQuery)}
                           </div>
-                        )}
-                      </button>
-                    ))}
+                          <div
+                            className="truncate text-[10px]"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {res.folder || 'root'}
+                          </div>
+                          {res.snippet && (
+                            <div
+                              className="mt-1 line-clamp-2 text-[11px] leading-snug"
+                              style={{ color: 'var(--text-secondary)' }}
+                            >
+                              {highlightText(res.snippet, searchQuery)}
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
             )}
 
-            {sidebarTab === 'tasks' && (
-              <div className="p-2 text-xs">
-                <div className="mb-2 flex items-center justify-between px-1">
-                  <span
-                    className="text-[10px] font-semibold uppercase tracking-wider"
-                    style={{ color: 'var(--text-muted)' }}
+            {sidebarTab === 'tasks' && (() => {
+              const tf = taskFilter.trim().toLowerCase();
+              const filteredTasks = tf
+                ? tasksList.filter(
+                    (t) =>
+                      t.text.toLowerCase().includes(tf) ||
+                      t.title.toLowerCase().includes(tf) ||
+                      t.path.toLowerCase().includes(tf),
+                  )
+                : tasksList;
+              const grouped = new Map<string, { title: string; path: string; items: TaskItem[] }>();
+              for (const t of filteredTasks) {
+                const existing = grouped.get(t.path);
+                if (existing) existing.items.push(t);
+                else grouped.set(t.path, { title: t.title, path: t.path, items: [t] });
+              }
+              const groups = Array.from(grouped.values());
+
+              return (
+                <div className="p-2 text-xs">
+                  <div
+                    className="mb-2 flex items-center gap-1.5 rounded-md border px-2 py-1 focus-within:border-[var(--accent)]"
+                    style={{
+                      background: 'var(--bg-base)',
+                      borderColor: 'var(--border)',
+                    }}
                   >
-                    {tasksList.length} task{tasksList.length === 1 ? '' : 's'}
-                  </span>
-                  <label className="flex cursor-pointer items-center gap-1.5 text-[11px]">
+                    <Search size={11} style={{ color: 'var(--text-muted)' }} />
                     <input
-                      type="checkbox"
-                      checked={showCompletedTasks}
-                      onChange={(e) => setShowCompletedTasks(e.target.checked)}
-                      className="h-3 w-3 rounded accent-[var(--accent)]"
+                      type="text"
+                      value={taskFilter}
+                      onChange={(e) => setTaskFilter(e.target.value)}
+                      placeholder="Filter tasks or notes..."
+                      className="w-full bg-transparent text-[11px] outline-none"
+                      style={{ color: 'var(--text-primary)' }}
                     />
-                    <span style={{ color: 'var(--text-muted)' }}>Done</span>
-                  </label>
-                </div>
-                {tasksList.length === 0 ? (
-                  <p
-                    className="px-2 py-4 text-center text-xs"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    No {showCompletedTasks ? '' : 'open '}tasks found.
-                  </p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {tasksList.map((task) => (
-                      <div
-                        key={`${task.path}:${task.line}`}
-                        className="rounded-lg border p-2"
-                        style={{
-                          background: 'var(--bg-elevated)',
-                          borderColor: 'var(--border-subtle)',
-                        }}
+                    {taskFilter && (
+                      <button
+                        type="button"
+                        aria-label="Clear task filter"
+                        onClick={() => setTaskFilter('')}
+                        className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
+                        style={{ color: 'var(--text-muted)' }}
                       >
-                        <label className="flex cursor-pointer items-start gap-2">
-                          <input
-                            type="checkbox"
-                            checked={task.checked}
-                            disabled={readOnly}
-                            onChange={() => void handleToggleGlobalTask(task.path, task.line)}
-                            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-[var(--accent)]"
-                          />
-                          <span
-                            className={`min-w-0 flex-1 break-words leading-snug ${
-                              task.checked ? 'line-through opacity-60' : ''
-                            }`}
-                            style={{ color: 'var(--text-primary)' }}
-                          >
-                            {task.text}
-                          </span>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => void openNote(task.path)}
-                          className="mt-1 pl-5 text-[10px] hover:underline"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          {task.title}
-                        </button>
-                      </div>
-                    ))}
+                        <X size={11} />
+                      </button>
+                    )}
                   </div>
-                )}
-              </div>
-            )}
+                  <div className="mb-2 flex items-center justify-between px-1">
+                    <span
+                      className="text-[10px] font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {filteredTasks.length} task{filteredTasks.length === 1 ? '' : 's'}
+                    </span>
+                    <label className="flex cursor-pointer items-center gap-1.5 text-[11px]">
+                      <input
+                        type="checkbox"
+                        checked={showCompletedTasks}
+                        onChange={(e) => setShowCompletedTasks(e.target.checked)}
+                        className="h-3 w-3 rounded accent-[var(--accent)]"
+                      />
+                      <span style={{ color: 'var(--text-muted)' }}>Done</span>
+                    </label>
+                  </div>
+                  {groups.length === 0 ? (
+                    <p
+                      className="px-2 py-4 text-center text-xs"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      No {showCompletedTasks ? '' : 'open '}tasks found.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {groups.map((grp) => {
+                        const doneCount = grp.items.filter((i) => i.checked).length;
+                        return (
+                          <div
+                            key={grp.path}
+                            className="overflow-hidden rounded-lg border"
+                            style={{
+                              background: 'var(--bg-elevated)',
+                              borderColor: 'var(--border-subtle)',
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => void openNote(grp.path)}
+                              className="flex w-full items-center justify-between border-b px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-[var(--bg-hover)]"
+                              style={{
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              <span className="truncate">{grp.title}</span>
+                              <span className="ml-2 shrink-0 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                                {showCompletedTasks ? `${doneCount}/${grp.items.length}` : grp.items.length}
+                              </span>
+                            </button>
+                            <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                              {grp.items.map((task) => (
+                                <label
+                                  key={`${task.path}:${task.line}`}
+                                  className="flex cursor-pointer items-start gap-2 px-2.5 py-1.5"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={task.checked}
+                                    disabled={readOnly}
+                                    onChange={() => void handleToggleGlobalTask(task.path, task.line)}
+                                    className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-[var(--accent)]"
+                                  />
+                                  <span
+                                    className={`min-w-0 flex-1 break-words leading-snug ${
+                                      task.checked ? 'line-through opacity-60' : ''
+                                    }`}
+                                    style={{ color: 'var(--text-primary)' }}
+                                  >
+                                    {task.text}
+                                  </span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {sidebarTab === 'tags' && (
               <div className="p-2">
@@ -2370,7 +2623,7 @@ export default function App() {
               notes={notes}
               theme={resolvedTheme}
               readOnly={readOnly}
-              onOpenWikilink={(t, r) => void handleOpenWikilink(t, r)}
+              onOpenWikilink={(t, r, h) => void handleOpenWikilink(t, r, h)}
               onSelectTag={handleSelectTag}
               onToggleTask={handleToggleTask}
               onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
@@ -2405,7 +2658,7 @@ export default function App() {
                   theme={resolvedTheme}
                   readOnly={readOnly}
                   scrollContainerRef={previewScrollRef}
-                  onOpenWikilink={(t, r) => void handleOpenWikilink(t, r)}
+                  onOpenWikilink={(t, r, h) => void handleOpenWikilink(t, r, h)}
                   onSelectTag={handleSelectTag}
                   onToggleTask={handleToggleTask}
                   onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
@@ -2498,12 +2751,23 @@ export default function App() {
         settings={settings}
         noteCount={notes.length}
         authUser={authUser}
+        authRole={authRole}
+        authEnabled={authEnabled}
+        allowRegistration={authAllowRegistration}
         readOnly={readOnly}
         reindexing={reindexing}
         onClose={() => setSettingsOpen(false)}
         onUpdate={updateSettings}
         onReset={resetSettings}
         onReindex={() => void handleReindex()}
+        onAuthChange={(status) => {
+          setAuthEnabled(status.enabled);
+          setAuthNeedsSetup(Boolean(status.needs_setup));
+          setAuthenticated(status.authenticated);
+          setAuthUser(status.username);
+          setAuthRole(status.role ?? null);
+          setAuthAllowRegistration(Boolean(status.allow_registration));
+        }}
       />
 
       <AppModal modal={modal} onClose={() => setModal(null)} />

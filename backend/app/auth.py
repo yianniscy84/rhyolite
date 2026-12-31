@@ -1,8 +1,8 @@
 """Lightweight HMAC-signed cookie session auth for Rhyolite.
 
-Enabled when AUTH_USERNAME and either AUTH_PASSWORD or AUTH_PASSWORD_HASH
-environment variables are set. Uses only the Python standard library
-(zero extra dependencies or database).
+Persisted multi-user JSON store (AUTH_FILE, /data/auth.json, or
+<vaults_parent>/.rhyolite-auth.json) with scrypt-hashed passwords and
+admin/member roles. Uses only the Python standard library.
 """
 
 from __future__ import annotations
@@ -13,9 +13,11 @@ import hmac
 import json
 import os
 import secrets
+import tempfile
 import threading
 import time
 from collections import deque
+from pathlib import Path
 from typing import Any
 
 from fastapi import Request, Response
@@ -25,6 +27,9 @@ DEFAULT_TTL_SECONDS = 60 * 60 * 24 * 7  # 7 days
 REMEMBER_TTL_SECONDS = 60 * 60 * 24 * 30  # 30 days
 LOGIN_RATE_LIMIT_MAX_ATTEMPTS = 10
 LOGIN_RATE_LIMIT_WINDOW_SECONDS = 15 * 60  # 15 minutes
+MIN_PASSWORD_LENGTH = 6
+MAX_USERNAME_LENGTH = 64
+VALID_ROLES = {"admin", "member"}
 
 
 def _b64url_encode(data: bytes) -> str:
@@ -61,12 +66,56 @@ def verify_password_hash(password: str, encoded_hash: str) -> bool:
         return False
 
 
-class LoginRateLimiter:
-    """Thread-safe in-memory sliding-window limiter for failed login attempts.
+def validate_username(raw: str) -> str:
+    username = raw.strip()
+    if not username:
+        raise ValueError("Username is required")
+    if len(username) > MAX_USERNAME_LENGTH:
+        raise ValueError(f"Username must be at most {MAX_USERNAME_LENGTH} characters")
+    if any(ord(c) < 32 or ord(c) == 127 for c in username):
+        raise ValueError("Username contains invalid characters")
+    return username
 
-    Note: for multi-worker deployments, enforce rate limiting externally
-    (for example, at a reverse proxy, WAF, or shared store like Redis).
+
+def validate_password(password: str) -> str:
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise ValueError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
+    return password
+
+
+def sanitize_user_vault_dir(raw: str | None) -> str:
+    """Sanitize a user's assigned subdirectory name under VAULTS_DIR.
+
+    Empty string means the root VAULTS_DIR itself.
     """
+    if not raw or not raw.strip():
+        return ""
+    import re
+
+    cleaned = re.sub(r"[^A-Za-z0-9._ -]", "", raw.strip()).strip(" .")
+    if not cleaned or cleaned in {".", ".."} or cleaned.startswith("."):
+        raise ValueError("Invalid vault directory name")
+    return cleaned
+
+
+def resolve_auth_file() -> Path:
+    explicit = os.environ.get("AUTH_FILE", "").strip()
+    if explicit:
+        return Path(explicit).resolve()
+    data_dir = Path("/data")
+    if data_dir.is_dir():
+        return (data_dir / "auth.json").resolve()
+    vaults_dir = os.environ.get("VAULTS_DIR", "").strip()
+    if vaults_dir:
+        return (Path(vaults_dir).resolve().parent / ".rhyolite-auth.json").resolve()
+    vault_dir = os.environ.get("VAULT_DIR", "").strip()
+    if vault_dir:
+        return (Path(vault_dir).resolve().parent / ".rhyolite-auth.json").resolve()
+    return (Path(__file__).resolve().parents[2] / ".rhyolite-auth.json").resolve()
+
+
+class LoginRateLimiter:
+    """Thread-safe in-memory sliding-window limiter for failed login attempts."""
 
     def __init__(
         self,
@@ -91,7 +140,6 @@ class LoginRateLimiter:
         return dq
 
     def is_limited(self, key: str) -> tuple[bool, int]:
-        """Return (limited, retry_after_seconds)."""
         now = time.monotonic()
         with self._lock:
             dq = self._prune(key, now)
@@ -113,10 +161,7 @@ class LoginRateLimiter:
 
 
 class AuthManager:
-    def __init__(self) -> None:
-        self.username: str = os.environ.get("AUTH_USERNAME", "").strip()
-        self.password: str = os.environ.get("AUTH_PASSWORD", "")
-        self.password_hash: str = os.environ.get("AUTH_PASSWORD_HASH", "").strip()
+    def __init__(self, auth_file: Path | None = None) -> None:
         self.secret: bytes = (
             os.environ.get("AUTH_SECRET", "").strip() or secrets.token_urlsafe(32)
         ).encode("utf-8")
@@ -125,13 +170,285 @@ class AuthManager:
             "true",
             "yes",
         }
+        self.auth_file: Path = (auth_file or resolve_auth_file()).resolve()
+        self._state_lock = threading.RLock()
         self._revoked_tokens: dict[str, int] = {}
         self._revoked_lock = threading.Lock()
         self.limiter = LoginRateLimiter()
 
+        self._file_enabled: bool = True
+        self._file_allow_registration: bool = False
+        self._users: list[dict[str, Any]] = []
+        self._load_file()
+
+    def _load_file(self) -> None:
+        with self._state_lock:
+            if not self.auth_file.is_file():
+                self._file_enabled = True
+                self._file_allow_registration = False
+                self._users = []
+                return
+            try:
+                data = json.loads(self.auth_file.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError("Invalid auth file")
+                raw_users = data.get("users", [])
+                users: list[dict[str, Any]] = []
+                if isinstance(raw_users, list):
+                    for item in raw_users:
+                        if (
+                            isinstance(item, dict)
+                            and isinstance(item.get("username"), str)
+                            and isinstance(item.get("password_hash"), str)
+                        ):
+                            role = item.get("role", "member")
+                            raw_vd = item.get("vault_dir", "")
+                            try:
+                                vault_dir = sanitize_user_vault_dir(raw_vd if isinstance(raw_vd, str) else "")
+                            except ValueError:
+                                vault_dir = ""
+                            users.append(
+                                {
+                                    "username": item["username"],
+                                    "password_hash": item["password_hash"],
+                                    "role": role if role in VALID_ROLES else "member",
+                                    "vault_dir": vault_dir,
+                                    "created_at": int(item.get("created_at", int(time.time()))),
+                                }
+                            )
+                self._users = users
+                self._file_enabled = bool(data.get("enabled", True))
+                self._file_allow_registration = bool(data.get("allow_registration", False))
+            except Exception:
+                self._file_enabled = True
+                self._file_allow_registration = False
+                self._users = []
+
+    def _save_file(self) -> None:
+        with self._state_lock:
+            self.auth_file.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "enabled": self._file_enabled,
+                "allow_registration": self._file_allow_registration,
+                "users": self._users,
+                "updated_at": int(time.time()),
+            }
+            fd, tmp_name = tempfile.mkstemp(
+                prefix=".rhyolite-auth-", suffix=".tmp", dir=str(self.auth_file.parent)
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(payload, f, indent=2)
+                try:
+                    os.chmod(tmp_name, 0o600)
+                except OSError:
+                    pass
+                os.replace(tmp_name, self.auth_file)
+            except Exception:
+                if os.path.exists(tmp_name):
+                    os.unlink(tmp_name)
+                raise
+
+    @property
+    def has_account(self) -> bool:
+        with self._state_lock:
+            return len(self._users) > 0
+
+    @property
+    def needs_setup(self) -> bool:
+        with self._state_lock:
+            return not self._users and self._file_enabled
+
     @property
     def enabled(self) -> bool:
-        return bool(self.username and (self.password_hash or self.password))
+        with self._state_lock:
+            return bool(self._file_enabled and self._users)
+
+    @property
+    def allow_registration(self) -> bool:
+        with self._state_lock:
+            return bool(self._file_allow_registration)
+
+    def set_allow_registration(self, allowed: bool) -> None:
+        with self._state_lock:
+            self._file_allow_registration = bool(allowed)
+            self._save_file()
+
+    def _find_user(self, username: str) -> dict[str, Any] | None:
+        target = username.strip().lower()
+        with self._state_lock:
+            for user in self._users:
+                if user["username"].lower() == target:
+                    return user
+        return None
+
+    def get_role(self, username: str | None) -> str | None:
+        if not username:
+            return None
+        user = self._find_user(username)
+        return str(user["role"]) if user else None
+
+    def get_vault_dir(self, username: str | None) -> str:
+        if not username:
+            return ""
+        user = self._find_user(username)
+        if not user:
+            return ""
+        return str(user.get("vault_dir", ""))
+
+    def list_users(self) -> list[dict[str, Any]]:
+        with self._state_lock:
+            return [
+                {
+                    "username": u["username"],
+                    "role": u["role"],
+                    "vault_dir": u.get("vault_dir", ""),
+                    "created_at": u.get("created_at"),
+                }
+                for u in sorted(self._users, key=lambda x: x["username"].lower())
+            ]
+
+    def verify_credentials(self, username: str, password: str) -> bool:
+        if not self.has_account:
+            return False
+        user = self._find_user(username)
+        if not user:
+            return False
+        return verify_password_hash(password, user["password_hash"])
+
+    def register_first_admin(self, username: str, password: str) -> dict[str, Any]:
+        clean_user = validate_username(username)
+        clean_pass = validate_password(password)
+        with self._state_lock:
+            if self._users:
+                raise FileExistsError("An account already exists")
+            record = {
+                "username": clean_user,
+                "password_hash": hash_password(clean_pass),
+                "role": "admin",
+                "vault_dir": "",
+                "created_at": int(time.time()),
+            }
+            self._users = [record]
+            self._file_enabled = True
+            self._file_allow_registration = False
+            self._save_file()
+            return {
+                "username": record["username"],
+                "role": record["role"],
+                "vault_dir": record["vault_dir"],
+            }
+
+    def register_member(self, username: str, password: str) -> dict[str, Any]:
+        with self._state_lock:
+            if not self._file_allow_registration:
+                raise PermissionError("New user registration is disabled")
+        return self.add_user(username, password, role="member")
+
+    def add_user(
+        self,
+        username: str,
+        password: str,
+        role: str = "member",
+        vault_dir: str | None = None,
+    ) -> dict[str, Any]:
+        clean_user = validate_username(username)
+        clean_pass = validate_password(password)
+        clean_role = role if role in VALID_ROLES else "member"
+        if vault_dir is None:
+            clean_vd = "" if clean_role == "admin" else sanitize_user_vault_dir(clean_user)
+        else:
+            clean_vd = sanitize_user_vault_dir(vault_dir)
+        with self._state_lock:
+            if self._find_user(clean_user) is not None:
+                raise FileExistsError("Username already exists")
+            record = {
+                "username": clean_user,
+                "password_hash": hash_password(clean_pass),
+                "role": clean_role,
+                "vault_dir": clean_vd,
+                "created_at": int(time.time()),
+            }
+            self._users.append(record)
+            self._save_file()
+            return {
+                "username": record["username"],
+                "role": record["role"],
+                "vault_dir": record["vault_dir"],
+                "created_at": record["created_at"],
+            }
+
+    def delete_user(self, username: str) -> None:
+        with self._state_lock:
+            target = self._find_user(username)
+            if target is None:
+                raise FileNotFoundError("User not found")
+            if target["role"] == "admin":
+                admin_count = sum(1 for u in self._users if u["role"] == "admin")
+                if admin_count <= 1:
+                    raise ValueError("Cannot delete the last admin account")
+            self._users = [u for u in self._users if u["username"].lower() != target["username"].lower()]
+            self._save_file()
+
+    def admin_update_user(
+        self,
+        username: str,
+        *,
+        role: str | None = None,
+        vault_dir: str | None = None,
+        new_password: str | None = None,
+    ) -> dict[str, Any]:
+        with self._state_lock:
+            target = self._find_user(username)
+            if target is None:
+                raise FileNotFoundError("User not found")
+            if role is not None:
+                clean_role = role if role in VALID_ROLES else target["role"]
+                if target["role"] == "admin" and clean_role != "admin":
+                    admin_count = sum(1 for u in self._users if u["role"] == "admin")
+                    if admin_count <= 1:
+                        raise ValueError("Cannot demote the last admin account")
+                target["role"] = clean_role
+            if vault_dir is not None:
+                target["vault_dir"] = sanitize_user_vault_dir(vault_dir)
+            if new_password is not None and new_password != "":
+                target["password_hash"] = hash_password(validate_password(new_password))
+            self._save_file()
+            return {
+                "username": target["username"],
+                "role": target["role"],
+                "vault_dir": target.get("vault_dir", ""),
+                "created_at": target.get("created_at"),
+            }
+
+    def set_enabled(self, enabled: bool) -> None:
+        with self._state_lock:
+            if enabled and not self._users:
+                raise ValueError("Create an account before enabling authentication")
+            self._file_enabled = bool(enabled)
+            self._save_file()
+
+    def update_user_credentials(
+        self,
+        current_username: str,
+        *,
+        new_username: str | None = None,
+        new_password: str | None = None,
+    ) -> dict[str, Any]:
+        with self._state_lock:
+            user = self._find_user(current_username)
+            if user is None:
+                raise FileNotFoundError("User not found")
+            if new_username is not None and new_username.strip():
+                clean_new = validate_username(new_username)
+                existing = self._find_user(clean_new)
+                if existing is not None and existing is not user:
+                    raise FileExistsError("Username already exists")
+                user["username"] = clean_new
+            if new_password is not None and new_password != "":
+                user["password_hash"] = hash_password(validate_password(new_password))
+            self._save_file()
+            return {"username": user["username"], "role": user["role"]}
 
     def _token_digest(self, token: str) -> str:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
@@ -140,16 +457,6 @@ class AuthManager:
         expired = [digest for digest, exp in self._revoked_tokens.items() if exp < now]
         for digest in expired:
             del self._revoked_tokens[digest]
-
-    def verify_credentials(self, username: str, password: str) -> bool:
-        if not self.enabled:
-            return True
-        user_ok = hmac.compare_digest(username.strip(), self.username)
-        if self.password_hash:
-            pass_ok = verify_password_hash(password, self.password_hash)
-        else:
-            pass_ok = hmac.compare_digest(password, self.password)
-        return user_ok and pass_ok
 
     def create_token(self, username: str, remember: bool = False) -> tuple[str, int]:
         ttl = REMEMBER_TTL_SECONDS if remember else DEFAULT_TTL_SECONDS
@@ -164,7 +471,6 @@ class AuthManager:
         return f"{body}.{_b64url_encode(sig)}", ttl
 
     def revoke_token(self, token: str | None) -> None:
-        """Invalidate a session token server-side until its expiration time."""
         if not token or "." not in token:
             return
         now = int(time.time())
@@ -200,11 +506,12 @@ class AuthManager:
                 if digest in self._revoked_tokens:
                     return None
             user = payload.get("u")
-            if isinstance(user, str) and hmac.compare_digest(user, self.username):
-                return user
+            if not isinstance(user, str):
+                return None
+            found = self._find_user(user)
+            return found["username"] if found else None
         except Exception:
             return None
-        return None
 
     def current_user(self, request: Request) -> str | None:
         if not self.enabled:
@@ -213,9 +520,44 @@ class AuthManager:
         return self.verify_token(token)
 
     def is_authenticated(self, request: Request) -> bool:
-        if not self.enabled:
+        if not self.enabled and not self.needs_setup:
             return True
         return self.current_user(request) is not None
+
+    def status_dict(self, request: Request, *, read_only: bool = False) -> dict[str, Any]:
+        if self.needs_setup:
+            return {
+                "enabled": True,
+                "authenticated": False,
+                "username": None,
+                "role": None,
+                "needs_setup": True,
+                "has_account": False,
+                "allow_registration": False,
+                "read_only": read_only,
+            }
+        if not self.enabled:
+            return {
+                "enabled": False,
+                "authenticated": True,
+                "username": None,
+                "role": "admin",
+                "needs_setup": False,
+                "has_account": self.has_account,
+                "allow_registration": self.allow_registration,
+                "read_only": read_only,
+            }
+        user = self.current_user(request)
+        return {
+            "enabled": True,
+            "authenticated": user is not None,
+            "username": user,
+            "role": self.get_role(user),
+            "needs_setup": False,
+            "has_account": self.has_account,
+            "allow_registration": self.allow_registration,
+            "read_only": read_only,
+        }
 
     def set_session_cookie(self, response: Response, username: str, remember: bool = False) -> None:
         token, ttl = self.create_token(username, remember=remember)

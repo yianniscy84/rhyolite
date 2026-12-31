@@ -10,7 +10,7 @@ interface MarkdownPreviewProps {
   notes: NoteSummary[];
   theme?: 'dark' | 'light';
   readOnly?: boolean;
-  onOpenWikilink: (target: string, resolvedPath?: string) => void;
+  onOpenWikilink: (target: string, resolvedPath?: string, heading?: string) => void;
   onSelectTag: (tag: string) => void;
   onToggleTask: (taskIndex: number) => void;
   onOpenImage?: (src: string, alt: string) => void;
@@ -229,7 +229,11 @@ export function MarkdownPreview({
     const link = target.closest('a[data-wikilink]') as HTMLAnchorElement | null;
     if (link?.dataset.wikilink) {
       e.preventDefault();
-      onOpenWikilink(link.dataset.wikilink, link.dataset.resolved || undefined);
+      onOpenWikilink(
+        link.dataset.wikilink,
+        link.dataset.resolved || undefined,
+        link.dataset.heading || undefined,
+      );
       return;
     }
 

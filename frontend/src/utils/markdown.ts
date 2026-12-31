@@ -97,12 +97,15 @@ export function renderMarkdown(rawContent: string, notes: NoteSummary[]): string
   body = body.replace(/(?<!!)\[\[([^[\]\n]+)\]\]/g, (_match, inner: string) => {
     const [rawTarget, rawAlias] = inner.split('|', 2);
     const targetWithHeading = rawTarget.trim();
-    const target = targetWithHeading.split('#', 1)[0].trim();
+    const hashIdx = targetWithHeading.indexOf('#');
+    const target = (hashIdx >= 0 ? targetWithHeading.slice(0, hashIdx) : targetWithHeading).trim();
+    const heading = hashIdx >= 0 ? targetWithHeading.slice(hashIdx + 1).trim() : '';
     const label = rawAlias?.trim() || targetWithHeading;
     const resolved = resolveWikilink(target, notes);
     const cls = resolved ? 'wikilink' : 'wikilink wikilink-missing';
     const dataPath = resolved ? ` data-resolved="${escapeAttr(resolved)}"` : '';
-    return `<a href="#" class="${cls}" data-wikilink="${escapeAttr(target)}"${dataPath}>${escapeHtml(label)}</a>`;
+    const dataHeading = heading ? ` data-heading="${escapeAttr(heading)}"` : '';
+    return `<a href="#" class="${cls}" data-wikilink="${escapeAttr(target)}"${dataPath}${dataHeading}>${escapeHtml(label)}</a>`;
   });
 
   // Inline #tags (avoid headings and URLs)
@@ -191,7 +194,16 @@ export function renderMarkdown(rawContent: string, notes: NoteSummary[]): string
   }
 
   return DOMPurify.sanitize(doc.body.innerHTML, {
-    ADD_ATTR: ['target', 'rel', 'data-wikilink', 'data-resolved', 'data-tag', 'data-task-index', 'checked'],
+    ADD_ATTR: [
+      'target',
+      'rel',
+      'data-wikilink',
+      'data-resolved',
+      'data-heading',
+      'data-tag',
+      'data-task-index',
+      'checked',
+    ],
     ADD_TAGS: ['button'],
   });
 }

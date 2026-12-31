@@ -1,0 +1,56 @@
+# Changelog
+
+All notable updates and improvements to Rhyolite are listed here.
+
+## [0.3.0] - 2026-12-31
+
+### New Features
+- **First-Time Account Setup:** On a fresh install, Rhyolite now guides you through creating your admin account right in the browser instead of asking you to put usernames and passwords in add-on configuration.
+- **Multiple Users & Roles:** Admins can invite additional users with either **Admin** or **Member** roles directly from **Settings > Security**.
+- **Separate Vault Folders per User:** Each user can now have their own isolated vault folder so household members or teammates only see their own notes.
+- **Security Controls in Settings:** Admins can turn sign-in on or off anytime (with password confirmation), allow or block new user self-registration on the sign-in screen (blocked by default), change usernames and passwords, and manage user accounts in one place.
+- **Ready-to-Use Interactive Sample Vault:** New installations now automatically start with a focused 13-note product tour covering the editor, Live Preview, wikilinks, graph view, tasks, calendar, Mermaid diagrams, KaTeX math, attachments, templates, keyboard shortcuts, and security settings.
+- **Improved Calendar View:** Added a daily note preview panel, streak and monthly activity counts, quick month/year jump dropdowns, ISO week numbers, indicators for other notes updated on each day, and keyboard navigation (arrow keys, `Enter`, and `T` for today).
+- **Trash & Restore:** Deleting notes or folders now moves them to a recoverable trash folder instead of erasing them immediately. Restore items or empty trash anytime under **Settings > Vault**.
+- **One-Click Vault Backup:** Download a complete `.zip` backup of your active vault directly from **Settings > Vault**.
+- **Admin User Editing:** Admins can now change another user's role, update their vault subfolder, or reset a forgotten password right inside **Settings > Security**.
+- **Pinned & Recent Notes:** Pin your favorite notes and quickly jump back to recently opened notes at the top of the **Files** sidebar.
+- **Smarter Search:** Filter searches with quick chips (`tag:#`, `path:`, `has:task`) and navigate results with arrow keys and `Enter`.
+- **Grouped Tasks View:** Tasks in the sidebar are now grouped by note with completion counts and a quick filter box.
+- **Faster Repeat Loads (PWA):** Added lightweight app-shell caching so Rhyolite opens faster on repeat visits while keeping notes and authentication always fresh.
+- **Reproducible Builds & Automated Checks:** Pinned backend dependencies and added continuous integration checks for linting, typechecking, tests, and builds on every push.
+- **Jump to Headings (`[[Note#Heading]]`):** Clicking a wikilink with a heading anchor now opens the note and scrolls straight to that heading.
+- **Graph View Search:** Find and jump to any note directly from the graph toolbar.
+
+### Changes
+- Simplified Home Assistant OS and Docker setup by removing username and password configuration options in favor of in-app account management.
+
+## [0.2.2] - 2026-12-31
+
+### Security & Reliability
+- Strengthened protection for your vault folders and internal settings so files outside your vault cannot be accessed or accidentally deleted.
+- Added safer file upload limits and blocked potentially unsafe web/script file types, while continuing to support images, PDFs, documents, audio, and video.
+- Added stronger protection for downloads and embedded diagrams to keep your browser session safe.
+- Added protection against repeated failed sign-in attempts and ensured signing out immediately invalidates your session.
+- Ensured **Read-Only Mode** strictly blocks all changes, including switching vaults or triggering reindexes.
+- Improved settings validation and kept error messages clean and safe.
+
+### Improvements
+- Refreshed the project overview and documentation on the README page.
+- Updated license references to AGPL-3.0.
+
+## [0.2.1] - 2026-12-31
+
+### Fixes
+- Fixed collapsing and expanding all folders in the sidebar file tree.
+- Improved Mermaid diagram rendering stability.
+
+## [0.2.0] - 2026-12-31
+
+### New Features
+- **Multi-Vault Support:** Switch between, create, rename, hide/reopen, and delete vaults from the sidebar.
+- **Calendar & Daily Notes:** Browse and create daily notes from a built-in monthly calendar, with reusable note templates.
+- **Attachments & Image Viewer:** Upload files directly into your notes and open images in a zoomable lightbox.
+- **Themes & Personalization:** Added color palettes, light/dark/system themes, and a display name setting.
+- **Live Preview & Graph View:** Clean inline formatting while writing and an interactive graph showing how your notes connect.
+- **Home Assistant OS Add-on:** Packaged for easy installation and automatic backups on Home Assistant OS.

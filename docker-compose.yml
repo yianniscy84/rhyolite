@@ -6,8 +6,7 @@ services:
       - "8090:8090"
     environment:
       - VAULTS_DIR=/data/vaults
-      - AUTH_USERNAME=${AUTH_USERNAME:-admin}
-      - AUTH_PASSWORD=${AUTH_PASSWORD:?Set a strong AUTH_PASSWORD in your environment or .env file}
+      - AUTH_FILE=/data/auth.json
     volumes:
       - rhyolite_data:/data
       - ./vaults:/data/vaults

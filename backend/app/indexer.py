@@ -487,32 +487,77 @@ class VaultIndex:
             return True
 
     def search(self, query: str) -> list[dict[str, Any]]:
-        q = query.strip().lower()
-        if not q:
+        raw = query.strip()
+        if not raw:
             return []
+
+        tag_filters: list[str] = []
+        path_filters: list[str] = []
+        require_task = False
+        free_tokens: list[str] = []
+
+        for token in raw.split():
+            low_tok = token.lower()
+            if low_tok.startswith("tag:") and len(token) > 4:
+                tag_filters.append(token[4:].lstrip("#").lower())
+            elif low_tok.startswith("path:") and len(token) > 5:
+                path_filters.append(token[5:].replace("\\", "/").lower())
+            elif low_tok == "has:task":
+                require_task = True
+            else:
+                free_tokens.append(token)
+
+        q = " ".join(free_tokens).strip().lower()
+        has_filters = bool(tag_filters or path_filters or require_task)
+        if not q and not has_filters:
+            return []
+
+        task_line_re = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s+", re.MULTILINE)
+
         with self._lock:
             results: list[dict[str, Any]] = []
             for rec in self.notes.values():
-                score = 0
-                if q == rec.title.lower():
-                    score += 100
-                elif q in rec.title.lower():
-                    score += 40
-                if q in rec.path.lower():
-                    score += 15
-                if any(q in t.lower() for t in rec.tags):
-                    score += 20
+                rec_tags_low = [t.lower() for t in rec.tags]
+                if tag_filters and not all(
+                    any(tf in rt for rt in rec_tags_low) for tf in tag_filters
+                ):
+                    continue
+                if path_filters and not all(pf in rec.path.lower() for pf in path_filters):
+                    continue
+                if require_task and not task_line_re.search(strip_code(rec.content)):
+                    continue
+
+                score = 10 if has_filters and not q else 0
                 snippet = ""
-                idx = rec.content.lower().find(q)
-                if idx != -1:
-                    score += 10 + min(rec.content.lower().count(q), 10)
-                    start = max(0, idx - 50)
-                    end = min(len(rec.content), idx + len(q) + 90)
-                    snippet = rec.content[start:end].replace("\n", " ").strip()
-                    if start > 0:
-                        snippet = "..." + snippet
-                    if end < len(rec.content):
-                        snippet = snippet + "..."
+                if q:
+                    if q == rec.title.lower():
+                        score += 100
+                    elif q in rec.title.lower():
+                        score += 40
+                    if q in rec.path.lower():
+                        score += 15
+                    if any(q in rt for rt in rec_tags_low):
+                        score += 20
+                    idx = rec.content.lower().find(q)
+                    if idx != -1:
+                        score += 10 + min(rec.content.lower().count(q), 10)
+                        start = max(0, idx - 50)
+                        end = min(len(rec.content), idx + len(q) + 90)
+                        snippet = rec.content[start:end].replace("\n", " ").strip()
+                        if start > 0:
+                            snippet = "..." + snippet
+                        if end < len(rec.content):
+                            snippet = snippet + "..."
+                else:
+                    clean_lines = [
+                        line.strip()
+                        for line in rec.content.splitlines()
+                        if line.strip() and not line.strip().startswith("#") and line.strip() != "---"
+                    ]
+                    if clean_lines:
+                        joined = " ".join(clean_lines)
+                        snippet = joined[:137] + "..." if len(joined) > 140 else joined
+
                 if score > 0:
                     results.append(
                         {

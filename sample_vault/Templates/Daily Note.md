@@ -1,6 +1,4 @@
 ---
-title: Daily Note - {{date}}
-date: "{{date}}"
 tags:
   - daily
 ---
@@ -9,12 +7,11 @@ tags:
 
 ## Focus
 
-- 
-
-## Tasks
-
 - [ ] 
 
 ## Notes
 
-- 
+## End of Day
+
+- What went well:
+- For tomorrow:
