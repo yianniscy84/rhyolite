@@ -503,7 +503,10 @@
     "focusHint": "Ctrl+Shift+F εστίαση",
     "closeTabAria": "Κλείσιμο {{title}}",
     "collapseInspector": "Σύμπτυξη επιθεωρητή",
-    "resizeInspector": "Σύρετε για αλλαγή πλάτους επιθεωρητή"
+    "resizeInspector": "Σύρετε για αλλαγή πλάτους επιθεωρητή",
+    "noteMenu": "Μενού σημείωσης",
+    "copyContents": "Αντιγραφή περιεχομένου σημείωσης",
+    "copyPath": "Αντιγραφή σχετικής διαδρομής"
   },
   "errors": {
     "openNote": "Αποτυχία ανοίγματος σημείωσης",
@@ -528,7 +531,8 @@
     "toggleTask": "Αποτυχία εναλλαγής εργασίας",
     "reindexVault": "Αποτυχία επαναευρετηρίασης vault",
     "renameNote": "Αποτυχία μετονομασίας σημείωσης",
-    "missingNoteReadOnly": "Η σημείωση \"{{target}}\" δεν υπάρχει (λειτουργία μόνο ανάγνωσης)."
+    "missingNoteReadOnly": "Η σημείωση \"{{target}}\" δεν υπάρχει (λειτουργία μόνο ανάγνωσης).",
+    "copyFailed": "Αδυναμία αντιγραφής στο πρόχειρο."
   },
   "notices": {
     "ignoredFolder": "Ο φάκελος \"{{folder}}\" αγνοήθηκε (διαχείριση σε Ρυθμίσεις > Vault)",
@@ -543,7 +547,9 @@
     "closedVault": "Το vault \"{{name}}\" έκλεισε (τα αρχεία μένουν στον δίσκο)",
     "reopenedVault": "Το vault \"{{name}}\" άνοιξε ξανά",
     "deletedVault": "Το vault \"{{name}}\" διαγράφηκε",
-    "linkedMention": "Συνδέθηκε η αναφορά στη σημείωση \"{{title}}\""
+    "linkedMention": "Συνδέθηκε η αναφορά στη σημείωση \"{{title}}\"",
+    "copiedContents": "Το περιεχόμενο της σημείωσης αντιγράφηκε.",
+    "copiedPath": "Η διαδρομή αντιγράφηκε: {{path}}"
   },
   "modals": {
     "newNoteTitle": "Νέα σημείωση",

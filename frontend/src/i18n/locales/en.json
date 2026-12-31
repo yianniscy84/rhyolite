@@ -503,7 +503,10 @@
     "focusHint": "Ctrl+Shift+F focus",
     "closeTabAria": "Close {{title}}",
     "collapseInspector": "Collapse inspector",
-    "resizeInspector": "Drag to resize inspector"
+    "resizeInspector": "Drag to resize inspector",
+    "noteMenu": "Note menu",
+    "copyContents": "Copy note contents",
+    "copyPath": "Copy relative path"
   },
   "errors": {
     "openNote": "Failed to open note",
@@ -528,7 +531,8 @@
     "toggleTask": "Failed to toggle task",
     "reindexVault": "Failed to reindex vault",
     "renameNote": "Failed to rename note",
-    "missingNoteReadOnly": "Note \"{{target}}\" does not exist (read-only mode)."
+    "missingNoteReadOnly": "Note \"{{target}}\" does not exist (read-only mode).",
+    "copyFailed": "Could not copy to clipboard."
   },
   "notices": {
     "ignoredFolder": "Ignored \"{{folder}}\" (manage in Settings > Vault)",
@@ -543,7 +547,9 @@
     "closedVault": "Closed vault \"{{name}}\" (files kept on disk)",
     "reopenedVault": "Reopened vault \"{{name}}\"",
     "deletedVault": "Deleted vault \"{{name}}\"",
-    "linkedMention": "Linked mention in \"{{title}}\""
+    "linkedMention": "Linked mention in \"{{title}}\"",
+    "copiedContents": "Copied note contents.",
+    "copiedPath": "Copied path: {{path}}"
   },
   "modals": {
     "newNoteTitle": "New note",
