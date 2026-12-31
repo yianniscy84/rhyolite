@@ -91,6 +91,15 @@ describe('settings utilities', () => {
     expect(vault.tabSize).toBe(4);
   });
 
+  it('keeps showStatusBar device-local and defaults to true', () => {
+    expect(DEFAULT_SETTINGS.showStatusBar).toBe(true);
+    expect(mergeSettings({ showStatusBar: false }).showStatusBar).toBe(false);
+    expect(mergeSettings({ showStatusBar: 'no' }).showStatusBar).toBe(true);
+    const { device, vault } = splitSettings(mergeSettings({ showStatusBar: false }));
+    expect(device.showStatusBar).toBe(false);
+    expect('showStatusBar' in vault).toBe(false);
+  });
+
   it('merges vault settings without overwriting device-local keys', () => {
     const local = mergeSettings({ theme: 'light', editorFontSize: 17.5, dailyFolder: 'Daily' });
     const merged = mergeVaultSettings(local, {

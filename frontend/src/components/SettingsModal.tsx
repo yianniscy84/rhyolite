@@ -144,7 +144,7 @@ export function SettingsModal({
             id: 'appearance' as SettingsTab,
             label: t('settings.tabs.appearance'),
             Icon: Palette,
-            keywords: 'theme dark light system palette color language font size column width appearance',
+            keywords: 'theme dark light system palette color language font size column width status bar appearance',
           },
           {
             id: 'editor' as SettingsTab,
@@ -555,6 +555,13 @@ export function SettingsModal({
                       })}
                     </div>
                   </div>
+
+                  <SwitchRow
+                    label={t('settings.appearance.showStatusBar')}
+                    description={t('settings.appearance.showStatusBarHint')}
+                    checked={settings.showStatusBar}
+                    onCheckedChange={(checked) => onUpdate({ showStatusBar: checked })}
+                  />
                 </div>
               )}
 
