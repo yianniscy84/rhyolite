@@ -22,6 +22,7 @@ import { EditorState } from '@codemirror/state';
 import { EditorView, drawSelection, keymap, lineNumbers as cmLineNumbers } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import type { NoteSummary } from '../types';
+import { TREE_DRAG_TYPE, treeDropLink } from '../utils/dropLink';
 import { EditorToolbar, type ActiveFormatState } from './EditorToolbar';
 import { livePreviewPlugin } from './livePreview';
 
@@ -94,6 +95,9 @@ export function MarkdownEditor({
   const onScrollRef = useRef(onScrollRatio);
   const onCursorRef = useRef(onCursorChange);
   const ignoreNextUpdateRef = useRef(false);
+  const [dropMarker, setDropMarker] = useState<{ left: number; top: number; height: number } | null>(
+    null,
+  );
   const [activeFormat, setActiveFormat] = useState<ActiveFormatState>({
     headingLevel: 0,
     inBulletList: false,
@@ -265,6 +269,30 @@ export function MarkdownEditor({
     const container = containerRef.current;
     if (!container) return;
 
+    const treeDropPosition = (event: DragEvent, view: EditorView): number =>
+      view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head;
+
+    const showTreeDropMarker = (view: EditorView, pos: number) => {
+      const coords = view.coordsAtPos(pos);
+      if (!coords) return;
+      const rect = container.getBoundingClientRect();
+      setDropMarker({
+        left: coords.left - rect.left,
+        top: coords.top - rect.top,
+        height: Math.max(16, coords.bottom - coords.top),
+      });
+    };
+
+    const insertTreeLink = (view: EditorView, path: string, pos: number) => {
+      const link = treeDropLink(path);
+      if (!link) return;
+      view.dispatch({
+        changes: { from: pos, insert: link },
+        selection: { anchor: pos + link.length },
+      });
+      view.focus();
+    };
+
     const insertUploadedFiles = async (view: EditorView, files: File[]) => {
       if (!onUploadRef.current || readOnly) return;
       for (const file of files) {
@@ -419,7 +447,32 @@ export function MarkdownEditor({
           void insertUploadedFiles(view, files);
           return true;
         },
+        dragover(event, view) {
+          if (readOnly) return false;
+          const types = Array.from(event.dataTransfer?.types ?? []);
+          if (!types.includes(TREE_DRAG_TYPE)) return false;
+          event.preventDefault();
+          if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+          const pos = treeDropPosition(event, view);
+          showTreeDropMarker(view, pos);
+          return true;
+        },
+        dragleave(event) {
+          const next = event.relatedTarget as Node | null;
+          if (!next || !view.contentDOM.contains(next)) {
+            setDropMarker(null);
+          }
+          return false;
+        },
         drop(event, view) {
+          const treePath = event.dataTransfer?.getData(TREE_DRAG_TYPE) ?? '';
+          if (treePath) {
+            if (readOnly) return false;
+            event.preventDefault();
+            setDropMarker(null);
+            insertTreeLink(view, treePath, treeDropPosition(event, view));
+            return true;
+          }
           if (readOnly || !onUploadRef.current) return false;
           const files = Array.from(event.dataTransfer?.files ?? []);
           if (files.length === 0) return false;
@@ -535,7 +588,22 @@ export function MarkdownEditor({
           }}
         />
       )}
-      <div ref={containerRef} className="min-h-0 flex-1 overflow-hidden" />
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div ref={containerRef} className="h-full overflow-hidden" />
+        {dropMarker && (
+          <div
+            aria-hidden="true"
+            data-testid="tree-drop-marker"
+            className="pointer-events-none absolute w-0.5 rounded-full"
+            style={{
+              left: dropMarker.left,
+              top: dropMarker.top,
+              height: dropMarker.height,
+              background: 'var(--accent)',
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }
