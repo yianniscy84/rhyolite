@@ -176,3 +176,35 @@ def test_integrity_check_reports_invalid_utf8_and_json(make_vault_client):
         kinds = {(i["kind"], i["path"]) for i in body["issues"]}
         assert ("invalid_utf8", "Bad.md") in kinds
         assert ("invalid_json", ".rhyolite/settings.json") in kinds
+
+
+def test_consistency_ignores_template_notes_as_orphans(make_vault_client):
+    client, vault_dir = make_vault_client()
+    (vault_dir / "Welcome.md").write_text("# Welcome\n", encoding="utf-8")
+    (vault_dir / "Orphan.md").write_text("# Orphan\n", encoding="utf-8")
+    (vault_dir / "Templates").mkdir()
+    (vault_dir / "Templates" / "Default Template.md").write_text("# Default\n", encoding="utf-8")
+    (vault_dir / "99 - Meta" / "00 - Templates").mkdir(parents=True)
+    (vault_dir / "99 - Meta" / "00 - Templates" / "Custom Template.md").write_text(
+        "# Custom\n", encoding="utf-8"
+    )
+    (vault_dir / "Templates" / "Nested.md").write_text("# Nested\n", encoding="utf-8")
+
+    with client:
+        report = client.get("/api/vault/maintenance/consistency").json()
+        orphans = report["orphaned_notes"]
+        assert "Orphan.md" in orphans
+        assert "Templates/Default Template.md" not in orphans
+        assert "Templates/Nested.md" not in orphans
+        # Custom folder is not the default Templates folder yet
+        assert "99 - Meta/00 - Templates/Custom Template.md" in orphans
+
+        (vault_dir / ".rhyolite").mkdir(exist_ok=True)
+        (vault_dir / ".rhyolite" / "settings.json").write_text(
+            '{"templatesFolder": "99 - Meta/00 - Templates"}', encoding="utf-8"
+        )
+        report = client.get("/api/vault/maintenance/consistency").json()
+        orphans = report["orphaned_notes"]
+        assert "Orphan.md" in orphans
+        assert "99 - Meta/00 - Templates/Custom Template.md" not in orphans
+        assert "Templates/Default Template.md" in orphans
