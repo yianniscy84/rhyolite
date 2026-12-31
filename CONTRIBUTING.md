@@ -127,4 +127,4 @@ Check existing issues before opening a new one.
 
 ## License
 
-By contributing to Rhyolite, you agree that your contributions will be licensed under the [GPL-3.0 License](LICENSE).
+By contributing to Rhyolite, you agree that your contributions will be licensed under the [AGPL-3.0 License](LICENSE).
