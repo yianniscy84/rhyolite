@@ -192,10 +192,14 @@ export const api = {
     request<{ deleted: string }>(`/api/folder?path=${encodeURIComponent(path)}`, {
       method: 'DELETE',
     }),
-  rename: (old_path: string, new_path: string) =>
+  rename: (
+    old_path: string,
+    new_path: string,
+    conflict?: 'fail' | 'replace' | 'keep-both',
+  ) =>
     request<{ old_path: string; new_path: string; updated_links: number }>('/api/rename', {
       method: 'POST',
-      body: JSON.stringify({ old_path, new_path }),
+      body: JSON.stringify({ old_path, new_path, conflict }),
     }),
   templates: () => request<{ templates: TemplateItem[] }>('/api/templates'),
   uploadAttachment: async (file: File, folder = 'Attachments') => {

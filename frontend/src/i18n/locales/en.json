@@ -559,7 +559,10 @@
     "deletedVault": "Deleted vault \"{{name}}\"",
     "linkedMention": "Linked mention in \"{{title}}\"",
     "copiedContents": "Copied note contents.",
-    "copiedPath": "Copied path: {{path}}"
+    "copiedPath": "Copied path: {{path}}",
+    "movedItem": "Moved to {{path}}",
+    "moveUndone": "Move undone.",
+    "undo": "Undo"
   },
   "modals": {
     "newNoteTitle": "New note",
@@ -594,7 +597,17 @@
     "newVaultNamePlaceholder": "New vault name",
     "deleteVaultTitle": "Delete vault \"{{name}}\"?",
     "deleteVaultDesc": "This permanently deletes the \"{{name}}\" folder and all notes inside it from disk. This cannot be undone.",
-    "deleteVault": "Delete vault"
+    "deleteVault": "Delete vault",
+    "moveCollisionTitle": "A note or folder named \"{{name}}\" already exists there",
+    "moveCollisionDesc": "Choose what to do with \"{{path}}\".",
+    "collisionReplace": "Replace",
+    "collisionReplaceDetail": "Overwrite the existing item",
+    "collisionKeepBoth": "Keep both",
+    "collisionKeepBothDetail": "Rename the moved item",
+    "collisionRename": "Rename",
+    "collisionRenameDetail": "Choose a new name",
+    "collisionRenameTitle": "Move with a new name",
+    "collisionRenamePlaceholder": "New name (without .md)"
   },
   "palette": {
     "openDailyNote": "Open Daily Note",
