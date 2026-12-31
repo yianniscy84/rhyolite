@@ -238,10 +238,15 @@ export function MarkdownEditor({
       indentUnit.of(' '.repeat(tabSize)),
       EditorView.theme({
         '&': {
-          fontFamily: 'var(--editor-font-family, inherit)',
+          fontFamily: 'var(--editor-font-family)',
+          lineHeight: 'var(--editor-line-height, 1.65)',
+        },
+        '.cm-scroller': {
+          fontFamily: 'var(--editor-font-family)',
           lineHeight: 'var(--editor-line-height, 1.65)',
         },
         '.cm-content': {
+          fontFamily: 'var(--editor-font-family)',
           lineHeight: 'var(--editor-line-height, 1.65)',
         },
       }),
