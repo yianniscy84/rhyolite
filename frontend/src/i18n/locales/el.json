@@ -392,7 +392,8 @@
     "focusMode": "Εναλλαγή λειτουργίας εστίασης (πλαϊνές στήλες)",
     "slashCommands": "Άνοιγμα εντολών slash σε κενή γραμμή",
     "wikilinkAutocomplete": "Αυτόματη συμπλήρωση wikilink",
-    "closeModal": "Κλείσιμο ενεργού παραθύρου ή μενού"
+    "closeModal": "Κλείσιμο ενεργού παραθύρου ή μενού",
+    "focusModeDistraction": "Γραφή χωρίς περισπασμούς: απόκρυψη ή εμφάνιση πλαϊνής στήλης και επιθεωρητή"
   },
   "toolbar": {
     "ariaLabel": "Γραμμή μορφοποίησης επεξεργαστή",
@@ -497,7 +498,7 @@
     "chars": "{{count}} χαρακτήρες",
     "minRead": "{{count}} λεπτό ανάγνωση",
     "lineColumn": "Γρ {{line}}, Στ {{col}}",
-    "focusHint": "Ctrl+\\ εστίαση",
+    "focusHint": "Ctrl+Shift+F εστίαση",
     "closeTabAria": "Κλείσιμο {{title}}",
     "collapseInspector": "Σύμπτυξη επιθεωρητή",
     "resizeInspector": "Σύρετε για αλλαγή πλάτους επιθεωρητή"

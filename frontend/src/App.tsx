@@ -697,6 +697,13 @@ export default function App() {
       } else if ((e.metaKey || e.ctrlKey) && e.key === ',') {
         e.preventDefault();
         setSettingsOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setLeftOpen((prev) => {
+          const next = !(prev || rightOpen);
+          setRightOpen(next);
+          return next;
+        });
       } else if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
         e.preventDefault();
         setLeftOpen((prev) => {
@@ -708,7 +715,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [flushSave]);
+  }, [flushSave, rightOpen]);
 
   // Debounced search
   useEffect(() => {
