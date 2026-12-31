@@ -240,8 +240,9 @@ export default function App() {
 
   // Keep document.title descriptive for screen readers and tabs
   useEffect(() => {
-    document.title = activeNote?.title ? `${activeNote.title} | Rhyolite` : 'Rhyolite';
-  }, [activeNote?.title]);
+    const dirtyMark = activeNote && (saveState === 'dirty' || saveState === 'saving') ? '● ' : '';
+    document.title = activeNote?.title ? `${dirtyMark}${activeNote.title} | Rhyolite` : 'Rhyolite';
+  }, [activeNote, saveState, activeNote?.title]);
 
   // Apply theme preference (dark / light / system) and CSS custom properties
   useEffect(() => {
@@ -2444,6 +2445,10 @@ export default function App() {
               return (
                 <div
                   key={tabPath}
+                  data-tab-path={tabPath}
+                  data-unsaved={
+                    isActive && (saveState === 'dirty' || saveState === 'saving') ? 'true' : undefined
+                  }
                   onMouseDown={(e) => {
                     if (e.button === 1) {
                       e.preventDefault();
@@ -2458,6 +2463,15 @@ export default function App() {
                     color: isActive ? 'var(--text-primary)' : 'var(--text-muted)',
                   }}
                 >
+                  {isActive && (saveState === 'dirty' || saveState === 'saving') && (
+                    <span
+                      data-testid="tab-unsaved-dot"
+                      title={t('header.unsaved')}
+                      aria-label={t('header.unsaved')}
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ background: 'var(--accent)' }}
+                    />
+                  )}
                   <span className={`truncate ${isActive ? 'font-medium' : ''}`}>{title}</span>
                   <button
                     type="button"
