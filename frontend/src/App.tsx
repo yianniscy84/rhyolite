@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   CheckSquare,
@@ -31,9 +31,13 @@ import {
 } from 'lucide-react';
 import { ConflictError, api, setUnauthorizedHandler } from './api';
 import { AppModal, type ModalState } from './components/AppModal';
-import { CalendarView } from './components/CalendarView';
+const CalendarView = lazy(() =>
+  import('./components/CalendarView').then((m) => ({ default: m.CalendarView })),
+);
 import { FileTree } from './components/FileTree';
-import { GraphView } from './components/GraphView';
+const GraphView = lazy(() =>
+  import('./components/GraphView').then((m) => ({ default: m.GraphView })),
+);
 import { ImageLightbox } from './components/ImageLightbox';
 import { DiagramLightbox, type DiagramLightboxData } from './components/DiagramLightbox';
 import { LoginPage } from './components/LoginPage';
@@ -41,7 +45,9 @@ import { MarkdownEditor } from './components/MarkdownEditor';
 import { MarkdownPreview } from './components/MarkdownPreview';
 import { QuickSwitcher, type PaletteAction } from './components/QuickSwitcher';
 import { RightInspector } from './components/RightInspector';
-import { SettingsModal } from './components/SettingsModal';
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
+);
 import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
 import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
@@ -274,6 +280,12 @@ export default function App() {
   const updateSettings = useCallback(
     (patch: Partial<RhyoliteSettings>) => {
       const ignoredChanged = 'ignoredFolders' in patch;
+      if ('vaultNickname' in patch) {
+        const nextNickname = (patch.vaultNickname ?? '').trim().slice(0, 48);
+        setVaults((prev) =>
+          prev.map((v) => (v.active ? { ...v, nickname: nextNickname } : v)),
+        );
+      }
       setSettings((prev) => {
         const next = { ...prev, ...patch };
         cacheSettings(next);
@@ -326,13 +338,13 @@ export default function App() {
     }, 3200);
   }, []);
 
-  const refreshVault = useCallback(async () => {
+  const refreshVault = useCallback(async (includeVaults = false) => {
     const [treeRes, notesRes, tagsRes, tplRes, vaultsRes] = await Promise.all([
       api.tree(),
       api.notes(),
       api.tags(),
       api.templates().catch(() => ({ templates: [] as TemplateItem[] })),
-      api.vaults().catch(() => null),
+      includeVaults ? api.vaults().catch(() => null) : Promise.resolve(null),
     ]);
     setTree(treeRes.tree);
     setNotes(notesRes.notes);
@@ -511,7 +523,7 @@ export default function App() {
         });
 
       try {
-        const list = await refreshVault();
+        const list = await refreshVault(true);
         if (!mounted || list.length === 0) return;
         const last = localStorage.getItem(LS_LAST_NOTE);
         const match =
@@ -965,7 +977,7 @@ export default function App() {
         setSelectedTag(null);
         setConflict(null);
         setStatusError(null);
-        const list = await refreshVault();
+        const list = await refreshVault(true);
         if (sidebarTab === 'tasks') {
           void refreshTasks(showCompletedTasks);
         }
@@ -1012,7 +1024,7 @@ export default function App() {
             setSearchQuery('');
             setSelectedTag(null);
             setConflict(null);
-            const list = await refreshVault();
+            const list = await refreshVault(true);
             if (sidebarTab === 'tasks') {
               void refreshTasks(showCompletedTasks);
             }
@@ -1218,7 +1230,7 @@ export default function App() {
     setReindexing(true);
     try {
       await api.reindex();
-      await refreshVault();
+      await refreshVault(true);
       if (activeNote) {
         const refreshed = await api.getNote(activeNote.path);
         setActiveNote(refreshed);
@@ -2238,21 +2250,37 @@ export default function App() {
         {/* Workspace content */}
         <div className="min-h-0 flex-1 overflow-hidden">
           {showGraph ? (
-            <GraphView
-              key={activeVault}
-              activePath={activeNote?.path ?? null}
-              onSelectNote={(p) => void openNote(p)}
-              theme={resolvedTheme}
-            />
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Loading graph...
+                </div>
+              }
+            >
+              <GraphView
+                key={activeVault}
+                activePath={activeNote?.path ?? null}
+                onSelectNote={(p) => void openNote(p)}
+                theme={resolvedTheme}
+              />
+            </Suspense>
           ) : showCalendar ? (
-            <CalendarView
-              notes={notes}
-              dailyFolder={settings.dailyFolder}
-              activePath={activeNote?.path ?? null}
-              readOnly={readOnly}
-              onOpenDate={(d) => void handleOpenDailyNote(d)}
-              onSelectNote={(p) => void openNote(p)}
-            />
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Loading calendar...
+                </div>
+              }
+            >
+              <CalendarView
+                notes={notes}
+                dailyFolder={settings.dailyFolder}
+                activePath={activeNote?.path ?? null}
+                readOnly={readOnly}
+                onOpenDate={(d) => void handleOpenDailyNote(d)}
+                onSelectNote={(p) => void openNote(p)}
+              />
+            </Suspense>
           ) : !activeNote ? (
             <div
               className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center"
@@ -2436,29 +2464,33 @@ export default function App() {
         onCreateNote={(name) => void handleCreateNote(undefined, name)}
       />
 
-      <SettingsModal
-        open={settingsOpen}
-        settings={settings}
-        noteCount={notes.length}
-        authUser={authUser}
-        authRole={authRole}
-        authEnabled={authEnabled}
-        allowRegistration={authAllowRegistration}
-        readOnly={readOnly}
-        reindexing={reindexing}
-        onClose={() => setSettingsOpen(false)}
-        onUpdate={updateSettings}
-        onReset={resetSettings}
-        onReindex={() => void handleReindex()}
-        onAuthChange={(status) => {
-          setAuthEnabled(status.enabled);
-          setAuthNeedsSetup(Boolean(status.needs_setup));
-          setAuthenticated(status.authenticated);
-          setAuthUser(status.username);
-          setAuthRole(status.role ?? null);
-          setAuthAllowRegistration(Boolean(status.allow_registration));
-        }}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            open={settingsOpen}
+            settings={settings}
+            noteCount={notes.length}
+            authUser={authUser}
+            authRole={authRole}
+            authEnabled={authEnabled}
+            allowRegistration={authAllowRegistration}
+            readOnly={readOnly}
+            reindexing={reindexing}
+            onClose={() => setSettingsOpen(false)}
+            onUpdate={updateSettings}
+            onReset={resetSettings}
+            onReindex={() => void handleReindex()}
+            onAuthChange={(status) => {
+              setAuthEnabled(status.enabled);
+              setAuthNeedsSetup(Boolean(status.needs_setup));
+              setAuthenticated(status.authenticated);
+              setAuthUser(status.username);
+              setAuthRole(status.role ?? null);
+              setAuthAllowRegistration(Boolean(status.allow_registration));
+            }}
+          />
+        </Suspense>
+      )}
 
       <AppModal modal={modal} onClose={() => setModal(null)} />
       {samplePromptOpen && (

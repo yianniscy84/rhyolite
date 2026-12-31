@@ -80,6 +80,9 @@
       "spellcheckHint": "Enable browser spellcheck inside the Markdown editor"
     },
     "vault": {
+      "nickname": "Vault nickname",
+      "nicknamePlaceholder": "Leave blank to use folder name",
+      "nicknameHint": "Display name shown in the vault switcher without renaming the folder on disk.",
       "dailyFolder": "Daily notes folder",
       "attachmentsFolder": "Attachments folder",
       "hideAttachmentsFolder": "Hide attachments folder",
@@ -90,6 +93,10 @@
       "ignoredFoldersEmpty": "No ignored folders configured.",
       "vaultIndex": "Vault index",
       "reindex": "Reindex",
+      "sampleVault": "Sample vault",
+      "sampleVaultHint": "Create a fresh copy of the starter sample vault that you can freely edit or delete.",
+      "createSample": "Create sample",
+      "creatingSample": "Creating...",
       "backupAndImport": "Backup & Import",
       "backupHint": "Download all notes and attachments in this vault as a .zip file.",
       "importHint": "Restore or migrate notes from a .zip archive into your active vault or a new vault.",

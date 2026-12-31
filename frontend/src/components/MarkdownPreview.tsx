@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import type { NoteSummary } from '../types';
@@ -93,6 +93,27 @@ function renderPropertyValue(value: unknown, onSelectTag: (tag: string) => void)
   return <span className="break-words">{String(value ?? '')}</span>;
 }
 
+const MAX_MERMAID_CACHE = 64;
+const mermaidSvgCache = new Map<string, string>();
+
+function getCachedMermaidSvg(key: string): string | undefined {
+  const hit = mermaidSvgCache.get(key);
+  if (hit !== undefined) {
+    mermaidSvgCache.delete(key);
+    mermaidSvgCache.set(key, hit);
+  }
+  return hit;
+}
+
+function setCachedMermaidSvg(key: string, svg: string): void {
+  if (mermaidSvgCache.has(key)) mermaidSvgCache.delete(key);
+  mermaidSvgCache.set(key, svg);
+  if (mermaidSvgCache.size > MAX_MERMAID_CACHE) {
+    const oldest = mermaidSvgCache.keys().next().value;
+    if (oldest !== undefined) mermaidSvgCache.delete(oldest);
+  }
+}
+
 export function MarkdownPreview({
   content,
   frontmatter,
@@ -109,7 +130,8 @@ export function MarkdownPreview({
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const diagramMapRef = useRef<Map<string, DiagramLightboxData>>(new Map());
   const [propsOpen, setPropsOpen] = useState(false);
-  const html = useMemo(() => renderMarkdown(content, notes), [content, notes]);
+  const deferredContent = useDeferredValue(content);
+  const html = useMemo(() => renderMarkdown(deferredContent, notes), [deferredContent, notes]);
   const fmEntries = Object.entries(frontmatter ?? {});
 
   // Lazy-load Mermaid and KaTeX only when the note contains diagrams or math
@@ -138,13 +160,18 @@ export function MarkdownPreview({
             const pre = codeEl.parentElement;
             if (!pre) continue;
             const source = codeEl.textContent ?? '';
+            const cacheKey = `${theme}::${source}`;
             try {
               const id = `rhyolite-mermaid-${Date.now()}-${i}`;
-              const { svg } = await mermaid.render(id, source);
-              if (cancelled) return;
-              const sanitizedSvg = DOMPurify.sanitize(svg, {
-                USE_PROFILES: { svg: true, svgFilters: true },
-              });
+              let sanitizedSvg = getCachedMermaidSvg(cacheKey);
+              if (!sanitizedSvg) {
+                const { svg } = await mermaid.render(id, source);
+                if (cancelled) return;
+                sanitizedSvg = DOMPurify.sanitize(svg, {
+                  USE_PROFILES: { svg: true, svgFilters: true },
+                });
+                setCachedMermaidSvg(cacheKey, sanitizedSvg);
+              }
               const title = inferDiagramTitle(source);
               diagramMapRef.current.set(id, { svg: sanitizedSvg, title, source });
 

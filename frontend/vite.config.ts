@@ -27,6 +27,15 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
           if (id.includes('/react/') || id.includes('/react-dom/')) return 'react-vendor';
+          if (
+            (id.includes('/@codemirror/') || id.includes('/@lezer/')) &&
+            !id.includes('/@codemirror/language-data/') &&
+            !id.includes('/@codemirror/legacy-modes/') &&
+            !id.includes('/@lezer/')
+          ) {
+            return 'codemirror';
+          }
+          if (id.includes('/d3-force/') || id.includes('/d3-quadtree/') || id.includes('/d3-dispatch/') || id.includes('/d3-timer/')) return 'd3-graph';
           if (id.includes('/marked/') || id.includes('/dompurify/')) return 'markdown';
           if (id.includes('/lucide-react/')) return 'icons';
           return undefined;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { EyeOff, RefreshCw, Undo2, X } from 'lucide-react';
+import { BookOpen, EyeOff, RefreshCw, Undo2, X } from 'lucide-react';
 import { api } from '../../api';
 import type { TrashItem } from '../../types';
 import {
@@ -35,7 +35,23 @@ export function VaultTab({
   const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
   const [trashBusy, setTrashBusy] = useState(false);
   const [trashNotice, setTrashNotice] = useState<string | null>(null);
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleNotice, setSampleNotice] = useState<string | null>(null);
   const [ignoreDraft, setIgnoreDraft] = useState('');
+
+  const handleCreateSample = async () => {
+    setSampleBusy(true);
+    setSampleNotice(null);
+    try {
+      const res = await api.createSampleVault();
+      setSampleNotice(`Created sample vault "${res.active}".`);
+      onReindex();
+    } catch {
+      setSampleNotice('Failed to create sample vault.');
+    } finally {
+      setSampleBusy(false);
+    }
+  };
 
   const handleAddIgnoredFolder = () => {
     const candidate = normalizeIgnoredFolders([ignoreDraft]);
@@ -100,6 +116,22 @@ export function VaultTab({
 
   return (
     <div className="space-y-5">
+      <Field
+        htmlFor="settings-vault-nickname"
+        label={t('settings.vault.nickname')}
+        hint={t('settings.vault.nicknameHint')}
+      >
+        <Input
+          id="settings-vault-nickname"
+          type="text"
+          value={settings.vaultNickname}
+          disabled={readOnly}
+          maxLength={48}
+          onChange={(e) => onUpdate({ vaultNickname: e.target.value })}
+          placeholder={t('settings.vault.nicknamePlaceholder')}
+        />
+      </Field>
+
       <Field htmlFor="settings-daily-folder" label={t('settings.vault.dailyFolder')}>
         <Input
           id="settings-daily-folder"
@@ -217,6 +249,33 @@ export function VaultTab({
         <Button onClick={onReindex}>
           <RefreshCw size={12} className={reindexing ? 'animate-spin' : ''} />
           {t('settings.vault.reindex')}
+        </Button>
+      </div>
+
+      <div
+        className="flex items-center justify-between gap-3 rounded-lg border p-3.5"
+        style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
+            <BookOpen size={13} style={{ color: 'var(--text-muted)' }} />
+            <span>{t('settings.vault.sampleVault')}</span>
+          </div>
+          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            {t('settings.vault.sampleVaultHint')}
+          </div>
+          {sampleNotice && (
+            <div className="mt-1 text-[11px]" style={{ color: 'var(--accent)' }}>
+              {sampleNotice}
+            </div>
+          )}
+        </div>
+        <Button
+          disabled={sampleBusy}
+          className="shrink-0"
+          onClick={() => void handleCreateSample()}
+        >
+          {sampleBusy ? t('settings.vault.creatingSample') : t('settings.vault.createSample')}
         </Button>
       </div>
 

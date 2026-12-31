@@ -112,6 +112,7 @@ SETTINGS_ALLOWED_KEYS = {
     "attachmentsFolder",
     "hideAttachmentsFolder",
     "ignoredFolders",
+    "vaultNickname",
     "leftWidth",
     "rightWidth",
 }
@@ -120,6 +121,29 @@ UPLOAD_MAX_BYTES = 25 * 1024 * 1024
 UPLOAD_CHUNK_BYTES = 1024 * 1024
 
 SETTINGS_FILE_REL = ".rhyolite/settings.json"
+
+
+def _is_mount_point(path: Path) -> bool:
+    """Return True if path is a filesystem or bind mount point (including Docker Desktop 9p/drvfs)."""
+    try:
+        resolved = str(path.resolve())
+        if os.path.ismount(resolved):
+            return True
+    except OSError:
+        return False
+    mountinfo = Path("/proc/self/mountinfo")
+    if mountinfo.is_file():
+        try:
+            for line in mountinfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+                parts = line.split()
+                if len(parts) >= 5:
+                    # Unescape octal sequences such as \040 (space)
+                    mp = parts[4].replace("\\040", " ").replace("\\011", "\t").replace("\\012", "\n").replace("\\134", "\\")
+                    if mp == resolved:
+                        return True
+        except OSError:
+            pass
+    return False
 
 
 def _sanitize_vault_name(raw: str) -> str:
@@ -198,9 +222,23 @@ def _discover_vaults(scope_dir: Path | None, include_hidden: bool = False) -> li
     return visible if visible else all_dirs
 
 
+_MD_COUNT_CACHE: dict[str, tuple[float, float, int]] = {}
+_MD_COUNT_TTL_SECONDS = 30.0
+
+
 def _count_md_files(directory: Path) -> int:
+    key = str(directory.resolve())
+    try:
+        dir_mtime = directory.stat().st_mtime
+    except OSError:
+        return 0
+    now = time.monotonic()
+    cached = _MD_COUNT_CACHE.get(key)
+    if cached and cached[0] == dir_mtime and (now - cached[1]) < _MD_COUNT_TTL_SECONDS:
+        return cached[2]
+
     ignored = {".obsidian", ".git", ".trash", ".rhyolite", "node_modules", "__pycache__"}
-    custom_ignored = load_vault_ignored_folders(directory)
+    custom_ignored_low = [p.lower() for p in load_vault_ignored_folders(directory)]
     count = 0
     for root, dirs, files in os.walk(directory):
         root_path = Path(root)
@@ -210,9 +248,10 @@ def _count_md_files(directory: Path) -> int:
             for d in dirs
             if d not in ignored
             and not d.startswith(".")
-            and not is_path_user_ignored(rel_root / d, custom_ignored)
+            and not is_path_user_ignored(rel_root / d, custom_ignored_low)
         ]
         count += sum(1 for f in files if f.lower().endswith(".md") and not f.startswith("."))
+    _MD_COUNT_CACHE[key] = (dir_mtime, now, count)
     return count
 
 
@@ -388,7 +427,7 @@ async def lifespan(_app: FastAPI):
                 pass
 
 
-app = FastAPI(title="Rhyolite", version="0.3.5", lifespan=lifespan)
+app = FastAPI(title="Rhyolite", version="0.3.6", lifespan=lifespan)
 
 CORS_ORIGINS_RAW = os.environ.get("CORS_ORIGINS", "").strip()
 if CORS_ORIGINS_RAW:
@@ -801,6 +840,7 @@ async def upload_attachment(
         if os.path.exists(tmp_name):
             os.unlink(tmp_name)
         raise
+    idx.register_attachment(rel_path)
     return {
         "path": rel_path,
         "filename": clean_name,
@@ -886,6 +926,14 @@ def save_settings(body: dict[str, Any], request: Request) -> dict[str, Any]:
             )
         settings_obj = dict(settings_obj)
         settings_obj["ignoredFolders"] = normalize_ignored_patterns(settings_obj["ignoredFolders"])
+    if "vaultNickname" in settings_obj:
+        if not isinstance(settings_obj["vaultNickname"], str):
+            raise HTTPException(
+                status_code=400,
+                detail="vaultNickname must be a string",
+            )
+        settings_obj = dict(settings_obj)
+        settings_obj["vaultNickname"] = settings_obj["vaultNickname"].strip()[:48]
     serialized = json.dumps(settings_obj, indent=2, sort_keys=True)
     if len(serialized.encode("utf-8")) > SETTINGS_MAX_BYTES:
         raise HTTPException(status_code=400, detail="settings payload is too large")
@@ -899,6 +947,19 @@ def save_settings(body: dict[str, Any], request: Request) -> dict[str, Any]:
         idx.reload_ignored_folders()
         idx.reindex()
     return {"settings": settings_obj}
+
+
+def _load_vault_nickname(vault_dir: Path) -> str:
+    path = vault_dir / SETTINGS_FILE_REL
+    if not path.is_file():
+        return ""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("vaultNickname"), str):
+            return data["vaultNickname"].strip()[:48]
+    except Exception:
+        pass
+    return ""
 
 
 def _vaults_payload(scope_dir: Path | None, request: Request | None = None) -> dict[str, Any]:
@@ -946,6 +1007,7 @@ def _vaults_payload(scope_dir: Path | None, request: Request | None = None) -> d
         items.append(
             {
                 "name": d.name,
+                "nickname": _load_vault_nickname(d),
                 "active": is_active,
                 "note_count": note_count,
                 "access": access,
@@ -1086,6 +1148,11 @@ def rename_vault(body: VaultRenameRequest, request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Invalid vault path")
     if new_dir.exists():
         raise HTTPException(status_code=409, detail="A vault with that name already exists")
+    if _is_mount_point(old_dir):
+        raise HTTPException(
+            status_code=409,
+            detail="This vault is a mounted folder and cannot be renamed from the UI. Set a vault nickname in Settings > Vault instead.",
+        )
 
     active_dir = _active_vault_dir(scope_dir).resolve()
     is_active = old_dir.resolve() == active_dir
@@ -1177,6 +1244,11 @@ def delete_vault(name: str, request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Invalid vault path")
     if len(all_dirs) <= 1:
         raise HTTPException(status_code=400, detail="Cannot delete the last vault")
+    if _is_mount_point(target):
+        raise HTTPException(
+            status_code=409,
+            detail="This vault is a mounted folder and cannot be deleted from the UI. Remove the volume mount or use Close to hide it instead.",
+        )
 
     is_active = target.resolve() == _active_vault_dir(scope_dir).resolve()
     if is_active:

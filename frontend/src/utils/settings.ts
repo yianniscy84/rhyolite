@@ -1,6 +1,6 @@
 import type { ViewMode } from '../types';
 
-export const APP_VERSION = '0.3.5';
+export const APP_VERSION = '0.3.6';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
 export type ThemePalette = 'indigo' | 'emerald' | 'sky' | 'violet' | 'rose' | 'amber';
@@ -38,6 +38,7 @@ export interface RhyoliteSettings {
   attachmentsFolder: string;
   hideAttachmentsFolder: boolean;
   ignoredFolders: string[];
+  vaultNickname: string;
   leftWidth: number;
   rightWidth: number;
 }
@@ -59,6 +60,7 @@ export const DEFAULT_SETTINGS: RhyoliteSettings = {
   attachmentsFolder: 'Attachments',
   hideAttachmentsFolder: false,
   ignoredFolders: [],
+  vaultNickname: '',
   leftWidth: 240,
   rightWidth: 288,
 };
@@ -153,6 +155,10 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
         ? raw.hideAttachmentsFolder
         : DEFAULT_SETTINGS.hideAttachmentsFolder,
     ignoredFolders: normalizeIgnoredFolders(raw.ignoredFolders),
+    vaultNickname:
+      typeof raw.vaultNickname === 'string'
+        ? raw.vaultNickname.slice(0, 48)
+        : DEFAULT_SETTINGS.vaultNickname,
     leftWidth,
     rightWidth,
   };

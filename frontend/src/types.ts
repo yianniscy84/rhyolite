@@ -137,6 +137,7 @@ export interface VaultPermissionsResponse {
 
 export interface VaultItem {
   name: string;
+  nickname?: string;
   active: boolean;
   note_count: number;
   access?: VaultAccessLevel;

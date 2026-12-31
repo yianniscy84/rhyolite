@@ -983,3 +983,30 @@ def test_ignored_folders_setting_filters_tree_search_attachments_and_export(make
         restored_notes = {n["path"] for n in client.get("/api/notes").json()["notes"]}
         assert "_gsdata_/sync-log.md" in restored_notes
         assert "Archive/Old/old-note.md" in restored_notes
+
+
+def test_vault_nickname_setting_and_vaults_payload(make_client):
+    with make_client() as client:
+        # Non-string rejected
+        bad = client.put("/api/settings", json={"settings": {"vaultNickname": 123}})
+        assert bad.status_code == 400
+
+        # Saved trimmed and capped at 48 chars
+        long_nick = "  " + ("A" * 60) + "  "
+        res = client.put("/api/settings", json={"settings": {"vaultNickname": long_nick}})
+        assert res.status_code == 200
+        expected = "A" * 48
+        assert res.json()["settings"]["vaultNickname"] == expected
+
+        # Returned on /api/vaults without changing canonical folder name
+        vaults = client.get("/api/vaults").json()["vaults"]
+        active = next(v for v in vaults if v["active"])
+        assert active["nickname"] == expected
+        assert active["name"] != expected
+
+        # Clearing nickname falls back to empty string
+        clear = client.put("/api/settings", json={"settings": {"vaultNickname": "   "}})
+        assert clear.status_code == 200
+        vaults_after = client.get("/api/vaults").json()["vaults"]
+        active_after = next(v for v in vaults_after if v["active"])
+        assert active_after["nickname"] == ""
