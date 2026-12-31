@@ -31,12 +31,12 @@ $$
 
 ```mermaid
 flowchart TD
-  S[Solar Surplus > 1.5 kW] --> B{Battery SoC < 90%?}
-  B -- Yes --> C[Charge Battery]
-  B -- No --> H[Run Water Heater / EV]
-  N[Evening Peak Tariff] --> R{SoC > Reserve?}
-  R -- Yes --> D[Discharge to House]
-  R -- No --> G[Import from Grid]
+  S["Solar Surplus > 1.5 kW"] --> B{"Battery SoC < 90%?"}
+  B -- Yes --> C["Charge Battery"]
+  B -- No --> H["Run Water Heater / EV"]
+  N["Evening Peak Tariff"] --> R{"SoC > Reserve?"}
+  R -- Yes --> D["Discharge to House"]
+  R -- No --> G["Import from Grid"]
 ```
 
 ## Tasks

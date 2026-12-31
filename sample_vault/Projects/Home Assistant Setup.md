@@ -21,12 +21,12 @@ Core notes for running self-hosted services alongside Home Assistant OS.
 
 ```mermaid
 flowchart LR
-  U[Browser / Mobile] --> HA[Home Assistant :8123]
-  U --> RH[Rhyolite :8090]
-  U --> DNS[Local DNS :53]
-  RH --> V[(/share/vaults)]
-  HA --> MQTT[Mosquitto :1883]
-  MQTT --> SB[Solar Inverter]
+  U["Browser / Mobile"] --> HA["Home Assistant :8123"]
+  U --> RH["Rhyolite :8090"]
+  U --> DNS["Local DNS :53"]
+  RH --> V[("/share/vaults")]
+  HA --> MQTT["Mosquitto :1883"]
+  MQTT --> SB["Solar Inverter"]
 ```
 
 ## Configuration Summary

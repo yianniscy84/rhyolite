@@ -115,8 +115,16 @@ export function MarkdownPreview({
               wrapper.style.background = 'var(--bg-elevated)';
               wrapper.innerHTML = svg;
               pre.replaceWith(wrapper);
-            } catch {
-              // Keep raw code block visible if mermaid syntax is invalid
+            } catch (err) {
+              console.warn('Mermaid render failed:', err);
+              if (!pre.dataset.mermaidError) {
+                pre.dataset.mermaidError = '1';
+                const errNote = document.createElement('div');
+                errNote.className = 'mt-1 text-[11px]';
+                errNote.style.color = 'var(--danger)';
+                errNote.textContent = 'Mermaid diagram could not be rendered.';
+                pre.after(errNote);
+              }
             }
           }
         })

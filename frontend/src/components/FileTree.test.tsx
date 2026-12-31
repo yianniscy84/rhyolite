@@ -51,4 +51,25 @@ describe('FileTree', () => {
       expect.objectContaining({ path: 'Attachments/photo.jpg', is_image: true }),
     );
   });
+
+  it('collapses and expands all folders when expandSignal changes', () => {
+    const props = {
+      nodes: TREE,
+      activePath: 'Welcome.md',
+      onSelectNote: vi.fn(),
+      onCreateNote: vi.fn(),
+      onCreateFolder: vi.fn(),
+      onRename: vi.fn(),
+      onDelete: vi.fn(),
+      onMove: vi.fn(),
+    };
+    const { rerender } = render(<FileTree {...props} expandSignal={null} />);
+    expect(screen.getByText('photo.jpg')).toBeInTheDocument();
+
+    rerender(<FileTree {...props} expandSignal={{ mode: 'collapse', seq: 1 }} />);
+    expect(screen.queryByText('photo.jpg')).not.toBeInTheDocument();
+
+    rerender(<FileTree {...props} expandSignal={{ mode: 'expand', seq: 2 }} />);
+    expect(screen.getByText('photo.jpg')).toBeInTheDocument();
+  });
 });

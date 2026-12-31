@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -18,6 +18,7 @@ interface FileTreeProps {
   nodes: TreeNode[];
   activePath: string | null;
   readOnly?: boolean;
+  expandSignal?: { mode: 'expand' | 'collapse'; seq: number } | null;
   onSelectNote: (path: string) => void;
   onOpenAttachment?: (node: TreeNode) => void;
   onCreateNote: (folder?: string) => void;
@@ -31,6 +32,7 @@ export function FileTree({
   nodes,
   activePath,
   readOnly = false,
+  expandSignal = null,
   onSelectNote,
   onOpenAttachment,
   onCreateNote,
@@ -41,6 +43,27 @@ export function FileTree({
 }: FileTreeProps) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+
+  useEffect(() => {
+    if (!expandSignal) return;
+    if (expandSignal.mode === 'expand') {
+      setExpanded({});
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    const walk = (items: TreeNode[]) => {
+      for (const n of items) {
+        if (n.type === 'folder') {
+          next[n.path] = false;
+          if (n.children) walk(n.children);
+        }
+      }
+    };
+    walk(nodesRef.current);
+    setExpanded(next);
+  }, [expandSignal]);
 
   const isExpanded = (path: string) => expanded[path] !== false;
   const toggleFolder = (path: string) => {

@@ -4,6 +4,8 @@ import {
   CheckSquare,
   ChevronLeft,
   ChevronUp,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Columns2,
   Eye,
   FileCode2,
@@ -116,6 +118,8 @@ export default function App() {
   const [tags, setTags] = useState<TagItem[]>([]);
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
+  const [foldersCollapsed, setFoldersCollapsed] = useState(false);
+  const [expandSignal, setExpandSignal] = useState<{ mode: 'expand' | 'collapse'; seq: number } | null>(null);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -1511,15 +1515,33 @@ export default function App() {
                       )}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    title="Reindex vault"
-                    onClick={() => void handleReindex()}
-                    className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <RefreshCw size={12} className={reindexing ? 'animate-spin' : ''} />
-                  </button>
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      title={foldersCollapsed ? 'Expand all folders' : 'Collapse all folders'}
+                      onClick={() => {
+                        const nextCollapsed = !foldersCollapsed;
+                        setFoldersCollapsed(nextCollapsed);
+                        setExpandSignal((prev) => ({
+                          mode: nextCollapsed ? 'collapse' : 'expand',
+                          seq: (prev?.seq ?? 0) + 1,
+                        }));
+                      }}
+                      className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {foldersCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
+                    </button>
+                    <button
+                      type="button"
+                      title="Reindex vault"
+                      onClick={() => void handleReindex()}
+                      className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <RefreshCw size={12} className={reindexing ? 'animate-spin' : ''} />
+                    </button>
+                  </div>
 
                   {templateMenuOpen && (
                     <div
@@ -1561,6 +1583,7 @@ export default function App() {
                   nodes={tree}
                   activePath={activeNote?.path ?? null}
                   readOnly={readOnly}
+                  expandSignal={expandSignal}
                   onSelectNote={(p) => void openNote(p)}
                   onOpenAttachment={(node) => {
                     const url = `/api/attachment?path=${encodeURIComponent(node.path)}`;
