@@ -417,5 +417,10 @@
   },
   "statusBar": {
     "savedAt": "Αποθηκεύτηκε {{time}}"
+  },
+  "quickSwitcher": {
+    "recent": "Πρόσφατες",
+    "clearRecent": "Καθαρισμός",
+    "allNotes": "Όλες οι σημειώσεις"
   }
 }

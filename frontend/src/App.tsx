@@ -52,6 +52,7 @@ import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
 import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
 import { formatClockTime } from './utils/time';
+import { clearRecentNotes, loadRecentNotes, recordRecentNote } from './utils/recentNotes';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { setAppLanguage } from './i18n';
 import { IconToggle } from './components/ui/icon-toggle';
@@ -197,6 +198,7 @@ export default function App() {
   const [draft, setDraft] = useState('');
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [recentNotes, setRecentNotes] = useState<string[]>([]);
   const [conflict, setConflict] = useState<{
     path: string;
     currentMtime: number;
@@ -429,6 +431,19 @@ export default function App() {
     }
   }, [showCompletedTasks]);
 
+  useEffect(() => {
+    setRecentNotes(loadRecentNotes(activeVault));
+  }, [activeVault]);
+
+  const rememberRecentNote = useCallback(
+    (path: string) => {
+      const vault = activeVaultRef.current || activeVault;
+      recordRecentNote(vault, path);
+      setRecentNotes(loadRecentNotes(vault));
+    },
+    [activeVault],
+  );
+
   const openNote = useCallback(
     async (path: string, pushHistory = true) => {
       try {
@@ -448,6 +463,7 @@ export default function App() {
         setOpenTabs((prev) => (prev.includes(detail.path) ? prev : [...prev.slice(-7), detail.path]));
         const currentVault = activeVaultRef.current || activeVault;
         localStorage.setItem(lastNoteKey(currentVault), detail.path);
+        rememberRecentNote(detail.path);
         if (pushHistory) {
           syncUrl(currentVault, detail.path);
         }
@@ -458,7 +474,7 @@ export default function App() {
         setStatusError(err instanceof Error ? err.message : 'Failed to open note');
       }
     },
-    [activeVault, syncUrl],
+    [activeVault, syncUrl, rememberRecentNote],
   );
 
   const flushSave = useCallback(
@@ -752,6 +768,7 @@ export default function App() {
         setLastSavedAt(created.mtime ? created.mtime * 1000 : null);
         setShowGraph(false);
         localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
+        rememberRecentNote(created.path);
         if (window.innerWidth < 768) {
           setLeftOpen(false);
         }
@@ -759,7 +776,7 @@ export default function App() {
         setStatusError(err instanceof Error ? err.message : 'Failed to create note');
       }
     },
-    [refreshVault],
+    [refreshVault, rememberRecentNote],
   );
 
   const handleCreateNote = useCallback(
@@ -905,6 +922,7 @@ export default function App() {
       setShowGraph(false);
       setShowCalendar(false);
       localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
+      rememberRecentNote(created.path);
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Failed to create daily note');
     }
@@ -916,6 +934,7 @@ export default function App() {
     settings.dailyDateFormat,
     settings.dailyFolder,
     settings.dailyTemplate,
+    rememberRecentNote,
   ]);
 
   const handleCreateFromTemplate = useCallback(
@@ -945,6 +964,7 @@ export default function App() {
               setLastSavedAt(created.mtime ? created.mtime * 1000 : null);
               setShowGraph(false);
               localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
+              rememberRecentNote(created.path);
               if (window.innerWidth < 768) {
                 setLeftOpen(false);
               }
@@ -957,7 +977,7 @@ export default function App() {
         },
       });
     },
-    [refreshVault],
+    [refreshVault, rememberRecentNote],
   );
 
   const handleUploadFile = useCallback(
@@ -2646,9 +2666,14 @@ export default function App() {
         open={switcherOpen}
         notes={notes}
         actions={paletteActions}
+        recentPaths={recentNotes}
         onClose={() => setSwitcherOpen(false)}
         onSelectNote={(p) => void openNote(p)}
         onCreateNote={(name) => void handleCreateNote(undefined, name)}
+        onClearRecent={() => {
+          clearRecentNotes(activeVaultRef.current || activeVault);
+          setRecentNotes([]);
+        }}
       />
 
       {settingsOpen && (

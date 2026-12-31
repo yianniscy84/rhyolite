@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   CalendarDays,
   CheckSquare,
@@ -26,9 +27,11 @@ interface QuickSwitcherProps {
   open: boolean;
   notes: NoteSummary[];
   actions: PaletteAction[];
+  recentPaths?: string[];
   onClose: () => void;
   onSelectNote: (path: string) => void;
   onCreateNote: (name: string) => void;
+  onClearRecent?: () => void;
 }
 
 interface SwitcherItem {
@@ -38,6 +41,7 @@ interface SwitcherItem {
   kind: 'note' | 'create' | 'action';
   path?: string;
   action?: PaletteAction;
+  group?: 'recent' | 'notes';
 }
 
 function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
@@ -68,10 +72,13 @@ export function QuickSwitcher({
   open,
   notes,
   actions,
+  recentPaths,
   onClose,
   onSelectNote,
   onCreateNote,
+  onClearRecent,
 }: QuickSwitcherProps) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -86,22 +93,43 @@ export function QuickSwitcher({
 
   const items = useMemo<SwitcherItem[]>(() => {
     const q = query.trim().toLowerCase();
-    const matchedNotes: SwitcherItem[] = notes
-      .filter(
-        (n) =>
-          !q ||
-          n.title.toLowerCase().includes(q) ||
-          n.path.toLowerCase().includes(q) ||
-          n.tags.some((t) => t.toLowerCase().includes(q)),
-      )
-      .slice(0, q ? 12 : 6)
-      .map((n) => ({
-        id: `note:${n.path}`,
-        label: n.title,
-        detail: n.folder || 'root',
-        kind: 'note',
-        path: n.path,
-      }));
+    const toNoteItem = (n: NoteSummary, group?: SwitcherItem['group']): SwitcherItem => ({
+      id: `note:${n.path}`,
+      label: n.title,
+      detail: n.folder || 'root',
+      kind: 'note',
+      path: n.path,
+      group,
+    });
+
+    let matchedNotes: SwitcherItem[];
+    if (q) {
+      matchedNotes = notes
+        .filter(
+          (n) =>
+            n.title.toLowerCase().includes(q) ||
+            n.path.toLowerCase().includes(q) ||
+            n.tags.some((tag) => tag.toLowerCase().includes(q)),
+        )
+        .slice(0, 12)
+        .map((n) => toNoteItem(n));
+    } else {
+      const byPath = new Map(notes.map((n) => [n.path, n]));
+      const seen = new Set<string>();
+      const recentItems: SwitcherItem[] = [];
+      for (const path of recentPaths ?? []) {
+        const note = byPath.get(path);
+        if (!note || seen.has(note.path)) continue;
+        seen.add(note.path);
+        recentItems.push(toNoteItem(note, 'recent'));
+        if (recentItems.length >= 8) break;
+      }
+      const restItems = notes
+        .filter((n) => !seen.has(n.path))
+        .slice(0, 6)
+        .map((n) => toNoteItem(n, 'notes'));
+      matchedNotes = [...recentItems, ...restItems];
+    }
 
     const matchedActions: SwitcherItem[] = actions
       .filter((a) => !q || a.label.toLowerCase().includes(q) || (a.detail ?? '').toLowerCase().includes(q))
@@ -113,9 +141,7 @@ export function QuickSwitcher({
         action: a,
       }));
 
-    const out: SwitcherItem[] = q
-      ? [...matchedNotes, ...matchedActions]
-      : [...matchedNotes, ...matchedActions];
+    const out: SwitcherItem[] = [...matchedNotes, ...matchedActions];
 
     if (query.trim()) {
       const exactExists = notes.some(
@@ -134,13 +160,15 @@ export function QuickSwitcher({
       }
     }
     return out;
-  }, [notes, actions, query]);
+  }, [notes, actions, query, recentPaths]);
 
   useEffect(() => {
     setActiveIndex(0);
   }, [query]);
 
   if (!open) return null;
+
+  const showGroupHeaders = !query.trim() && items.some((item) => item.group === 'recent');
 
   const activate = (item: SwitcherItem | undefined) => {
     if (!item) return;
@@ -218,31 +246,62 @@ export function QuickSwitcher({
           ) : (
             items.map((item, idx) => {
               const selected = idx === activeIndex;
+              const showRecentHeader =
+                showGroupHeaders && item.group === 'recent' && items[idx - 1]?.group !== 'recent';
+              const showAllHeader =
+                showGroupHeaders && item.group === 'notes' && items[idx - 1]?.group !== 'notes';
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={() => activate(item)}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors"
-                  style={{
-                    background: selected ? 'var(--accent-surface)' : undefined,
-                    color: selected ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                  }}
-                >
-                  {item.kind === 'note' && (
-                    <FileText
-                      size={15}
-                      style={{ color: selected ? 'var(--accent-fg)' : 'var(--text-muted)' }}
-                    />
+                <Fragment key={item.id}>
+                  {showRecentHeader && (
+                    <div
+                      className="flex items-center justify-between px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <span>{t('quickSwitcher.recent')}</span>
+                      {onClearRecent && (
+                        <button
+                          type="button"
+                          onClick={onClearRecent}
+                          className="rounded px-1.5 py-0.5 text-[10px] font-medium normal-case tracking-normal transition-colors hover:bg-[var(--bg-hover)]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {t('quickSwitcher.clearRecent')}
+                        </button>
+                      )}
+                    </div>
                   )}
-                  {item.kind === 'create' && (
-                    <FilePlus size={15} style={{ color: 'var(--accent)' }} />
+                  {showAllHeader && (
+                    <div
+                      className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {t('quickSwitcher.allNotes')}
+                    </div>
                   )}
-                  {item.kind === 'action' && item.action && <ActionIcon kind={item.action.icon} />}
-                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                  <span className="shrink-0 text-[11px] opacity-70">{item.detail}</span>
-                </button>
+                  <button
+                    type="button"
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => activate(item)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors"
+                    style={{
+                      background: selected ? 'var(--accent-surface)' : undefined,
+                      color: selected ? 'var(--accent-fg)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {item.kind === 'note' && (
+                      <FileText
+                        size={15}
+                        style={{ color: selected ? 'var(--accent-fg)' : 'var(--text-muted)' }}
+                      />
+                    )}
+                    {item.kind === 'create' && (
+                      <FilePlus size={15} style={{ color: 'var(--accent)' }} />
+                    )}
+                    {item.kind === 'action' && item.action && <ActionIcon kind={item.action.icon} />}
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    <span className="shrink-0 text-[11px] opacity-70">{item.detail}</span>
+                  </button>
+                </Fragment>
               );
             })
           )}
