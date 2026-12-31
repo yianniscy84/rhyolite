@@ -37,6 +37,7 @@ export interface RhyoliteSettings {
   dailyFolder: string;
   attachmentsFolder: string;
   hideAttachmentsFolder: boolean;
+  ignoredFolders: string[];
   leftWidth: number;
   rightWidth: number;
 }
@@ -57,9 +58,30 @@ export const DEFAULT_SETTINGS: RhyoliteSettings = {
   dailyFolder: 'Daily',
   attachmentsFolder: 'Attachments',
   hideAttachmentsFolder: false,
+  ignoredFolders: [],
   leftWidth: 240,
   rightWidth: 288,
 };
+
+export function normalizeIgnoredFolders(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const cleaned = item.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (!cleaned || cleaned.length > 200) continue;
+    const parts = cleaned.split('/').filter(Boolean);
+    if (parts.length === 0 || parts.some((p) => p === '.' || p === '..')) continue;
+    const normalized = parts.join('/');
+    const key = normalized.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(normalized);
+    if (result.length >= 100) break;
+  }
+  return result;
+}
 
 export function mergeSettings(raw: Partial<Record<string, unknown>> | null | undefined): RhyoliteSettings {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_SETTINGS };
@@ -130,6 +152,7 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
       typeof raw.hideAttachmentsFolder === 'boolean'
         ? raw.hideAttachmentsFolder
         : DEFAULT_SETTINGS.hideAttachmentsFolder,
+    ignoredFolders: normalizeIgnoredFolders(raw.ignoredFolders),
     leftWidth,
     rightWidth,
   };

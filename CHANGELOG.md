@@ -2,6 +2,12 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [Unreleased]
+
+### New Features
+- **Ignored Folders:** Exclude sync or clutter folders (such as GoodSync's `_gsdata_`) per vault by folder name or relative path from **Settings > Vault > Ignored folders** or via the one-click **Hide folder** button on folder hover. Ignored folders stay untouched on disk and are hidden from the file tree, search, tags, tasks, graph, attachments, note counts, and `.zip` exports.
+- **Expandable Mermaid Diagrams:** Click any rendered Mermaid diagram (or its hover **Expand** button) in Preview or Split mode to open it in a full-screen viewer with smooth zoom (scroll wheel, buttons, or keyboard), drag-to-pan, fit-to-screen, 100% reset, double-click zoom, SVG download, and a toggleable Mermaid source panel with one-click copy.
+
 ## [0.3.5] - 2026-12-31
 
 ### Maintenance

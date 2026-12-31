@@ -24,7 +24,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.auth import AuthManager
-from app.indexer import VaultIndex, normalize_rel
+from app.indexer import (
+    VaultIndex,
+    is_path_user_ignored,
+    load_vault_ignored_folders,
+    normalize_ignored_patterns,
+    normalize_rel,
+)
 from app.routers.auth import router as auth_router
 from app.routers.trash import move_to_trash, router as trash_router
 from app.routers.vault_import import router as vault_import_router
@@ -105,6 +111,7 @@ SETTINGS_ALLOWED_KEYS = {
     "dailyFolder",
     "attachmentsFolder",
     "hideAttachmentsFolder",
+    "ignoredFolders",
     "leftWidth",
     "rightWidth",
 }
@@ -193,9 +200,18 @@ def _discover_vaults(scope_dir: Path | None, include_hidden: bool = False) -> li
 
 def _count_md_files(directory: Path) -> int:
     ignored = {".obsidian", ".git", ".trash", ".rhyolite", "node_modules", "__pycache__"}
+    custom_ignored = load_vault_ignored_folders(directory)
     count = 0
-    for _root, dirs, files in os.walk(directory):
-        dirs[:] = [d for d in dirs if d not in ignored and not d.startswith(".")]
+    for root, dirs, files in os.walk(directory):
+        root_path = Path(root)
+        rel_root = root_path.relative_to(directory) if root_path != directory else Path()
+        dirs[:] = [
+            d
+            for d in dirs
+            if d not in ignored
+            and not d.startswith(".")
+            and not is_path_user_ignored(rel_root / d, custom_ignored)
+        ]
         count += sum(1 for f in files if f.lower().endswith(".md") and not f.startswith("."))
     return count
 
@@ -643,10 +659,17 @@ def export_vault(request: Request) -> StreamingResponse:
     vault_dir = idx.vault_dir
     safe_name = _sanitize_filename(vault_dir.name) or "vault"
     buf = BytesIO()
+    custom_ignored = load_vault_ignored_folders(vault_dir)
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for root, dirs, files in os.walk(vault_dir):
-            dirs[:] = sorted(d for d in dirs if d not in {".git", ".trash", "node_modules", "__pycache__"})
             root_path = Path(root)
+            rel_root = root_path.relative_to(vault_dir) if root_path != vault_dir else Path()
+            dirs[:] = sorted(
+                d
+                for d in dirs
+                if d not in {".git", ".trash", "node_modules", "__pycache__"}
+                and not is_path_user_ignored(rel_root / d, custom_ignored)
+            )
             for fname in sorted(files):
                 if fname.endswith(".tmp") or fname.startswith(".rhyolite-"):
                     continue
@@ -853,14 +876,28 @@ def save_settings(body: dict[str, Any], request: Request) -> dict[str, Any]:
             status_code=400,
             detail=f"Unknown setting key(s): {', '.join(sorted(unknown_keys))}",
         )
+    if "ignoredFolders" in settings_obj:
+        if not isinstance(settings_obj["ignoredFolders"], list) or not all(
+            isinstance(item, str) for item in settings_obj["ignoredFolders"]
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="ignoredFolders must be a list of strings",
+            )
+        settings_obj = dict(settings_obj)
+        settings_obj["ignoredFolders"] = normalize_ignored_patterns(settings_obj["ignoredFolders"])
     serialized = json.dumps(settings_obj, indent=2, sort_keys=True)
     if len(serialized.encode("utf-8")) > SETTINGS_MAX_BYTES:
         raise HTTPException(status_code=400, detail="settings payload is too large")
-    target = _get_index(request).vault_dir / SETTINGS_FILE_REL
+    idx = _get_index(request)
+    target = idx.vault_dir / SETTINGS_FILE_REL
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_suffix(".json.tmp")
     tmp.write_text(serialized, encoding="utf-8")
     os.replace(tmp, target)
+    if "ignoredFolders" in settings_obj:
+        idx.reload_ignored_folders()
+        idx.reindex()
     return {"settings": settings_obj}
 
 

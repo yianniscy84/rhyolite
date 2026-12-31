@@ -916,3 +916,70 @@ def test_per_vault_permissions(make_client) -> None:
             "/api/auth/vault-permissions/Secret",
             json={"default": "write", "users": {}},
         ).status_code == 403
+
+
+def test_ignored_folders_setting_filters_tree_search_attachments_and_export(make_client):
+    import io
+    import zipfile
+
+    with make_client() as client:
+        # Create sample notes mimicking GoodSync metadata + a nested ignored folder
+        client.post(
+            "/api/note",
+            json={"path": "_gsdata_/sync-log.md", "content": "# Sync Log\nGoodSyncEntry\n"},
+        )
+        client.post(
+            "/api/note",
+            json={"path": "Archive/Old/old-note.md", "content": "# Old Note\nArchiveOnlyToken\n"},
+        )
+        client.post(
+            "/api/note",
+            json={"path": "Archive/keep.md", "content": "# Keep\nKeepVisibleToken\n"},
+        )
+
+        # Initially visible
+        initial_notes = {n["path"] for n in client.get("/api/notes").json()["notes"]}
+        assert "_gsdata_/sync-log.md" in initial_notes
+        assert "Archive/Old/old-note.md" in initial_notes
+        assert "Archive/keep.md" in initial_notes
+
+        # Invalid ignoredFolders payload returns 400
+        bad = client.put("/api/settings", json={"settings": {"ignoredFolders": "_gsdata_"}})
+        assert bad.status_code == 400
+
+        # Ignore _gsdata_ (by name) and Archive/Old (by relative path)
+        saved = client.put(
+            "/api/settings",
+            json={"settings": {"ignoredFolders": ["/_gsdata_/", "Archive\\Old", "_gsdata_"]}},
+        )
+        assert saved.status_code == 200
+        assert saved.json()["settings"]["ignoredFolders"] == ["_gsdata_", "Archive/Old"]
+
+        # Filtered out of notes, tree, search, and zip export
+        notes = {n["path"] for n in client.get("/api/notes").json()["notes"]}
+        assert "_gsdata_/sync-log.md" not in notes
+        assert "Archive/Old/old-note.md" not in notes
+        assert "Archive/keep.md" in notes
+
+        tree_names = {n["name"] for n in client.get("/api/tree").json()["tree"]}
+        assert "_gsdata_" not in tree_names
+        assert "Archive" in tree_names
+
+        assert client.get("/api/search", params={"q": "GoodSyncEntry"}).json()["results"] == []
+        assert client.get("/api/search", params={"q": "ArchiveOnlyToken"}).json()["results"] == []
+        assert len(client.get("/api/search", params={"q": "KeepVisibleToken"}).json()["results"]) == 1
+
+        export_res = client.get("/api/vaults/export")
+        assert export_res.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(export_res.content)) as zf:
+            names = set(zf.namelist())
+        assert not any(name.startswith("_gsdata_/") for name in names)
+        assert not any(name.startswith("Archive/Old/") for name in names)
+        assert "Archive/keep.md" in names
+
+        # Clearing ignoredFolders restores visibility immediately
+        cleared = client.put("/api/settings", json={"settings": {"ignoredFolders": []}})
+        assert cleared.status_code == 200
+        restored_notes = {n["path"] for n in client.get("/api/notes").json()["notes"]}
+        assert "_gsdata_/sync-log.md" in restored_notes
+        assert "Archive/Old/old-note.md" in restored_notes

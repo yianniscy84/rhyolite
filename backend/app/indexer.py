@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
@@ -26,6 +27,68 @@ INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 FRONTMATTER_RE = re.compile(r"\A---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|\Z)")
 
 IGNORED_DIRS = {".obsidian", ".git", ".trash", ".rhyolite", "node_modules", "__pycache__"}
+SETTINGS_FILE_REL = ".rhyolite/settings.json"
+
+
+def normalize_ignored_patterns(raw: Any) -> list[str]:
+    """Normalize user-configured ignored folder names or relative paths."""
+    if not isinstance(raw, list):
+        return []
+    result: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        cleaned = normalize_rel(item.strip())
+        if not cleaned or len(cleaned) > 200:
+            continue
+        parts = [p for p in cleaned.split("/") if p]
+        if not parts or any(p in {".", ".."} for p in parts):
+            continue
+        normalized = "/".join(parts)
+        key = normalized.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(normalized)
+        if len(result) >= 100:
+            break
+    return result
+
+
+def load_vault_ignored_folders(vault_dir: Path) -> list[str]:
+    """Read ignoredFolders from vault_dir/.rhyolite/settings.json safely."""
+    path = vault_dir / SETTINGS_FILE_REL
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return normalize_ignored_patterns(data.get("ignoredFolders"))
+    except Exception:
+        pass
+    return []
+
+
+def is_path_user_ignored(rel: Path, patterns: list[str]) -> bool:
+    """Return True if a relative folder or file path matches any ignoredFolders entry.
+
+    - Single folder name (no '/'): matches any directory segment at any depth (case-insensitive).
+    - Relative path (contains '/'): matches that path or any descendant (case-insensitive).
+    """
+    if not patterns:
+        return False
+    parts_low = [p.lower() for p in rel.parts]
+    rel_low = "/".join(parts_low)
+    for pat in patterns:
+        pat_low = pat.lower()
+        if "/" in pat_low:
+            if rel_low == pat_low or rel_low.startswith(pat_low + "/"):
+                return True
+        else:
+            if pat_low in parts_low:
+                return True
+    return False
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif"}
 
 
@@ -90,8 +153,21 @@ class VaultIndex:
         self.by_path_no_ext: dict[str, str] = {}
         self.backlinks: dict[str, list[dict[str, str]]] = {}
         self.tags: dict[str, list[str]] = {}
+        self.custom_ignored: list[str] = []
         self.last_indexed: float = 0.0
+        self.reload_ignored_folders()
         self.reindex()
+
+    def reload_ignored_folders(self) -> list[str]:
+        """Reload user-configured ignoredFolders from .rhyolite/settings.json."""
+        with self._lock:
+            self.custom_ignored = load_vault_ignored_folders(self.vault_dir)
+            return list(self.custom_ignored)
+
+    def _is_dir_ignored(self, rel: Path) -> bool:
+        if any(part in IGNORED_DIRS or part.startswith(".") for part in rel.parts):
+            return True
+        return is_path_user_ignored(rel, self.custom_ignored)
 
     def safe_path(self, rel_path: str) -> Path:
         """Resolve a user-supplied relative path safely inside vault_dir."""
@@ -107,7 +183,7 @@ class VaultIndex:
         return full
 
     def _is_ignored(self, rel: Path) -> bool:
-        return any(part in IGNORED_DIRS or part.startswith(".") for part in rel.parts)
+        return self._is_dir_ignored(rel)
 
     def _parse_file(self, full: Path) -> NoteRecord | None:
         rel = full.relative_to(self.vault_dir)
@@ -237,8 +313,15 @@ class VaultIndex:
 
             for root, dirs, files in os.walk(self.vault_dir):
                 # Prune hidden / ignored directories in-place
-                dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not d.startswith("."))
                 root_path = Path(root)
+                rel_root = root_path.relative_to(self.vault_dir) if root_path != self.vault_dir else Path()
+                dirs[:] = sorted(
+                    d
+                    for d in dirs
+                    if d not in IGNORED_DIRS
+                    and not d.startswith(".")
+                    and not is_path_user_ignored(rel_root / d, self.custom_ignored)
+                )
                 for fname in sorted(files):
                     if not fname.lower().endswith(".md") or fname.startswith("."):
                         continue
@@ -299,8 +382,15 @@ class VaultIndex:
 
             # Include empty folders on disk too
             for root, dirs, _files in os.walk(self.vault_dir):
-                dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not d.startswith("."))
                 root_path = Path(root)
+                rel_root = root_path.relative_to(self.vault_dir) if root_path != self.vault_dir else Path()
+                dirs[:] = sorted(
+                    d
+                    for d in dirs
+                    if d not in IGNORED_DIRS
+                    and not d.startswith(".")
+                    and not is_path_user_ignored(rel_root / d, self.custom_ignored)
+                )
                 if root_path != self.vault_dir:
                     rel = root_path.relative_to(self.vault_dir)
                     if not self._is_ignored(rel):
@@ -726,8 +816,15 @@ class VaultIndex:
     def list_attachments(self) -> list[str]:
         items: list[str] = []
         for root, dirs, files in os.walk(self.vault_dir):
-            dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not d.startswith("."))
             root_path = Path(root)
+            rel_root = root_path.relative_to(self.vault_dir) if root_path != self.vault_dir else Path()
+            dirs[:] = sorted(
+                d
+                for d in dirs
+                if d not in IGNORED_DIRS
+                and not d.startswith(".")
+                and not is_path_user_ignored(rel_root / d, self.custom_ignored)
+            )
             for fname in sorted(files):
                 if fname.startswith(".") or fname.lower().endswith(".md"):
                     continue

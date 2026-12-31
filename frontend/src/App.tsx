@@ -35,6 +35,7 @@ import { CalendarView } from './components/CalendarView';
 import { FileTree } from './components/FileTree';
 import { GraphView } from './components/GraphView';
 import { ImageLightbox } from './components/ImageLightbox';
+import { DiagramLightbox, type DiagramLightboxData } from './components/DiagramLightbox';
 import { LoginPage } from './components/LoginPage';
 import { MarkdownEditor } from './components/MarkdownEditor';
 import { MarkdownPreview } from './components/MarkdownPreview';
@@ -65,6 +66,7 @@ import {
   loadCachedSettings,
   mergeSettings,
   nextThemePref,
+  normalizeIgnoredFolders,
   resolveTheme,
   type RhyoliteSettings,
 } from './utils/settings';
@@ -107,6 +109,7 @@ export default function App() {
   const [showGraph, setShowGraph] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null);
+  const [lightboxDiagram, setLightboxDiagram] = useState<DiagramLightboxData | null>(null);
   const [leftOpen, setLeftOpen] = useState(() => window.innerWidth > 900);
   const [rightOpen, setRightOpen] = useState(() => window.innerWidth > 1180);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('explorer');
@@ -187,6 +190,7 @@ export default function App() {
 
   const saveTimerRef = useRef<number | null>(null);
   const settingsSaveTimerRef = useRef<number | null>(null);
+  const refreshVaultRef = useRef<(() => Promise<NoteSummary[]>) | null>(null);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const templateMenuRef = useRef<HTMLDivElement | null>(null);
   const latestDraftRef = useRef('');
@@ -269,6 +273,7 @@ export default function App() {
 
   const updateSettings = useCallback(
     (patch: Partial<RhyoliteSettings>) => {
+      const ignoredChanged = 'ignoredFolders' in patch;
       setSettings((prev) => {
         const next = { ...prev, ...patch };
         cacheSettings(next);
@@ -279,15 +284,34 @@ export default function App() {
           settingsSaveTimerRef.current = window.setTimeout(() => {
             void api
               .saveSettings(next as unknown as Record<string, unknown>)
+              .then(() => {
+                if (ignoredChanged) {
+                  void refreshVaultRef.current?.();
+                }
+              })
               .catch(() => {
                 // Keep cached locally if vault write fails
               });
-          }, 300);
+          }, ignoredChanged ? 0 : 300);
         }
         return next;
       });
     },
     [authenticated, readOnly],
+  );
+
+  const handleIgnoreFolder = useCallback(
+    (folderPath: string) => {
+      const next = normalizeIgnoredFolders([...settings.ignoredFolders, folderPath]);
+      if (next.length === settings.ignoredFolders.length) return;
+      updateSettings({ ignoredFolders: next });
+      const msg = `Ignored "${folderPath}" (manage in Settings > Vault)`;
+      setStatusNotice(msg);
+      window.setTimeout(() => {
+        setStatusNotice((prev) => (prev === msg ? null : prev));
+      }, 3600);
+    },
+    [settings.ignoredFolders, updateSettings],
   );
 
   const resetSettings = useCallback(() => {
@@ -323,6 +347,8 @@ export default function App() {
     }
     return notesRes.notes;
   }, []);
+
+  refreshVaultRef.current = refreshVault;
 
   const syncUrl = useCallback((vaultName: string, notePath: string | null, replace = false) => {
     const params = new URLSearchParams(window.location.search);
@@ -1693,6 +1719,7 @@ export default function App() {
                   onCreateFolder={(parent) => void handleCreateFolder(parent)}
                   onRename={(n) => void handleRename(n)}
                   onDelete={(n) => void handleDelete(n)}
+                  onIgnoreFolder={handleIgnoreFolder}
                   onMove={(src, folder) => void handleMove(src, folder)}
                 />
               </>
@@ -2273,6 +2300,7 @@ export default function App() {
               onSelectTag={handleSelectTag}
               onToggleTask={handleToggleTask}
               onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
+              onOpenDiagram={setLightboxDiagram}
             />
           ) : (
             <div className="grid h-full grid-cols-1 lg:grid-cols-2">
@@ -2308,6 +2336,7 @@ export default function App() {
                   onSelectTag={handleSelectTag}
                   onToggleTask={handleToggleTask}
                   onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
+                  onOpenDiagram={setLightboxDiagram}
                 />
               </div>
             </div>
@@ -2502,6 +2531,12 @@ export default function App() {
           src={lightboxImage.src}
           alt={lightboxImage.alt}
           onClose={() => setLightboxImage(null)}
+        />
+      )}
+      {lightboxDiagram && (
+        <DiagramLightbox
+          diagram={lightboxDiagram}
+          onClose={() => setLightboxDiagram(null)}
         />
       )}
     </div>

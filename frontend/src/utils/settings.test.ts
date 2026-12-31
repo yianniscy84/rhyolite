@@ -44,4 +44,14 @@ describe('settings utilities', () => {
     expect(mergeSettings({ hideAttachmentsFolder: true }).hideAttachmentsFolder).toBe(true);
     expect(mergeSettings({ hideAttachmentsFolder: 'yes' }).hideAttachmentsFolder).toBe(false);
   });
+
+  it('normalizes and deduplicates ignoredFolders', () => {
+    expect(DEFAULT_SETTINGS.ignoredFolders).toEqual([]);
+    expect(
+      mergeSettings({
+        ignoredFolders: ['/_gsdata_/', '  Archive\\Old  ', '_GSDATA_', '..', '', 42],
+      }).ignoredFolders,
+    ).toEqual(['_gsdata_', 'Archive/Old']);
+    expect(mergeSettings({ ignoredFolders: '_gsdata_' }).ignoredFolders).toEqual([]);
+  });
 });

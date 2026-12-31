@@ -3,6 +3,34 @@ import DOMPurify from 'dompurify';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import type { NoteSummary } from '../types';
 import { renderMarkdown } from '../utils/markdown';
+import type { DiagramLightboxData } from './DiagramLightbox';
+
+const MERMAID_TITLES: Array<[RegExp, string]> = [
+  [/^\s*(flowchart|graph)\b/i, 'Flowchart'],
+  [/^\s*sequenceDiagram\b/i, 'Sequence diagram'],
+  [/^\s*classDiagram\b/i, 'Class diagram'],
+  [/^\s*stateDiagram(-v2)?\b/i, 'State diagram'],
+  [/^\s*erDiagram\b/i, 'ER diagram'],
+  [/^\s*gantt\b/i, 'Gantt chart'],
+  [/^\s*pie\b/i, 'Pie chart'],
+  [/^\s*mindmap\b/i, 'Mindmap'],
+  [/^\s*gitGraph\b/i, 'Git graph'],
+  [/^\s*journey\b/i, 'User journey'],
+  [/^\s*timeline\b/i, 'Timeline'],
+  [/^\s*xychart(-beta)?\b/i, 'XY chart'],
+];
+
+function inferDiagramTitle(source: string): string {
+  const firstLine = source
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0 && !line.startsWith('%%'));
+  if (!firstLine) return 'Mermaid diagram';
+  for (const [pattern, label] of MERMAID_TITLES) {
+    if (pattern.test(firstLine)) return label;
+  }
+  return 'Mermaid diagram';
+}
 
 interface MarkdownPreviewProps {
   content: string;
@@ -14,6 +42,7 @@ interface MarkdownPreviewProps {
   onSelectTag: (tag: string) => void;
   onToggleTask: (taskIndex: number) => void;
   onOpenImage?: (src: string, alt: string) => void;
+  onOpenDiagram?: (diagram: DiagramLightboxData) => void;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -74,9 +103,11 @@ export function MarkdownPreview({
   onSelectTag,
   onToggleTask,
   onOpenImage,
+  onOpenDiagram,
   scrollContainerRef,
 }: MarkdownPreviewProps) {
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const diagramMapRef = useRef<Map<string, DiagramLightboxData>>(new Map());
   const [propsOpen, setPropsOpen] = useState(false);
   const html = useMemo(() => renderMarkdown(content, notes), [content, notes]);
   const fmEntries = Object.entries(frontmatter ?? {});
@@ -86,6 +117,7 @@ export function MarkdownPreview({
     const root = bodyRef.current;
     if (!root) return;
     let cancelled = false;
+    diagramMapRef.current.clear();
 
     const mermaidBlocks = Array.from(
       root.querySelectorAll('pre > code.language-mermaid'),
@@ -110,13 +142,33 @@ export function MarkdownPreview({
               const id = `rhyolite-mermaid-${Date.now()}-${i}`;
               const { svg } = await mermaid.render(id, source);
               if (cancelled) return;
-              const wrapper = document.createElement('div');
-              wrapper.className = 'my-4 flex justify-center overflow-x-auto rounded-lg border p-3';
-              wrapper.style.borderColor = 'var(--border)';
-              wrapper.style.background = 'var(--bg-elevated)';
-              wrapper.innerHTML = DOMPurify.sanitize(svg, {
+              const sanitizedSvg = DOMPurify.sanitize(svg, {
                 USE_PROFILES: { svg: true, svgFilters: true },
               });
+              const title = inferDiagramTitle(source);
+              diagramMapRef.current.set(id, { svg: sanitizedSvg, title, source });
+
+              const wrapper = document.createElement('div');
+              wrapper.className = 'mermaid-diagram my-4 flex justify-center overflow-x-auto rounded-lg border p-3';
+              wrapper.style.borderColor = 'var(--border)';
+              wrapper.style.background = 'var(--bg-elevated)';
+              wrapper.dataset.mermaidId = id;
+              wrapper.setAttribute('role', 'button');
+              wrapper.setAttribute('tabindex', '0');
+              wrapper.setAttribute('aria-label', `Expand ${title}`);
+              wrapper.setAttribute('title', 'Click to expand and browse diagram');
+              wrapper.innerHTML = sanitizedSvg;
+
+              const expandBtn = document.createElement('button');
+              expandBtn.type = 'button';
+              expandBtn.className = 'mermaid-expand-btn';
+              expandBtn.setAttribute('aria-label', `Expand ${title}`);
+              expandBtn.setAttribute('title', 'Expand diagram');
+              expandBtn.tabIndex = -1;
+              expandBtn.innerHTML =
+                '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg><span>Expand</span>';
+              wrapper.appendChild(expandBtn);
+
               pre.replaceWith(wrapper);
             } catch (err) {
               console.warn('Mermaid render failed:', err);
@@ -237,6 +289,16 @@ export function MarkdownPreview({
       return;
     }
 
+    const diagramEl = target.closest('[data-mermaid-id]') as HTMLElement | null;
+    if (diagramEl?.dataset.mermaidId && onOpenDiagram) {
+      const data = diagramMapRef.current.get(diagramEl.dataset.mermaidId);
+      if (data) {
+        e.preventDefault();
+        onOpenDiagram(data);
+        return;
+      }
+    }
+
     const img = target.closest('img') as HTMLImageElement | null;
     if (img && img.src && onOpenImage) {
       e.preventDefault();
@@ -244,9 +306,21 @@ export function MarkdownPreview({
     }
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const target = e.target as HTMLElement;
+    const diagramEl = target.closest('[data-mermaid-id]') as HTMLElement | null;
+    if (!diagramEl?.dataset.mermaidId || !onOpenDiagram) return;
+    const data = diagramMapRef.current.get(diagramEl.dataset.mermaidId);
+    if (data) {
+      e.preventDefault();
+      onOpenDiagram(data);
+    }
+  };
+
   return (
     <div ref={scrollContainerRef} className="h-full overflow-y-auto">
-      <div className="markdown-preview" onClick={handleClick}>
+      <div className="markdown-preview" onClick={handleClick} onKeyDown={handleKeyDown}>
         {fmEntries.length > 0 && (
           <div className="mb-5">
             <button
