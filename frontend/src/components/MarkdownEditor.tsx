@@ -64,6 +64,7 @@ interface MarkdownEditorProps {
   onUploadFile?: (file: File) => Promise<string | null>;
   onOpenWikilink?: (target: string) => void;
   onScrollRatio?: (ratio: number) => void;
+  scrollContainerRef?: React.MutableRefObject<HTMLElement | null>;
   onCursorChange?: (line: number, col: number) => void;
 }
 
@@ -82,6 +83,7 @@ export function MarkdownEditor({
   onUploadFile,
   onOpenWikilink,
   onScrollRatio,
+  scrollContainerRef,
   onCursorChange,
 }: MarkdownEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -348,6 +350,9 @@ export function MarkdownEditor({
     viewRef.current = view;
 
     const scroller = view.scrollDOM;
+    if (scrollContainerRef) {
+      scrollContainerRef.current = scroller;
+    }
     const handleScroll = () => {
       if (!onScrollRef.current) return;
       const max = scroller.scrollHeight - scroller.clientHeight;
@@ -358,6 +363,9 @@ export function MarkdownEditor({
 
     return () => {
       scroller.removeEventListener('scroll', handleScroll);
+      if (scrollContainerRef && scrollContainerRef.current === scroller) {
+        scrollContainerRef.current = null;
+      }
       view.destroy();
       viewRef.current = null;
     };

@@ -44,6 +44,7 @@ interface MarkdownPreviewProps {
   onOpenImage?: (src: string, alt: string) => void;
   onOpenDiagram?: (diagram: DiagramLightboxData) => void;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
+  onScrollRatio?: (ratio: number) => void;
 }
 
 function renderPropertyValue(value: unknown, onSelectTag: (tag: string) => void) {
@@ -126,6 +127,7 @@ export function MarkdownPreview({
   onOpenImage,
   onOpenDiagram,
   scrollContainerRef,
+  onScrollRatio,
 }: MarkdownPreviewProps) {
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const diagramMapRef = useRef<Map<string, DiagramLightboxData>>(new Map());
@@ -346,7 +348,17 @@ export function MarkdownPreview({
   };
 
   return (
-    <div ref={scrollContainerRef} className="h-full overflow-y-auto">
+    <div
+      ref={scrollContainerRef}
+      className="h-full overflow-y-auto"
+      onScroll={(e) => {
+        if (!onScrollRatio) return;
+        const el = e.currentTarget;
+        const max = el.scrollHeight - el.clientHeight;
+        if (max <= 0) return;
+        onScrollRatio(el.scrollTop / max);
+      }}
+    >
       <div className="markdown-preview" onClick={handleClick} onKeyDown={handleKeyDown}>
         {fmEntries.length > 0 && (
           <div className="mb-5">

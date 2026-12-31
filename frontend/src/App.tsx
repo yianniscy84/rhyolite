@@ -185,6 +185,9 @@ export default function App() {
   const [titleDraft, setTitleDraft] = useState('');
   const [cursorPos, setCursorPos] = useState<{ line: number; col: number }>({ line: 1, col: 1 });
   const previewScrollRef = useRef<HTMLDivElement | null>(null);
+  const editorScrollRef = useRef<HTMLElement | null>(null);
+  const scrollSyncSourceRef = useRef<'editor' | 'preview' | null>(null);
+  const scrollSyncTimerRef = useRef<number | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
 
   const [activeNote, setActiveNote] = useState<NoteDetail | null>(null);
@@ -1382,13 +1385,34 @@ export default function App() {
     [rightWidth],
   );
 
-  const handleEditorScrollRatio = useCallback((ratio: number) => {
-    const el = previewScrollRef.current;
-    if (!el) return;
-    const max = el.scrollHeight - el.clientHeight;
-    if (max <= 0) return;
-    el.scrollTop = ratio * max;
-  }, []);
+  const syncScrollPane = useCallback(
+    (source: 'editor' | 'preview', target: HTMLElement | null, ratio: number) => {
+      if (!target) return;
+      if (scrollSyncSourceRef.current && scrollSyncSourceRef.current !== source) return;
+      const max = target.scrollHeight - target.clientHeight;
+      if (max <= 0) return;
+      scrollSyncSourceRef.current = source;
+      target.scrollTop = ratio * max;
+      if (scrollSyncTimerRef.current !== null) {
+        window.clearTimeout(scrollSyncTimerRef.current);
+      }
+      scrollSyncTimerRef.current = window.setTimeout(() => {
+        scrollSyncSourceRef.current = null;
+        scrollSyncTimerRef.current = null;
+      }, 60);
+    },
+    [],
+  );
+
+  const handleEditorScrollRatio = useCallback(
+    (ratio: number) => syncScrollPane('editor', previewScrollRef.current, ratio),
+    [syncScrollPane],
+  );
+
+  const handlePreviewScrollRatio = useCallback(
+    (ratio: number) => syncScrollPane('preview', editorScrollRef.current, ratio),
+    [syncScrollPane],
+  );
 
   const wordStats = useMemo(() => {
     const stripped = draft.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim();
@@ -2405,6 +2429,7 @@ export default function App() {
                   onSave={() => void flushSave()}
                   onUploadFile={handleUploadFile}
                   onOpenWikilink={(t) => void handleOpenWikilink(t)}
+                  scrollContainerRef={editorScrollRef}
                   onScrollRatio={handleEditorScrollRatio}
                   onCursorChange={(line, col) => setCursorPos({ line, col })}
                 />
@@ -2417,6 +2442,7 @@ export default function App() {
                   theme={resolvedTheme}
                   readOnly={readOnly}
                   scrollContainerRef={previewScrollRef}
+                  onScrollRatio={handlePreviewScrollRatio}
                   onOpenWikilink={(t, r, h) => void handleOpenWikilink(t, r, h)}
                   onSelectTag={handleSelectTag}
                   onToggleTask={handleToggleTask}
