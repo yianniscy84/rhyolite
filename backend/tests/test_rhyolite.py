@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app.auth import AuthManager
+from app.auth import AuthManager, LoginRateLimiter, hash_password
 from app.indexer import VaultIndex
 
 
@@ -39,12 +39,34 @@ class VaultIndexTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_safe_path_rejects_traversal(self) -> None:
-        with self.assertRaises(ValueError):
-            self.index.safe_path("../outside.md")
-        with self.assertRaises(ValueError):
-            self.index.safe_path("Projects/../../etc/passwd")
-        with self.assertRaises(ValueError):
-            self.index.safe_path("")
+        for bad in (
+            "../outside.md",
+            "Projects/../../etc/passwd",
+            "",
+            ".",
+            "./",
+            "Projects/..",
+            ".rhyolite/settings.json",
+            ".git/config",
+            ".obsidian/app.json",
+        ):
+            with self.assertRaises(ValueError, msg=f"Should reject {bad!r}"):
+                self.index.safe_path(bad)
+
+    def test_find_attachment_rejects_escaping_symlink(self) -> None:
+        outside = tempfile.NamedTemporaryFile(suffix=".txt", delete=False)
+        try:
+            outside.write(b"secret")
+            outside.close()
+            link_path = self.vault / "escape.txt"
+            try:
+                os.symlink(outside.name, link_path)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks not permitted in this environment")
+            self.assertIsNone(self.index.find_attachment("escape.txt"))
+        finally:
+            if os.path.exists(outside.name):
+                os.unlink(outside.name)
 
     def test_tags_and_links_ignore_code(self) -> None:
         welcome = self.index.get_note("Welcome.md")
@@ -140,6 +162,45 @@ class AuthManagerTests(unittest.TestCase):
         self.assertIsNone(self.auth.verify_token(token + "x"))
         self.assertIsNone(self.auth.verify_token("invalid.token"))
         self.assertIsNone(self.auth.verify_token(None))
+
+    def test_token_revocation(self) -> None:
+        token, _ = self.auth.create_token("admin", remember=False)
+        self.assertEqual(self.auth.verify_token(token), "admin")
+        self.auth.revoke_token(token)
+        self.assertIsNone(self.auth.verify_token(token))
+
+    def test_scrypt_password_hash(self) -> None:
+        encoded = hash_password("my-strong-pass")
+        old_hash = os.environ.get("AUTH_PASSWORD_HASH")
+        old_pass = os.environ.pop("AUTH_PASSWORD", None)
+        os.environ["AUTH_PASSWORD_HASH"] = encoded
+        try:
+            hashed_auth = AuthManager()
+            self.assertTrue(hashed_auth.enabled)
+            self.assertTrue(hashed_auth.verify_credentials("admin", "my-strong-pass"))
+            self.assertFalse(hashed_auth.verify_credentials("admin", "wrong"))
+        finally:
+            if old_hash is None:
+                os.environ.pop("AUTH_PASSWORD_HASH", None)
+            else:
+                os.environ["AUTH_PASSWORD_HASH"] = old_hash
+            if old_pass is not None:
+                os.environ["AUTH_PASSWORD"] = old_pass
+
+    def test_login_rate_limiter(self) -> None:
+        limiter = LoginRateLimiter(max_attempts=3, window_seconds=60)
+        for _ in range(3):
+            limited, _ = limiter.is_limited("1.2.3.4")
+            self.assertFalse(limited)
+            limiter.record_failure("1.2.3.4")
+        limited, retry_after = limiter.is_limited("1.2.3.4")
+        self.assertTrue(limited)
+        self.assertGreater(retry_after, 0)
+        # Other IP unaffected
+        other_limited, _ = limiter.is_limited("5.6.7.8")
+        self.assertFalse(other_limited)
+        limiter.reset("1.2.3.4")
+        self.assertFalse(limiter.is_limited("1.2.3.4")[0])
 
 
 if __name__ == "__main__":

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import mimetypes
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -19,8 +21,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from app.auth import AuthManager
+from app.auth import COOKIE_NAME, AuthManager
 from app.indexer import VaultIndex, normalize_rel
+
+logger = logging.getLogger("rhyolite")
 
 DEFAULT_VAULT = Path(__file__).resolve().parents[2] / "sample_vault"
 VAULT_DIR = Path(os.environ.get("VAULT_DIR", str(DEFAULT_VAULT))).resolve()
@@ -46,18 +50,51 @@ PUBLIC_API_PATHS = {
     "/api/auth/logout",
 }
 
-WRITE_API_PATHS = {
-    "/api/note",
-    "/api/folder",
-    "/api/rename",
-    "/api/upload",
-    "/api/settings",
-    "/api/vaults",
-    "/api/vaults/rename",
-    "/api/vaults/close",
-    "/api/vaults/reopen",
-    "/api/tasks/toggle",
+READ_ONLY_ALLOWED_MUTATION_PATHS = {
+    "/api/auth/login",
+    "/api/auth/logout",
 }
+
+ALLOWED_UPLOAD_EXTS = {
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".bmp",
+    ".avif",
+    ".svg",
+    ".pdf",
+    ".txt",
+    ".csv",
+    ".json",
+    ".zip",
+    ".mp3",
+    ".mp4",
+    ".wav",
+    ".webm",
+}
+
+INLINE_SAFE_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif"}
+
+SETTINGS_ALLOWED_KEYS = {
+    "theme",
+    "palette",
+    "displayName",
+    "editorFontSize",
+    "contentMaxWidth",
+    "defaultViewMode",
+    "livePreview",
+    "autoSaveMs",
+    "spellcheck",
+    "dailyFolder",
+    "attachmentsFolder",
+    "leftWidth",
+    "rightWidth",
+}
+SETTINGS_MAX_BYTES = 64 * 1024
+UPLOAD_MAX_BYTES = 25 * 1024 * 1024
+UPLOAD_CHUNK_BYTES = 1024 * 1024
 
 SETTINGS_FILE_REL = ".rhyolite/settings.json"
 
@@ -214,16 +251,33 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Rhyolite", version="0.2.1", lifespan=lifespan)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+CORS_ORIGINS_RAW = os.environ.get("CORS_ORIGINS", "").strip()
+if CORS_ORIGINS_RAW:
+    _origins = [o.strip() for o in CORS_ORIGINS_RAW.split(",") if o.strip() and o.strip() != "*"]
+    if _origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=_origins,
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+            allow_headers=["Content-Type"],
+        )
+
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "img-src 'self' data: blob: https:; "
+    "style-src 'self' 'unsafe-inline'; "
+    "script-src 'self'; "
+    "font-src 'self' data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'self'"
 )
 
 
 @app.middleware("http")
-async def require_auth_middleware(request: Request, call_next):
+async def security_and_auth_middleware(request: Request, call_next):
     path = request.url.path
     if (
         auth.enabled
@@ -232,17 +286,27 @@ async def require_auth_middleware(request: Request, call_next):
         and request.method != "OPTIONS"
     ):
         if not auth.is_authenticated(request):
-            return JSONResponse({"detail": "Authentication required"}, status_code=401)
+            resp = JSONResponse({"detail": "Authentication required"}, status_code=401)
+            resp.headers["X-Content-Type-Options"] = "nosniff"
+            resp.headers["Referrer-Policy"] = "same-origin"
+            return resp
     if (
         READ_ONLY
+        and path.startswith("/api/")
+        and path not in READ_ONLY_ALLOWED_MUTATION_PATHS
         and request.method in {"POST", "PUT", "DELETE", "PATCH"}
-        and (
-            path in WRITE_API_PATHS
-            or (path.startswith("/api/vaults/") and request.method == "DELETE")
-        )
     ):
-        return JSONResponse({"detail": "Vault is in read-only mode"}, status_code=403)
-    return await call_next(request)
+        resp = JSONResponse({"detail": "Vault is in read-only mode"}, status_code=403)
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["Referrer-Policy"] = "same-origin"
+        return resp
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    if not path.startswith("/api/attachment"):
+        response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+    return response
 
 
 class LoginRequest(BaseModel):
@@ -311,18 +375,37 @@ def auth_status(request: Request) -> dict[str, Any]:
     }
 
 
+def _get_client_ip(request: Request) -> str:
+    if os.environ.get("TRUST_CF_CONNECTING_IP", "").lower() in {"1", "true", "yes"}:
+        cf_ip = request.headers.get("cf-connecting-ip", "").strip()
+        if cf_ip:
+            return cf_ip
+    return request.client.host if request.client else "unknown"
+
+
 @app.post("/api/auth/login")
-def auth_login(body: LoginRequest, response: Response) -> dict[str, Any]:
+def auth_login(body: LoginRequest, request: Request, response: Response) -> dict[str, Any]:
     if not auth.enabled:
         return {"authenticated": True, "username": None}
+    client_ip = _get_client_ip(request)
+    limited, retry_after = auth.limiter.is_limited(client_ip)
+    if limited:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed login attempts. Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
     if not auth.verify_credentials(body.username, body.password):
+        auth.limiter.record_failure(client_ip)
         raise HTTPException(status_code=401, detail="Invalid username or password")
+    auth.limiter.reset(client_ip)
     auth.set_session_cookie(response, auth.username, remember=body.remember)
     return {"authenticated": True, "username": auth.username}
 
 
 @app.post("/api/auth/logout")
-def auth_logout(response: Response) -> dict[str, Any]:
+def auth_logout(request: Request, response: Response) -> dict[str, Any]:
+    auth.revoke_token(request.cookies.get(COOKIE_NAME))
     auth.clear_session_cookie(response)
     return {"authenticated": False}
 
@@ -393,9 +476,15 @@ def save_note(body: NoteWriteRequest) -> dict[str, Any]:
                 status_code=409,
             )
     full.parent.mkdir(parents=True, exist_ok=True)
-    tmp = full.with_suffix(full.suffix + ".rhyolite-tmp")
-    tmp.write_text(body.content, encoding="utf-8")
-    os.replace(tmp, full)
+    fd, tmp_name = tempfile.mkstemp(prefix=".rhyolite-", suffix=".tmp", dir=str(full.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(body.content)
+        os.replace(tmp_name, full)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
     vault_index.upsert_note(norm)
     note = vault_index.get_note(norm)
     return note or {"path": norm, "content": body.content}
@@ -434,6 +523,8 @@ def delete_folder(path: str = Query(...)) -> dict[str, Any]:
         full = vault_index.safe_path(norm)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if full == vault_index.vault_dir or vault_index.vault_dir not in full.parents:
+        raise HTTPException(status_code=400, detail="Invalid folder path")
     if not full.is_dir():
         raise HTTPException(status_code=404, detail="Folder not found")
     shutil.rmtree(full)
@@ -506,6 +597,13 @@ async def upload_attachment(
     folder: str = Form("Attachments"),
 ) -> dict[str, Any]:
     clean_name = _sanitize_filename(file.filename or "image.png")
+    ext = Path(clean_name).suffix.lower()
+    if ext not in ALLOWED_UPLOAD_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"File type '{ext or 'unknown'}' is not allowed",
+        )
+
     norm_folder = normalize_rel(folder) if folder else ""
     rel_path = f"{norm_folder}/{clean_name}" if norm_folder else clean_name
     try:
@@ -522,16 +620,31 @@ async def upload_attachment(
         rel_path = f"{norm_folder}/{clean_name}" if norm_folder else clean_name
         target = vault_index.safe_path(rel_path)
 
-    data = await file.read()
-    max_bytes = 25 * 1024 * 1024
-    if len(data) > max_bytes:
-        raise HTTPException(status_code=413, detail="File exceeds 25 MB limit")
-
-    target.write_bytes(data)
+    total = 0
+    fd, tmp_name = tempfile.mkstemp(prefix=".rhyolite-upload-", suffix=".tmp", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "wb") as out:
+            while True:
+                chunk = await file.read(UPLOAD_CHUNK_BYTES)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > UPLOAD_MAX_BYTES:
+                    raise HTTPException(status_code=413, detail="File exceeds 25 MB limit")
+                out.write(chunk)
+        os.replace(tmp_name, target)
+    except HTTPException:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
     return {
         "path": rel_path,
         "filename": clean_name,
-        "size": len(data),
+        "size": total,
     }
 
 
@@ -563,8 +676,19 @@ def get_attachment(path: str = Query(...)) -> FileResponse:
     found = vault_index.find_attachment(path)
     if not found:
         raise HTTPException(status_code=404, detail="Attachment not found")
+    ext = found.suffix.lower()
     media_type, _ = mimetypes.guess_type(str(found))
-    return FileResponse(found, media_type=media_type or "application/octet-stream")
+    headers = {"X-Content-Type-Options": "nosniff"}
+    disposition = "inline" if ext in INLINE_SAFE_IMAGE_EXTS else "attachment"
+    if ext not in INLINE_SAFE_IMAGE_EXTS:
+        headers["Content-Security-Policy"] = "sandbox"
+    return FileResponse(
+        found,
+        media_type=media_type or "application/octet-stream",
+        filename=found.name,
+        content_disposition_type=disposition,
+        headers=headers,
+    )
 
 
 @app.get("/api/settings")
@@ -588,10 +712,19 @@ def save_settings(body: dict[str, Any]) -> dict[str, Any]:
     settings_obj = body.get("settings", body)
     if not isinstance(settings_obj, dict):
         raise HTTPException(status_code=400, detail="settings must be a JSON object")
+    unknown_keys = set(settings_obj.keys()) - SETTINGS_ALLOWED_KEYS
+    if unknown_keys:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown setting key(s): {', '.join(sorted(unknown_keys))}",
+        )
+    serialized = json.dumps(settings_obj, indent=2, sort_keys=True)
+    if len(serialized.encode("utf-8")) > SETTINGS_MAX_BYTES:
+        raise HTTPException(status_code=400, detail="settings payload is too large")
     target = VAULT_DIR / SETTINGS_FILE_REL
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(settings_obj, indent=2, sort_keys=True), encoding="utf-8")
+    tmp.write_text(serialized, encoding="utf-8")
     os.replace(tmp, target)
     return {"settings": settings_obj}
 
@@ -701,9 +834,10 @@ def rename_vault(body: VaultRenameRequest) -> dict[str, Any]:
     try:
         old_dir.rename(new_dir)
     except OSError as exc:
+        logger.exception("Failed to rename vault %s -> %s: %s", old_dir.name, new_dir.name, exc)
         if is_active:
             _restart_watcher(old_dir)
-        raise HTTPException(status_code=500, detail=f"Failed to rename vault: {exc}") from exc
+        raise HTTPException(status_code=500, detail="Failed to rename vault") from exc
 
     hidden = _load_hidden_vaults()
     if old_dir.name in hidden:
@@ -782,7 +916,8 @@ def delete_vault(name: str) -> dict[str, Any]:
     try:
         shutil.rmtree(target)
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to delete vault: {exc}") from exc
+        logger.exception("Failed to delete vault %s: %s", name, exc)
+        raise HTTPException(status_code=500, detail="Failed to delete vault") from exc
 
     hidden = _load_hidden_vaults()
     if name in hidden:

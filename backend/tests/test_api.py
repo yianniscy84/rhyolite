@@ -432,3 +432,71 @@ def test_auth_status_and_note_errors(make_client):
         assert client.post("/api/note", json={"path": "", "content": "x"}).status_code == 400
         # Creating duplicate note returns 409
         assert client.post("/api/note", json={"path": "Welcome.md", "content": "dup"}).status_code == 409
+
+
+def test_security_hardening_controls(make_client):
+    # Path traversal, dotfile, upload allowlist, headers, settings validation
+    with make_client() as client:
+        assert client.delete("/api/folder", params={"path": "."}).status_code == 400
+        assert client.delete("/api/folder", params={"path": ".rhyolite"}).status_code == 400
+        assert client.get("/api/note", params={"path": "Welcome.md"}).status_code == 200
+
+        # Active web/script extensions rejected
+        for bad_name in ("xss.html", "xss.htm", "evil.js", "run.sh"):
+            r = client.post(
+                "/api/upload",
+                files={"file": (bad_name, b"payload", "application/octet-stream")},
+                data={"folder": "Attachments"},
+            )
+            assert r.status_code == 400
+
+        # Non-raster attachment (SVG) served as attachment with sandbox CSP + nosniff
+        svg_bytes = b'<svg xmlns="http://www.w3.org/2000/svg"></svg>'
+        up = client.post(
+            "/api/upload",
+            files={"file": ("icon.svg", svg_bytes, "image/svg+xml")},
+            data={"folder": "Attachments"},
+        )
+        assert up.status_code == 200
+        served = client.get("/api/attachment", params={"path": "Attachments/icon.svg"})
+        assert served.status_code == 200
+        assert served.headers["x-content-type-options"] == "nosniff"
+        assert "attachment" in served.headers["content-disposition"].lower()
+        assert served.headers["content-security-policy"] == "sandbox"
+
+        # Baseline security headers on normal API responses
+        h = client.get("/api/health")
+        assert h.headers["x-content-type-options"] == "nosniff"
+        assert h.headers["referrer-policy"] == "same-origin"
+        assert h.headers["x-frame-options"] == "SAMEORIGIN"
+        assert "default-src 'self'" in h.headers["content-security-policy"]
+
+        # Unknown settings keys rejected
+        assert client.put("/api/settings", json={"settings": {"unexpected": 1}}).status_code == 400
+
+
+def test_read_only_blocks_vault_select_and_reindex(make_client):
+    with make_client(read_only=True) as client:
+        assert client.post("/api/vaults/select", json={"name": "Alpha"}).status_code == 403
+        assert client.post("/api/reindex").status_code == 403
+
+
+def test_login_rate_limit_and_logout_revocation(make_client):
+    with make_client(auth_username="admin", auth_password="secret") as client:
+        ok = client.post("/api/auth/login", json={"username": "admin", "password": "secret"})
+        assert ok.status_code == 200
+        token = client.cookies.get("rhyolite_session")
+        assert token
+        assert client.post("/api/auth/logout").status_code == 200
+        # Replaying the revoked token must fail
+        client.cookies.set("rhyolite_session", token)
+        assert client.get("/api/tree").status_code == 401
+        client.cookies.clear()
+
+        # Exceed login rate limit (10 failures)
+        for _ in range(10):
+            r = client.post("/api/auth/login", json={"username": "admin", "password": "wrong"})
+            assert r.status_code == 401
+        blocked = client.post("/api/auth/login", json={"username": "admin", "password": "secret"})
+        assert blocked.status_code == 429
+        assert "retry-after" in blocked.headers

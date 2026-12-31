@@ -96,10 +96,13 @@ class VaultIndex:
     def safe_path(self, rel_path: str) -> Path:
         """Resolve a user-supplied relative path safely inside vault_dir."""
         cleaned = normalize_rel(rel_path)
-        if not cleaned or ".." in Path(cleaned).parts:
+        if not cleaned:
+            raise ValueError(f"Invalid path: {rel_path}")
+        parts = Path(cleaned).parts
+        if any(p in {".", ".."} or p.startswith(".") or p in IGNORED_DIRS for p in parts):
             raise ValueError(f"Invalid path: {rel_path}")
         full = (self.vault_dir / cleaned).resolve()
-        if full != self.vault_dir and self.vault_dir not in full.parents:
+        if self.vault_dir not in full.parents:
             raise ValueError(f"Path escapes vault: {rel_path}")
         return full
 
@@ -698,5 +701,7 @@ class VaultIndex:
         target_low = Path(cleaned).name.lower()
         for rel in self.list_attachments():
             if Path(rel).name.lower() == target_low:
-                return (self.vault_dir / rel).resolve()
+                resolved = (self.vault_dir / rel).resolve()
+                if resolved.is_file() and self.vault_dir in resolved.parents:
+                    return resolved
         return None

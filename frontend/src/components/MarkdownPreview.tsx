@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import DOMPurify from 'dompurify';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import type { NoteSummary } from '../types';
 import { renderMarkdown } from '../utils/markdown';
@@ -113,7 +114,9 @@ export function MarkdownPreview({
               wrapper.className = 'my-4 flex justify-center overflow-x-auto rounded-lg border p-3';
               wrapper.style.borderColor = 'var(--border)';
               wrapper.style.background = 'var(--bg-elevated)';
-              wrapper.innerHTML = svg;
+              wrapper.innerHTML = DOMPurify.sanitize(svg, {
+                USE_PROFILES: { svg: true, svgFilters: true },
+              });
               pre.replaceWith(wrapper);
             } catch (err) {
               console.warn('Mermaid render failed:', err);
