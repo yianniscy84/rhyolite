@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff, Lock, Moon, Sun, User } from 'lucide-react';
 import { api } from '../api';
 import type { AuthRole } from '../types';
@@ -19,6 +20,7 @@ export function LoginPage({
   onToggleTheme,
   onSuccess,
 }: LoginPageProps) {
+  const { t } = useTranslation();
   const [activeMode, setActiveMode] = useState<'login' | 'register'>(mode);
   const isRegister = activeMode === 'register';
   const isFirstRun = mode === 'register';
@@ -33,16 +35,16 @@ export function LoginPage({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!username.trim() || !password) {
-      setError('Enter both username and password.');
+      setError(t('auth.errMissing'));
       return;
     }
     if (isRegister) {
       if (password.length < 6) {
-        setError('Password must be at least 6 characters.');
+        setError(t('auth.errMinLength'));
         return;
       }
       if (password !== confirmPassword) {
-        setError('Passwords do not match.');
+        setError(t('auth.errMismatch'));
         return;
       }
     }
@@ -60,8 +62,8 @@ export function LoginPage({
         err instanceof Error
           ? err.message
           : isRegister
-            ? 'Account creation failed.'
-            : 'Sign in failed.',
+            ? t('auth.errCreateFailed')
+            : t('auth.errSignInFailed'),
       );
     } finally {
       setSubmitting(false);
@@ -78,7 +80,7 @@ export function LoginPage({
       <div className="relative flex flex-col items-center justify-center p-6 sm:p-10">
         <button
           type="button"
-          title="Toggle theme"
+          title={t('auth.toggleTheme')}
           onClick={onToggleTheme}
           className="absolute right-5 top-5 rounded-[10px] border p-2 transition-colors hover:bg-[var(--bg-hover)]"
           style={{
@@ -108,17 +110,17 @@ export function LoginPage({
           <div className="mb-7">
             <h1 className="text-2xl font-semibold tracking-tight">
               {isFirstRun
-                ? 'Create admin account'
+                ? t('auth.createAdminTitle')
                 : isRegister
-                  ? 'Create account'
-                  : 'Sign in'}
+                  ? t('auth.createAccountTitle')
+                  : t('auth.signInTitle')}
             </h1>
             <p className="mt-1.5 text-sm" style={{ color: 'var(--text-muted)' }}>
               {isFirstRun
-                ? 'Set up your first account to secure this vault. You can manage users or turn login off later in Settings.'
+                ? t('auth.createAdminSubtitle')
                 : isRegister
-                  ? 'Register a member account with your own private vault folder.'
-                  : 'Enter your credentials to open your vault.'}
+                  ? t('auth.createAccountSubtitle')
+                  : t('auth.signInSubtitle')}
             </p>
           </div>
 
@@ -129,7 +131,7 @@ export function LoginPage({
                 className="mb-1.5 block text-xs font-medium"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Username
+                {t('auth.username')}
               </label>
               <div
                 className="flex items-center gap-2.5 rounded-[10px] border px-3 py-2.5 transition-colors focus-within:border-[var(--accent)]"
@@ -160,7 +162,7 @@ export function LoginPage({
                 className="mb-1.5 block text-xs font-medium"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Password
+                {t('auth.password')}
               </label>
               <div
                 className="flex items-center gap-2.5 rounded-[10px] border px-3 py-2.5 transition-colors focus-within:border-[var(--accent)]"
@@ -177,14 +179,14 @@ export function LoginPage({
                   autoComplete={isRegister ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={isRegister ? 'At least 6 characters' : 'Enter your password'}
+                  placeholder={isRegister ? t('auth.passwordMinPlaceholder') : t('auth.passwordPlaceholder')}
                   className="w-full bg-transparent text-sm outline-none"
                   style={{ color: 'var(--text-primary)' }}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                   className="rounded p-0.5 transition-colors hover:text-[var(--text-primary)]"
                   style={{ color: 'var(--text-muted)' }}
                 >
@@ -200,7 +202,7 @@ export function LoginPage({
                   className="mb-1.5 block text-xs font-medium"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  Confirm password
+                  {t('auth.confirmPassword')}
                 </label>
                 <div
                   className="flex items-center gap-2.5 rounded-[10px] border px-3 py-2.5 transition-colors focus-within:border-[var(--accent)]"
@@ -217,7 +219,7 @@ export function LoginPage({
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repeat your password"
+                    placeholder={t('auth.confirmPasswordPlaceholder')}
                     className="w-full bg-transparent text-sm outline-none"
                     style={{ color: 'var(--text-primary)' }}
                   />
@@ -232,7 +234,7 @@ export function LoginPage({
                 onChange={(e) => setRemember(e.target.checked)}
                 className="h-3.5 w-3.5 rounded accent-[var(--accent)]"
               />
-              <span style={{ color: 'var(--text-secondary)' }}>Keep me signed in</span>
+              <span style={{ color: 'var(--text-secondary)' }}>{t('auth.keepSignedIn')}</span>
             </label>
 
             {error && (
@@ -256,16 +258,16 @@ export function LoginPage({
             >
               {submitting
                 ? isRegister
-                  ? 'Creating account...'
-                  : 'Signing in...'
+                  ? t('auth.creatingAccount')
+                  : t('auth.signingIn')
                 : isRegister
-                  ? 'Create account'
-                  : 'Sign in'}
+                  ? t('auth.createAccountTitle')
+                  : t('auth.signInTitle')}
             </button>
 
             {!isFirstRun && allowRegistration && (
               <p className="pt-1 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                {isRegister ? 'Already have an account? ' : 'Need an account? '}
+                {isRegister ? `${t('auth.alreadyHaveAccount')} ` : `${t('auth.needAccount')} `}
                 <button
                   type="button"
                   onClick={() => {
@@ -275,7 +277,7 @@ export function LoginPage({
                   className="font-medium hover:underline"
                   style={{ color: 'var(--accent)' }}
                 >
-                  {isRegister ? 'Sign in' : 'Create account'}
+                  {isRegister ? t('auth.signInTitle') : t('auth.createAccountTitle')}
                 </button>
               </p>
             )}

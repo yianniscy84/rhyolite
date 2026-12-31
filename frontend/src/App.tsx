@@ -39,9 +39,12 @@ import { MarkdownEditor } from './components/MarkdownEditor';
 import { MarkdownPreview } from './components/MarkdownPreview';
 import { QuickSwitcher, type PaletteAction } from './components/QuickSwitcher';
 import { RightInspector } from './components/RightInspector';
-import { SettingsView } from './components/SettingsView';
+import { SettingsModal } from './components/SettingsModal';
 import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
 import { VaultSwitcher } from './components/VaultSwitcher';
+import { useTranslation } from 'react-i18next';
+import { setAppLanguage } from './i18n';
+import { IconToggle } from './components/ui/icon-toggle';
 import type {
   NoteDetail,
   NoteSummary,
@@ -96,6 +99,7 @@ function loadStoredWidth(key: string, fallback: number, min: number, max: number
 const LS_LAST_NOTE = 'rhyolite_last_note';
 
 export default function App() {
+  const { t } = useTranslation();
   const [settings, setSettings] = useState<RhyoliteSettings>(loadCachedSettings);
   const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>(() =>
     resolveTheme(loadCachedSettings().theme),
@@ -190,6 +194,11 @@ export default function App() {
   latestDraftRef.current = draft;
   latestPathRef.current = activeNote?.path ?? null;
   latestMtimeRef.current = activeNote?.mtime;
+
+  // Apply language preference
+  useEffect(() => {
+    setAppLanguage(settings.language);
+  }, [settings.language]);
 
   // Apply theme preference (dark / light / system) and CSS custom properties
   useEffect(() => {
@@ -1382,39 +1391,6 @@ export default function App() {
     );
   }
 
-  if (settingsOpen) {
-    return (
-      <div
-        className="h-screen w-screen overflow-hidden"
-        style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}
-      >
-        <SettingsView
-          open
-          settings={settings}
-          noteCount={notes.length}
-          authUser={authUser}
-          authRole={authRole}
-          authEnabled={authEnabled}
-          allowRegistration={authAllowRegistration}
-          readOnly={readOnly}
-          reindexing={reindexing}
-          onClose={() => setSettingsOpen(false)}
-          onUpdate={updateSettings}
-          onReset={resetSettings}
-          onReindex={() => void handleReindex()}
-          onAuthChange={(status) => {
-            setAuthEnabled(status.enabled);
-            setAuthNeedsSetup(Boolean(status.needs_setup));
-            setAuthenticated(status.authenticated);
-            setAuthUser(status.username);
-            setAuthRole(status.role ?? null);
-            setAuthAllowRegistration(Boolean(status.allow_registration));
-          }}
-        />
-      </div>
-    );
-  }
-
   return (
     <div
       className="flex h-screen w-screen overflow-hidden"
@@ -1456,9 +1432,9 @@ export default function App() {
               title="Drag to resize sidebar"
               className="hidden md:block absolute -right-1 inset-y-0 z-20 w-2 cursor-col-resize hover:bg-[var(--accent)]/25 transition-colors"
             />
-          {/* Brand header (clean h-14 rail matching Securo) */}
+          {/* Brand header (compact h-12 rail) */}
           <div
-            className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4"
+            className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-4"
             style={{ borderColor: 'var(--border)' }}
           >
             <div className="flex items-center gap-2.5">
@@ -1508,10 +1484,10 @@ export default function App() {
             >
               {(
                 [
-                  ['explorer', FolderOpen, 'Files'],
-                  ['search', Search, 'Search'],
-                  ['tags', Hash, 'Tags'],
-                  ['tasks', CheckSquare, 'Tasks'],
+                  ['explorer', FolderOpen, t('sidebar.files')],
+                  ['search', Search, t('sidebar.search')],
+                  ['tags', Hash, t('sidebar.tags')],
+                  ['tasks', CheckSquare, t('sidebar.tasks')],
                 ] as const
               ).map(([tab, Icon, label]) => {
                 const active = sidebarTab === tab;
@@ -1532,6 +1508,44 @@ export default function App() {
                   </button>
                 );
               })}
+            </div>
+            <div className="mt-1.5 grid grid-cols-2 gap-1 text-[11px]">
+              <button
+                type="button"
+                aria-pressed={showCalendar}
+                onClick={() => {
+                  setShowGraph(false);
+                  setShowCalendar((v) => !v);
+                  if (window.innerWidth < 768) setLeftOpen(false);
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-md border py-1 font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                style={{
+                  borderColor: showCalendar ? 'var(--accent)' : 'var(--border-subtle)',
+                  background: showCalendar ? 'var(--bg-active)' : 'var(--bg-base)',
+                  color: showCalendar ? 'var(--accent)' : 'var(--text-secondary)',
+                }}
+              >
+                <CalendarDays size={12} />
+                <span>{t('sidebar.calendar')}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={showGraph}
+                onClick={() => {
+                  setShowCalendar(false);
+                  setShowGraph((v) => !v);
+                  if (window.innerWidth < 768) setLeftOpen(false);
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-md border py-1 font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                style={{
+                  borderColor: showGraph ? 'var(--accent)' : 'var(--border-subtle)',
+                  background: showGraph ? 'var(--bg-active)' : 'var(--bg-base)',
+                  color: showGraph ? 'var(--accent)' : 'var(--text-secondary)',
+                }}
+              >
+                <Network size={12} />
+                <span>{t('sidebar.graph')}</span>
+              </button>
             </div>
           </div>
 
@@ -1987,28 +2001,27 @@ export default function App() {
       <main className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
         <header
-          className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4"
+          className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3"
           style={{
             background: 'var(--bg-sidebar)',
             borderColor: 'var(--border)',
           }}
         >
           <div className="flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              title="Toggle left sidebar"
-              onClick={() => setLeftOpen((v) => !v)}
-              className="rounded p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ color: 'var(--text-secondary)' }}
+            <IconToggle
+              pressed={leftOpen}
+              onPressedChange={setLeftOpen}
+              label={t('header.toggleLeftSidebar')}
+              shortcut={'Ctrl+\\'}
             >
               <PanelLeft size={15} />
-            </button>
+            </IconToggle>
 
             <div className="flex min-w-0 items-center gap-1.5 truncate text-xs">
               {showGraph ? (
-                <span className="font-medium">Graph View</span>
+                <span className="font-medium">{t('header.graphView')}</span>
               ) : showCalendar ? (
-                <span className="font-medium">Calendar</span>
+                <span className="font-medium">{t('header.calendar')}</span>
               ) : activeNote ? (
                 <>
                   {activeNote.folder && (
@@ -2069,7 +2082,16 @@ export default function App() {
                     </span>
                   ) : (
                     <span
-                      className="ml-2 shrink-0 text-[11px]"
+                      className="ml-1.5 inline-flex shrink-0 items-center gap-1 text-[11px]"
+                      title={
+                        saveState === 'saved'
+                          ? t('header.saved')
+                          : saveState === 'dirty'
+                            ? t('header.unsaved')
+                            : saveState === 'saving'
+                              ? t('header.saving')
+                              : t('header.saveError')
+                      }
                       style={{
                         color:
                           saveState === 'error'
@@ -2079,10 +2101,17 @@ export default function App() {
                               : 'var(--accent)',
                       }}
                     >
-                      {saveState === 'saved' && 'Saved'}
-                      {saveState === 'dirty' && 'Unsaved'}
-                      {saveState === 'saving' && 'Saving...'}
-                      {saveState === 'error' && 'Save error'}
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full sm:hidden"
+                        style={{ background: 'currentColor' }}
+                      />
+                      <span className="hidden sm:inline">
+                        {saveState === 'saved' && t('header.saved')}
+                        {saveState === 'dirty' && t('header.unsaved')}
+                        {saveState === 'saving' && t('header.saving')}
+                        {saveState === 'error' && t('header.saveError')}
+                      </span>
                     </span>
                   )}
                 </>
@@ -2103,9 +2132,9 @@ export default function App() {
             >
               {(
                 [
-                  ['edit', PenLine, 'Edit'],
-                  ['split', Columns2, 'Split'],
-                  ['preview', Eye, 'Preview'],
+                  ['edit', PenLine, t('header.edit')],
+                  ['split', Columns2, t('header.split')],
+                  ['preview', Eye, t('header.preview')],
                 ] as const
               ).map(([mode, Icon, label]) => {
                 const active = !showGraph && !showCalendar && viewMode === mode;
@@ -2119,60 +2148,26 @@ export default function App() {
                       setShowCalendar(false);
                       setViewMode(mode);
                     }}
-                    className="flex items-center gap-1 rounded px-2 py-1 transition-colors"
+                    className="flex items-center justify-center rounded px-2 py-1 transition-colors"
                     style={{
                       background: active ? 'var(--bg-elevated)' : undefined,
                       color: active ? 'var(--text-primary)' : 'var(--text-muted)',
                     }}
                   >
                     <Icon size={13} />
-                    <span className="hidden md:inline">{label}</span>
                   </button>
                 );
               })}
             </div>
 
-            <button
-              type="button"
-              title="Toggle calendar view"
-              onClick={() => {
-                setShowGraph(false);
-                setShowCalendar((v) => !v);
-              }}
-              className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-              style={{
-                background: showCalendar ? 'var(--bg-active)' : undefined,
-                color: showCalendar ? 'var(--accent)' : 'var(--text-secondary)',
-              }}
-            >
-              <CalendarDays size={15} />
-            </button>
-
-            <button
-              type="button"
-              title="Toggle graph view"
-              onClick={() => {
-                setShowCalendar(false);
-                setShowGraph((v) => !v);
-              }}
-              className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-              style={{
-                background: showGraph ? 'var(--bg-active)' : undefined,
-                color: showGraph ? 'var(--accent)' : 'var(--text-secondary)',
-              }}
-            >
-              <Network size={15} />
-            </button>
-
-            <button
-              type="button"
-              title="Toggle inspector"
-              onClick={() => setRightOpen((v) => !v)}
-              className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ color: 'var(--text-secondary)' }}
+            <IconToggle
+              pressed={rightOpen}
+              onPressedChange={setRightOpen}
+              label={t('header.toggleInspector')}
+              className="hidden xl:inline-flex"
             >
               <PanelRight size={15} />
-            </button>
+            </IconToggle>
           </div>
         </header>
 
@@ -2457,13 +2452,13 @@ export default function App() {
             className="absolute -left-1 inset-y-0 z-20 w-2 cursor-col-resize hover:bg-[var(--accent)]/25 transition-colors"
           />
           <div
-            className="flex h-14 shrink-0 items-center border-b px-4 text-xs font-semibold uppercase tracking-wider"
+            className="flex h-12 shrink-0 items-center border-b px-4 text-xs font-semibold uppercase tracking-wider"
             style={{
               borderColor: 'var(--border)',
               color: 'var(--text-muted)',
             }}
           >
-            Inspector
+            {t('sidebar.inspector')}
           </div>
           <div className="min-h-0 flex-1 overflow-hidden">
             <RightInspector
@@ -2487,6 +2482,30 @@ export default function App() {
         onClose={() => setSwitcherOpen(false)}
         onSelectNote={(p) => void openNote(p)}
         onCreateNote={(name) => void handleCreateNote(undefined, name)}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        settings={settings}
+        noteCount={notes.length}
+        authUser={authUser}
+        authRole={authRole}
+        authEnabled={authEnabled}
+        allowRegistration={authAllowRegistration}
+        readOnly={readOnly}
+        reindexing={reindexing}
+        onClose={() => setSettingsOpen(false)}
+        onUpdate={updateSettings}
+        onReset={resetSettings}
+        onReindex={() => void handleReindex()}
+        onAuthChange={(status) => {
+          setAuthEnabled(status.enabled);
+          setAuthNeedsSetup(Boolean(status.needs_setup));
+          setAuthenticated(status.authenticated);
+          setAuthUser(status.username);
+          setAuthRole(status.role ?? null);
+          setAuthAllowRegistration(Boolean(status.allow_registration));
+        }}
       />
 
       <AppModal modal={modal} onClose={() => setModal(null)} />

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   CalendarDays,
   ChevronLeft,
@@ -19,22 +20,6 @@ interface CalendarViewProps {
   onOpenDate: (dateStr: string) => void;
   onSelectNote: (path: string) => void;
 }
-
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 
 function toDateStr(year: number, monthIndex: number, day: number): string {
   return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -59,9 +44,9 @@ function getIsoWeek(date: Date): number {
   return Math.ceil(((tmp.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
 }
 
-function formatReadableDate(dateStr: string): string {
+function formatReadableDate(dateStr: string, locale?: string): string {
   const d = parseDateStr(dateStr);
-  return d.toLocaleDateString(undefined, {
+  return d.toLocaleDateString(locale || undefined, {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -88,6 +73,18 @@ export function CalendarView({
   onOpenDate,
   onSelectNote,
 }: CalendarViewProps) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language || undefined;
+  const localizedMonths = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(locale, { month: 'long' });
+    return Array.from({ length: 12 }, (_, idx) => fmt.format(new Date(2024, idx, 1)));
+  }, [locale]);
+  const localizedWeekdays = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+    // 2024-01-01 is Monday
+    return Array.from({ length: 7 }, (_, idx) => fmt.format(new Date(2024, 0, idx + 1)));
+  }, [locale]);
+
   const today = useMemo(() => new Date(), []);
   const todayStr = toDateStr(today.getFullYear(), today.getMonth(), today.getDate());
 
@@ -330,7 +327,7 @@ export function CalendarView({
                     color: 'var(--text-primary)',
                   }}
                 >
-                  {MONTHS.map((name, idx) => (
+                  {localizedMonths.map((name, idx) => (
                     <option key={name} value={idx}>
                       {name}
                     </option>
@@ -366,7 +363,7 @@ export function CalendarView({
                   color: 'var(--text-secondary)',
                 }}
               >
-                Today
+                {t('calendar.today')}
               </button>
               <button
                 type="button"
@@ -433,7 +430,7 @@ export function CalendarView({
             style={{ color: 'var(--text-muted)' }}
           >
             <div className="py-1 text-[10px] opacity-60">Wk</div>
-            {WEEKDAYS.map((wd) => (
+            {localizedWeekdays.map((wd) => (
               <div key={wd} className="py-1">
                 {wd}
               </div>
@@ -559,10 +556,10 @@ export function CalendarView({
             }}
           >
             <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              {selectedDate === todayStr ? 'Today' : selectedDate}
+              {selectedDate === todayStr ? t('calendar.today') : selectedDate}
             </div>
             <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {formatReadableDate(selectedDate)}
+              {formatReadableDate(selectedDate, locale)}
             </h3>
 
             {selectedDailyNote ? (
@@ -664,13 +661,13 @@ export function CalendarView({
                 className="text-[11px] font-semibold uppercase tracking-wider"
                 style={{ color: 'var(--text-muted)' }}
               >
-                Entries in {MONTHS[viewMonth]}
+                Entries in {localizedMonths[viewMonth]}
               </h3>
             </div>
 
             {monthNotes.length === 0 ? (
               <p className="py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                No daily notes in {MONTHS[viewMonth]} yet.
+                No daily notes in {localizedMonths[viewMonth]} yet.
               </p>
             ) : (
               <div className="max-h-56 space-y-1.5 overflow-y-auto">

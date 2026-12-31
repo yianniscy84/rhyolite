@@ -142,5 +142,16 @@ export interface TrashItem {
   deleted_at: number;
 }
 
+export interface ImportZipResult {
+  vault: string;
+  created_vault: boolean;
+  imported: number;
+  overwritten: number;
+  skipped: number;
+  rejected: number;
+  stripped_root: string | null;
+  warnings: string[];
+}
+
 export type ViewMode = 'edit' | 'split' | 'preview';
 export type SidebarTab = 'explorer' | 'search' | 'tags' | 'tasks';

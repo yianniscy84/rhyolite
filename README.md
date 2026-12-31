@@ -9,7 +9,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/version-0.3.1-6366f1?style=flat-square" alt="Version 0.3.1" />
+  <img src="https://img.shields.io/badge/version-0.3.2-6366f1?style=flat-square" alt="Version 0.3.2" />
   <img src="https://img.shields.io/badge/license-AGPL--3.0-8b5cf6?style=flat-square" alt="License AGPL-3.0" />
   <img src="https://img.shields.io/badge/python-3.12+-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.12+" />
   <img src="https://img.shields.io/badge/react-19-087ea4?style=flat-square&logo=react&logoColor=white" alt="React 19" />
@@ -57,7 +57,7 @@ Obsidian is great on the desktop, yet accessing your vault from another machine 
   <tr>
     <td width="50%" valign="top">
       <h4>Multi-Vault Management</h4>
-      Point <code>VAULTS_DIR</code> at a parent folder to switch, create, rename, close/reopen (hide without deleting), export as <code>.zip</code>, and delete vaults (with recoverable <code>.trash/</code> restore under <strong>Settings &gt; Vault</strong>).
+      Point <code>VAULTS_DIR</code> at a parent folder to switch, create, rename, close/reopen (hide without deleting), export/import <code>.zip</code> archives, and delete vaults (with recoverable <code>.trash/</code> restore under <strong>Settings &gt; Vault</strong>).
     </td>
     <td width="50%" valign="top">
       <h4>Automatic Link Refactoring</h4>
@@ -191,7 +191,7 @@ npm run build
 | :--- | :--- | :--- |
 | **System** | `GET /api/health` | Service health (minimal response when unauthenticated) |
 | **Auth** | `GET /api/auth/status`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `PUT /api/auth/settings`, `GET\|POST /api/auth/users`, `PUT\|DELETE /api/auth/users/{username}` | In-app registration, cookie sessions, auth toggles, and multi-user management |
-| **Vaults** | `GET /api/vaults`, `POST /api/vaults`, `POST /api/vaults/select`, `POST /api/vaults/rename`, `POST /api/vaults/close`, `POST /api/vaults/reopen`, `GET /api/vaults/export`, `DELETE /api/vaults/{name}` | Multi-vault management and `.zip` backup export |
+| **Vaults** | `GET /api/vaults`, `POST /api/vaults`, `POST /api/vaults/select`, `POST /api/vaults/rename`, `POST /api/vaults/close`, `POST /api/vaults/reopen`, `GET /api/vaults/export`, `POST /api/vaults/import`, `DELETE /api/vaults/{name}` | Multi-vault management and `.zip` backup/import |
 | **Trash** | `GET /api/trash`, `POST /api/trash/restore`, `DELETE /api/trash` | List, restore, and empty `.trash/` |
 | **Tree** | `GET /api/tree`, `GET /api/notes` | Nested folder, note, and attachment tree + flat note list |
 | **Notes** | `GET\|POST\|PUT\|DELETE /api/note` | Read, create, save atomically (`expected_mtime`), and delete notes |

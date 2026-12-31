@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pencil, Trash2, UserPlus } from 'lucide-react';
 import { api } from '../../api';
 import type { AuthRole, AuthStatus, AuthUser } from '../../types';
@@ -20,6 +21,7 @@ export function SecurityTab({
   readOnly,
   onAuthChange,
 }: SecurityTabProps) {
+  const { t } = useTranslation();
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [secError, setSecError] = useState<string | null>(null);
   const [secNotice, setSecNotice] = useState<string | null>(null);
@@ -249,12 +251,10 @@ export function SecurityTab({
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                Require sign-in
+                {t('security.requireSignIn')}
               </div>
               <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {authEnabled
-                  ? 'Vault access requires signing in with an account.'
-                  : 'Authentication is disabled. Anyone with network access can open this vault.'}
+                {authEnabled ? t('security.requireSignInOnHint') : t('security.requireSignInOffHint')}
               </div>
             </div>
             <span
@@ -264,7 +264,7 @@ export function SecurityTab({
                 color: authEnabled ? 'var(--success)' : 'var(--text-muted)',
               }}
             >
-              {authEnabled ? 'Enabled' : 'Disabled'}
+              {authEnabled ? t('security.enabled') : t('security.disabled')}
             </span>
           </div>
 
@@ -276,7 +276,7 @@ export function SecurityTab({
                 disabled={readOnly || secBusy}
                 value={disablePassword}
                 onChange={(e) => setDisablePassword(e.target.value)}
-                placeholder="Confirm current password to turn off"
+                placeholder={t('security.confirmPasswordOff')}
                 className="min-w-0 flex-1 rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
                 style={{
                   background: 'var(--bg-sidebar)',
@@ -291,7 +291,7 @@ export function SecurityTab({
                 className="shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
                 style={{ borderColor: 'var(--border)', color: 'var(--danger)' }}
               >
-                Turn off login
+                {t('security.turnOffLogin')}
               </button>
             </div>
           ) : (
@@ -302,7 +302,7 @@ export function SecurityTab({
               className="rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
               style={{ background: 'var(--accent)' }}
             >
-              Turn on login
+              {t('security.turnOnLogin')}
             </button>
           )}
         </div>
@@ -315,12 +315,10 @@ export function SecurityTab({
         >
           <div>
             <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-              Allow new user registration
+              {t('security.allowRegistration')}
             </div>
             <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {allowRegistration
-                ? 'Visitors can register a member account with their own vault folder.'
-                : 'Only admins can create new accounts.'}
+              {allowRegistration ? t('security.allowRegistrationOnHint') : t('security.allowRegistrationOffHint')}
             </div>
           </div>
           <button
@@ -333,7 +331,7 @@ export function SecurityTab({
               color: allowRegistration ? 'var(--danger)' : 'var(--accent)',
             }}
           >
-            {allowRegistration ? 'Block registration' : 'Allow registration'}
+            {allowRegistration ? t('security.blockRegistration') : t('security.allowRegistrationAction')}
           </button>
         </div>
       )}
@@ -345,7 +343,7 @@ export function SecurityTab({
           style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
         >
           <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-            Update my account ({authUser})
+            {t('security.updateMyAccount', { username: authUser })}
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
             <input
@@ -353,7 +351,7 @@ export function SecurityTab({
               disabled={readOnly || secBusy}
               value={credNewUsername}
               onChange={(e) => setCredNewUsername(e.target.value)}
-              placeholder="New username (optional)"
+              placeholder={t('security.newUsername')}
               className="rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
               style={{
                 background: 'var(--bg-sidebar)',
@@ -367,7 +365,7 @@ export function SecurityTab({
               disabled={readOnly || secBusy}
               value={credNewPassword}
               onChange={(e) => setCredNewPassword(e.target.value)}
-              placeholder="New password (optional)"
+              placeholder={t('security.newPassword')}
               className="rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
               style={{
                 background: 'var(--bg-sidebar)',
@@ -383,7 +381,7 @@ export function SecurityTab({
               disabled={readOnly || secBusy}
               value={credCurrentPassword}
               onChange={(e) => setCredCurrentPassword(e.target.value)}
-              placeholder="Current password (required)"
+              placeholder={t('security.currentPasswordRequired')}
               className="min-w-0 flex-1 rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
               style={{
                 background: 'var(--bg-sidebar)',
@@ -397,7 +395,7 @@ export function SecurityTab({
               className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
               style={{ background: 'var(--accent)' }}
             >
-              Save changes
+              {t('security.saveChanges')}
             </button>
           </div>
         </form>
@@ -409,7 +407,7 @@ export function SecurityTab({
           style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
         >
           <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-            Users & vault directories
+            {t('security.usersTitle')}
           </div>
           <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
             {users.map((u) => (
@@ -464,7 +462,7 @@ export function SecurityTab({
                       disabled={secBusy}
                       value={editVaultDir}
                       onChange={(e) => setEditVaultDir(e.target.value)}
-                      placeholder="Subfolder (blank = root)"
+                      placeholder={t('security.subfolderPlaceholder')}
                       className="min-w-0 rounded-lg border px-2.5 py-1 text-[11px] outline-none focus:border-[var(--accent)]"
                       style={{
                         background: 'var(--bg-sidebar)',
@@ -478,7 +476,7 @@ export function SecurityTab({
                       disabled={secBusy}
                       value={editNewPass}
                       onChange={(e) => setEditNewPass(e.target.value)}
-                      placeholder="Reset password (optional)"
+                      placeholder={t('security.resetPasswordPlaceholder')}
                       className="min-w-0 rounded-lg border px-2.5 py-1 text-[11px] outline-none focus:border-[var(--accent)]"
                       style={{
                         background: 'var(--bg-sidebar)',
@@ -536,7 +534,7 @@ export function SecurityTab({
                   disabled={secBusy}
                   value={newUserPass}
                   onChange={(e) => setNewUserPass(e.target.value)}
-                  placeholder="Password (6+ chars)"
+                  placeholder={t('security.passwordShortPlaceholder')}
                   className="min-w-0 rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
                   style={{
                     background: 'var(--bg-sidebar)',
@@ -551,7 +549,7 @@ export function SecurityTab({
                   disabled={secBusy}
                   value={newUserVaultDir}
                   onChange={(e) => setNewUserVaultDir(e.target.value)}
-                  placeholder="Vault subfolder (default: username)"
+                  placeholder={t('security.vaultSubfolderPlaceholder')}
                   className="min-w-0 rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
                   style={{
                     background: 'var(--bg-sidebar)',

@@ -4,6 +4,7 @@ import type {
   AuthUser,
   GraphData,
   HealthInfo,
+  ImportZipResult,
   NoteDetail,
   NoteSummary,
   SearchResult,
@@ -250,6 +251,43 @@ export const api = {
     request<VaultsResponse>(`/api/vaults/${encodeURIComponent(name)}`, {
       method: 'DELETE',
     }),
+  importVaultZip: async (
+    file: File,
+    options: {
+      target?: 'active' | 'new';
+      vaultName?: string;
+      conflict?: 'overwrite' | 'skip' | 'rename';
+      stripRoot?: boolean;
+    } = {},
+  ) => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('target', options.target ?? 'active');
+    if (options.vaultName) {
+      form.append('vault_name', options.vaultName);
+    }
+    form.append('conflict', options.conflict ?? 'overwrite');
+    form.append('strip_root', options.stripRoot === false ? 'false' : 'true');
+    const res = await fetch('/api/vaults/import', {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: form,
+    });
+    if (!res.ok) {
+      if (res.status === 401) {
+        unauthorizedHandler?.();
+      }
+      let detail = `Import failed (${res.status})`;
+      try {
+        const data = (await res.json()) as { detail?: string };
+        if (data.detail) detail = data.detail;
+      } catch {
+        // ignore
+      }
+      throw new Error(detail);
+    }
+    return (await res.json()) as ImportZipResult;
+  },
   tasks: (includeCompleted = false) =>
     request<{ tasks: TaskItem[] }>(
       `/api/tasks?include_completed=${includeCompleted ? 'true' : 'false'}`,
