@@ -65,6 +65,7 @@ interface SettingsModalProps {
   onReindex: () => void;
   onAuthChange: (status: AuthStatus) => void;
   onOpenNote?: (path: string) => void;
+  initialTab?: SettingsTab;
 }
 
 const SHORTCUTS: Array<{ keys: string; descKey: string }> = [
@@ -98,9 +99,14 @@ export function SettingsModal({
   onReindex,
   onAuthChange,
   onOpenNote,
+  initialTab,
 }: SettingsModalProps) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<SettingsTab>('appearance');
+  const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'appearance');
+
+  useEffect(() => {
+    if (open) setTab(initialTab ?? 'appearance');
+  }, [open, initialTab]);
   const [query, setQuery] = useState('');
   const [trashCount, setTrashCount] = useState<number | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
