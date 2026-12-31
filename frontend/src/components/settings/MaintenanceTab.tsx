@@ -241,7 +241,7 @@ export function MaintenanceTab({
               {infoError}
             </div>
           ) : (
-            <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="divide-y divide-[var(--border-subtle)]" style={{ borderColor: 'var(--border-subtle)' }}>
               <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
                 <span style={{ color: 'var(--text-secondary)' }}>
                   {t('settings.maintenance.location')}
@@ -431,7 +431,7 @@ export function MaintenanceTab({
                     {t('settings.maintenance.largestNotes')}
                   </div>
                   <div
-                    className="divide-y rounded-md border"
+                    className="divide-y divide-[var(--border-subtle)] rounded-md border"
                     style={{
                       background: 'var(--bg-sidebar)',
                       borderColor: 'var(--border-subtle)',
@@ -464,7 +464,7 @@ export function MaintenanceTab({
                     {t('settings.maintenance.largestAttachments')}
                   </div>
                   <div
-                    className="divide-y rounded-md border"
+                    className="divide-y divide-[var(--border-subtle)] rounded-md border"
                     style={{
                       background: 'var(--bg-sidebar)',
                       borderColor: 'var(--border-subtle)',
@@ -654,7 +654,7 @@ export function MaintenanceTab({
                         {t('settings.maintenance.brokenLinks')} ({consistency.broken_links_count})
                       </div>
                       <div
-                        className="max-h-32 divide-y overflow-y-auto rounded-md border"
+                        className="max-h-32 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-md border"
                         style={{
                           background: 'var(--bg-sidebar)',
                           borderColor: 'var(--border-subtle)',
@@ -684,7 +684,7 @@ export function MaintenanceTab({
                         {t('settings.maintenance.missingEmbeds')} ({consistency.missing_embeds_count})
                       </div>
                       <div
-                        className="max-h-32 divide-y overflow-y-auto rounded-md border"
+                        className="max-h-32 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-md border"
                         style={{
                           background: 'var(--bg-sidebar)',
                           borderColor: 'var(--border-subtle)',
@@ -714,7 +714,7 @@ export function MaintenanceTab({
                         {t('settings.maintenance.invalidFrontmatter')} ({consistency.invalid_frontmatter_count})
                       </div>
                       <div
-                        className="max-h-32 divide-y overflow-y-auto rounded-md border"
+                        className="max-h-32 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-md border"
                         style={{
                           background: 'var(--bg-sidebar)',
                           borderColor: 'var(--border-subtle)',
@@ -736,7 +736,7 @@ export function MaintenanceTab({
                         {t('settings.maintenance.duplicateStems')} ({consistency.duplicate_stems_count})
                       </div>
                       <div
-                        className="max-h-32 divide-y overflow-y-auto rounded-md border"
+                        className="max-h-32 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-md border"
                         style={{
                           background: 'var(--bg-sidebar)',
                           borderColor: 'var(--border-subtle)',
@@ -764,7 +764,7 @@ export function MaintenanceTab({
                         {t('settings.maintenance.orphanedNotes')} ({consistency.orphaned_notes_count})
                       </div>
                       <div
-                        className="max-h-32 divide-y overflow-y-auto rounded-md border"
+                        className="max-h-32 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-md border"
                         style={{
                           background: 'var(--bg-sidebar)',
                           borderColor: 'var(--border-subtle)',
@@ -785,7 +785,7 @@ export function MaintenanceTab({
                         {t('settings.maintenance.emptyFolders')} ({consistency.empty_folders_count})
                       </div>
                       <div
-                        className="max-h-28 divide-y overflow-y-auto rounded-md border font-mono"
+                        className="max-h-28 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-md border font-mono"
                         style={{
                           background: 'var(--bg-sidebar)',
                           borderColor: 'var(--border-subtle)',
@@ -807,7 +807,7 @@ export function MaintenanceTab({
                         {t('settings.maintenance.indexDrift')} ({consistency.index_drift_count})
                       </div>
                       <div
-                        className="max-h-28 divide-y overflow-y-auto rounded-md border font-mono"
+                        className="max-h-28 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-md border font-mono"
                         style={{
                           background: 'var(--bg-sidebar)',
                           borderColor: 'var(--border-subtle)',
@@ -874,7 +874,7 @@ export function MaintenanceTab({
                     </span>
                   </div>
                   <div
-                    className="max-h-36 divide-y overflow-y-auto rounded-md border"
+                    className="max-h-36 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-md border"
                     style={{
                       background: 'var(--bg-sidebar)',
                       borderColor: 'var(--border-subtle)',

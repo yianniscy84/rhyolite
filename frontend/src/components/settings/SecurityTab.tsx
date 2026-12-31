@@ -429,7 +429,7 @@ export function SecurityTab({
             </span>
           </div>
 
-          <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="divide-y divide-[var(--border-subtle)]" style={{ borderColor: 'var(--border-subtle)' }}>
             {users.map((u) => {
               const isEditing = editingUser === u.username;
               return (
@@ -627,7 +627,7 @@ export function SecurityTab({
                       </p>
                     ) : (
                       <div
-                        className="divide-y rounded-md border"
+                        className="divide-y divide-[var(--border-subtle)] rounded-md border"
                         style={{
                           background: 'var(--bg-base)',
                           borderColor: 'var(--border-subtle)',

@@ -317,15 +317,23 @@ h1, h2, h3 {
 }
 
 .cm-editor .cm-gutters {
-  background: var(--bg-base);
+  background-color: var(--bg-base);
   color: var(--text-muted);
   border-right: 1px solid var(--border-subtle);
   padding-right: 0.5rem;
 }
 
+.cm-editor .cm-lineNumbers .cm-gutterElement {
+  color: var(--text-muted);
+  line-height: var(--editor-line-height, 1.65);
+  font-variant-numeric: tabular-nums;
+  padding: 0 0.5rem 0 0.25rem;
+  min-width: 2.25rem;
+}
+
 .cm-editor .cm-activeLineGutter {
-  background: rgba(129, 140, 248, 0.08);
-  color: var(--text-secondary);
+  background-color: rgba(129, 140, 248, 0.1);
+  color: var(--text-primary);
 }
 
 .cm-tooltip {

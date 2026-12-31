@@ -113,7 +113,7 @@ export function TrashTab({ readOnly, onReindex, onCountChange }: TrashTabProps) 
         </div>
       ) : (
         <div
-          className="max-h-[55vh] divide-y overflow-y-auto"
+          className="max-h-[55vh] divide-y divide-[var(--border-subtle)] overflow-y-auto"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           {trashItems.map((item) => (

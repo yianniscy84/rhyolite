@@ -396,7 +396,7 @@ export function RightInspector({
                 </p>
               ) : (
                 <div
-                  className="divide-y rounded-lg border"
+                  className="divide-y divide-[var(--border-subtle)] rounded-lg border"
                   style={{
                     background: 'var(--bg-elevated)',
                     borderColor: 'var(--border-subtle)',
