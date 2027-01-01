@@ -336,98 +336,104 @@ def _set_active_vault(scope_dir: Path | None, target_dir: Path) -> VaultIndex:
 def _start_watcher(target_dir: Path, idx: VaultIndex) -> Any | None:
     """Best-effort filesystem watcher to reindex on external edits.
 
-    PollingObserver is used deliberately: the default inotify-based Observer
-    never receives events for changes made on the Windows host when the vault
-    is a Docker Desktop (WSL2) bind mount, so external edits/moves went unseen.
+    Uses a scandir snapshot loop instead of watchdog's PollingObserver: it
+    prunes ignored folders and reads entry metadata without a separate stat
+    call per file. Polling is deliberate because inotify gets no events for
+    changes on the Windows host when the vault is a Docker Desktop bind mount.
     """
     try:
-        from watchdog.events import FileSystemEventHandler
-        from watchdog.observers.polling import PollingObserver
+        ignored_names = {".obsidian", ".git", ".trash", ".rhyolite", "node_modules", "__pycache__"}
 
-        class _DebouncedHandler(FileSystemEventHandler):
-            def __init__(self) -> None:
-                self._timer: threading.Timer | None = None
-                self._lock = threading.Lock()
-                self._changed: set[str] = set()
-                self._removed: set[str] = set()
-                self._full = False
-
-            def _rel(self, raw: str) -> str:
-                if not raw:
-                    return ""
+        def scan() -> dict[str, tuple[int, int, bool]]:
+            with idx._lock:
+                ignored_low = list(idx.custom_ignored_low)
+            snapshot: dict[str, tuple[int, int, bool]] = {}
+            stack = [Path(".")]
+            while stack:
+                rel_dir = stack.pop()
+                base = target_dir if rel_dir == Path(".") else target_dir / rel_dir
                 try:
-                    rel = os.path.relpath(raw, str(target_dir)).replace(os.sep, "/")
-                except ValueError:
-                    return ""
-                if not rel or rel == ".." or rel.startswith("../"):
-                    return ""
-                return rel
+                    with os.scandir(base) as entries:
+                        for entry in entries:
+                            name = entry.name
+                            if name.startswith(".") or name in ignored_names:
+                                continue
+                            rel_str = name if rel_dir == Path(".") else f"{rel_dir.as_posix()}/{name}"
+                            if ignored_low and is_path_user_ignored(Path(rel_str), ignored_low):
+                                continue
+                            try:
+                                st = entry.stat(follow_symlinks=False)
+                                is_dir = entry.is_dir(follow_symlinks=False)
+                            except OSError:
+                                continue
+                            snapshot[rel_str] = (st.st_mtime_ns, st.st_size, is_dir)
+                            if is_dir:
+                                stack.append(Path(rel_str))
+                except OSError:
+                    continue
+            return snapshot
 
-            @staticmethod
-            def _hidden(rel: str) -> bool:
-                return any(part.startswith(".") for part in rel.split("/") if part)
+        class _ScandirPoller:
+            def __init__(self) -> None:
+                self._stop = threading.Event()
+                self._thread = threading.Thread(
+                    target=self._run,
+                    name=f"rhyolite-watch-{target_dir.name}",
+                    daemon=True,
+                )
 
-            def _schedule_locked(self) -> None:
-                if self._timer is not None:
-                    self._timer.cancel()
-                self._timer = threading.Timer(0.35, self._flush)
-                self._timer.daemon = True
-                self._timer.start()
+            def start(self) -> None:
+                self._thread.start()
 
-            def _flush(self) -> None:
-                with self._lock:
-                    changed = self._changed
-                    removed = self._removed
-                    full = self._full
-                    self._changed = set()
-                    self._removed = set()
-                    self._full = False
-                    self._timer = None
-                if full:
-                    idx.reindex()
-                elif changed or removed:
-                    idx.apply_external_changes(changed, removed)
+            def stop(self) -> None:
+                self._stop.set()
 
-            def on_any_event(self, event: Any) -> None:
-                event_type = event.event_type
-                if event_type not in {"created", "modified", "moved", "deleted"}:
-                    return
-                with self._lock:
-                    if getattr(event, "is_directory", False):
-                        # Directory changes affect folders and attachments; only
-                        # created/deleted/moved need a full scan.
-                        if event_type == "modified":
-                            return
-                        self._full = True
-                        self._schedule_locked()
-                        return
-                    handled = False
-                    for raw, is_dest in (
-                        (str(getattr(event, "src_path", "") or ""), False),
-                        (str(getattr(event, "dest_path", "") or ""), True),
-                    ):
-                        rel = self._rel(raw)
-                        if not rel or self._hidden(rel):
-                            continue
-                        is_md = rel.lower().endswith((".md", ".markdown"))
-                        if is_md:
-                            handled = True
-                            if event_type == "deleted" or (event_type == "moved" and not is_dest):
-                                self._removed.add(rel)
+            def join(self, timeout: float | None = None) -> None:
+                self._thread.join(timeout)
+
+            def _run(self) -> None:
+                previous = scan()
+                while not self._stop.wait(2.0):
+                    current = scan()
+                    changed: set[str] = set()
+                    removed: set[str] = set()
+                    full = False
+                    for path, (mtime, size, is_dir) in current.items():
+                        old = previous.get(path)
+                        if old is None:
+                            if is_dir:
+                                full = True
+                            elif path.lower().endswith((".md", ".markdown")):
+                                changed.add(path)
                             else:
-                                self._changed.add(rel)
-                        elif event_type in {"created", "deleted", "moved"}:
-                            # Attachment add/remove/move needs a full scan.
-                            self._full = True
-                            handled = True
-                    if handled:
-                        self._schedule_locked()
+                                full = True
+                            continue
+                        if is_dir or old[2]:
+                            if is_dir != old[2]:
+                                full = True
+                            continue
+                        if mtime != old[0] or size != old[1]:
+                            if path.lower().endswith((".md", ".markdown")):
+                                changed.add(path)
+                            # Non-Markdown attachment edits do not affect the index.
+                    for path, (_mtime, _size, old_is_dir) in previous.items():
+                        if path in current:
+                            continue
+                        if old_is_dir:
+                            full = True
+                        elif path.lower().endswith((".md", ".markdown")):
+                            removed.add(path)
+                        else:
+                            full = True
+                    if full:
+                        idx.reindex()
+                    elif changed or removed:
+                        idx.apply_external_changes(changed, removed)
+                    previous = current
 
-        observer = PollingObserver(timeout=2.0)
-        observer.schedule(_DebouncedHandler(), str(target_dir), recursive=True)
-        observer.daemon = True
-        observer.start()
-        return observer
+        poller = _ScandirPoller()
+        poller.start()
+        return poller
     except Exception as exc:
         logger.warning("filesystem watcher unavailable for %s: %s", target_dir, exc)
         return None
@@ -818,7 +824,7 @@ def create_folder(body: FolderRequest, request: Request) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     full.mkdir(parents=True, exist_ok=True)
-    idx.reindex()
+    idx.add_folder(norm)
     return {"path": norm}
 
 
@@ -835,7 +841,7 @@ def delete_folder(request: Request, path: str = Query(...)) -> dict[str, Any]:
     if not full.is_dir():
         raise HTTPException(status_code=404, detail="Folder not found")
     trashed_as = move_to_trash(idx.vault_dir, full, norm)
-    idx.reindex()
+    idx.remove_path(norm)
     return {"deleted": norm, "trashed_as": trashed_as}
 
 
@@ -913,9 +919,13 @@ def rename_item(body: RenameRequest, request: Request) -> dict[str, Any]:
     is_md_file = old_full.is_file() and old_full.suffix.lower() == ".md"
     old_rel = normalize_rel(body.old_path)
 
+    updated_links = 0
+    if old_full.is_dir():
+        # Do this before the disk rename so notes inside the moved folder can
+        # still be read and rewritten at their old paths.
+        updated_links = idx.rewrite_wikilinks_for_folder(old_rel, new_rel)
     new_full.parent.mkdir(parents=True, exist_ok=True)
     old_full.rename(new_full)
-    updated_links = 0
     if is_md_file:
         updated_links = idx.rewrite_wikilinks(old_rel, new_rel)
     # Update paths in memory instead of walking and reparsing the whole vault.

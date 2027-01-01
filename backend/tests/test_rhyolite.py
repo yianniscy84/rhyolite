@@ -157,6 +157,38 @@ class VaultIndexTests(unittest.TestCase):
         self.index.apply_external_changes(set(), {"New.md"})
         self.assertNotIn("New.md", self.index.notes)
 
+    def test_folder_move_rewrites_folder_wikilinks_and_tree_without_reindex(self) -> None:
+        old_dir = self.vault / "OldFolder"
+        old_dir.mkdir()
+        (old_dir / "Inner.md").write_text("# Inner\nSee [[OldFolder/Other|Other]].\n", encoding="utf-8")
+        (old_dir / "Other.md").write_text("# Other\n", encoding="utf-8")
+        (self.vault / "Ref.md").write_text(
+            "# Ref\n[[OldFolder/Inner#Head|Alias]] and `[[OldFolder/Inner]]`\n",
+            encoding="utf-8",
+        )
+        self.index.reindex()
+
+        updated = self.index.rewrite_wikilinks_for_folder("OldFolder", "NewFolder")
+        old_dir.rename(self.vault / "NewFolder")
+        self.index.move_path("OldFolder", "NewFolder")
+
+        self.assertEqual(updated, 2)
+        ref = (self.vault / "Ref.md").read_text(encoding="utf-8")
+        self.assertIn("[[NewFolder/Inner#Head|Alias]]", ref)
+        self.assertIn("`[[OldFolder/Inner]]`", ref)
+        inner = (self.vault / "NewFolder" / "Inner.md").read_text(encoding="utf-8")
+        self.assertIn("[[NewFolder/Other|Other]]", inner)
+        self.assertIn("NewFolder/Inner.md", self.index.notes)
+
+        self.index.add_folder("Fresh/Nested")
+        tree = self.index.build_tree()
+        fresh = next(n for n in tree if n["path"] == "Fresh")
+        self.assertEqual(fresh["children"][0]["path"], "Fresh/Nested")
+
+        self.index.remove_path("NewFolder")
+        self.assertFalse(any(p.startswith("NewFolder/") for p in self.index.notes))
+        self.assertNotIn("NewFolder", self.index.by_path_no_ext)
+
     def test_incremental_upsert_and_remove(self) -> None:
         new_file = self.vault / "Daily" / "2026-12-31.md"
         new_file.write_text("# Today\nLinks to [[Welcome]] #journal\n", encoding="utf-8")
