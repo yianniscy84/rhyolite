@@ -465,20 +465,27 @@
     "allNotes": "Όλες οι σημειώσεις"
   },
   "fileTree": {
-    "newNoteInFolder": "Νέα σημείωση στον φάκελο",
-    "newSubfolder": "Νέος υποφάκελος",
-    "renameFolder": "Μετονομασία φακέλου",
-    "hideFolder": "Απόκρυψη φακέλου (προσθήκη στους αγνοημένους φακέλους)",
-    "hideFolderAria": "Απόκρυψη φακέλου {{name}}",
-    "deleteFolder": "Διαγραφή φακέλου",
-    "renameNote": "Μετονομασία σημείωσης",
-    "deleteNote": "Διαγραφή σημείωσης",
     "empty": "Δεν υπάρχουν ακόμη σημειώσεις. Δημιουργήστε την πρώτη σας σημείωση για να ξεκινήσετε.",
     "selectedCount_one": "{{count}} επιλεγμένο",
     "selectedCount_other": "{{count}} επιλεγμένα",
     "moveSelected": "Μετακίνηση",
     "trashSelected": "Κάδος",
-    "clearSelection": "Καθαρισμός επιλογής (Esc)"
+    "clearSelection": "Καθαρισμός επιλογής (Esc)",
+    "menu": {
+      "label": "Ενέργειες για {{name}}",
+      "open": "Άνοιγμα",
+      "expand": "Ανάπτυξη",
+      "collapse": "Σύμπτυξη",
+      "rename": "Μετονομασία",
+      "moveTo": "Μετακίνηση σε...",
+      "moveMany": "Μετακίνηση {{count}} στοιχείων σε...",
+      "copyPath": "Αντιγραφή διαδρομής",
+      "hideFolder": "Απόκρυψη φακέλου",
+      "trash": "Μετακίνηση στον κάδο",
+      "trashMany": "Μετακίνηση {{count}} στοιχείων στον κάδο",
+      "newNote": "Νέα σημείωση εδώ",
+      "newSubfolder": "Νέος υποφάκελος"
+    }
   },
   "app": {
     "loading": "Φόρτωση Rhyolite...",

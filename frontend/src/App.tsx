@@ -2322,6 +2322,8 @@ export default function App() {
                   onSelectionChange={setSelectedPaths}
                   onMoveSelected={() => setMovePicker({ sources: selectedPaths })}
                   onTrashSelected={() => trashMany(selectedPaths)}
+                  onMoveTo={(paths) => setMovePicker({ sources: paths })}
+                  onCopyPath={(p) => void copyToClipboard(p, 'notices.copiedPath', { path: p })}
                 />
               </>
             )}
