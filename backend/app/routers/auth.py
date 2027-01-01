@@ -288,7 +288,7 @@ def _vault_permissions_payload(state: Any) -> dict[str, Any]:
     vault_names = (
         [d.name for d in state._discover_vaults(scope_dir, include_hidden=True)]
         if scope_dir is not None
-        else []
+        else [state.VAULT_DIR.name]
     )
     existing_rules = state.auth.list_vault_access_rules()
     rules = {
@@ -326,13 +326,12 @@ def update_vault_permissions(
 
     _require_admin(request)
     if state.VAULTS_DIR is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Vault permissions require VAULTS_DIR to be configured.",
-        )
-    all_dirs = state._discover_vaults(state.VAULTS_DIR, include_hidden=True)
-    if not any(d.name == vault_name for d in all_dirs):
-        raise HTTPException(status_code=404, detail="Vault not found")
+        if vault_name != state.VAULT_DIR.name:
+            raise HTTPException(status_code=404, detail="Vault not found")
+    else:
+        all_dirs = state._discover_vaults(state.VAULTS_DIR, include_hidden=True)
+        if not any(d.name == vault_name for d in all_dirs):
+            raise HTTPException(status_code=404, detail="Vault not found")
     try:
         state.auth.set_vault_access_rule(
             vault_name, default=body.default, users=body.users

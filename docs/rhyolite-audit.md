@@ -8,11 +8,11 @@ This document consolidates the audit findings from the read-only code review acr
 
 > **Note:** This file is generated from chat analysis; it is not a complete security review. For any critical issue, reproduce with proof + add regression tests.
 
-**Last checked:** 2027-01-01 against `feat/v0.4.2` (commit `6bde793`).
+**Last checked:** 2027-01-01 against `feat/v0.4.2`.
 
 **Status summary:**
-- Fixed: items 1, 2, 3, 6, 10, 11, 12, 13, 14, and the disk update lag mitigation.
-- Still open: items 4, 5, 7, 8, and 9.
+- Fixed: all items 1 through 14 and the disk update lag mitigation.
+- Still open: CI gates so release tags cannot bypass tests/build (follow-up 7).
 
 ---
 
@@ -51,17 +51,13 @@ This document consolidates the audit findings from the read-only code review acr
 
 ## High (security / correctness)
 
-### 4) Corrupt auth store → unauthenticated takeover (Backend) - OPEN
+### 4) Corrupt auth store → unauthenticated takeover (Backend) - FIXED
 - **Severity:** High
-- **Current code:** `backend/app/auth.py:186` (`_load_file`) and `:244` (`except Exception`) still clear `_users` on a parse error and set `_file_enabled = True`, so `needs_setup` becomes true and `register_first_admin()` (`auth.py:343`) is open.
-- **Defect:** corrupt or truncated auth JSON lets first-admin registration overwrite the store.
-- **Fix direction:** fail closed; distinguish missing file vs corrupt; backup and preserve; never enter setup automatically on corrupt.
+- **Fix:** branch `fix/backend-auth-vault-hardening`. `backend/app/auth.py:189` (`_load_file`) distinguishes a missing file from a corrupt one. On a parse error it sets `_store_corrupt`, keeps `enabled` true and `needs_setup` false (fail closed, no automatic first-admin setup), and copies the bad file to `<auth_file>.corrupt-<timestamp>`. `_save_file()` (`auth.py:282`) and `register_first_admin()` (`auth.py:384`) refuse to write while the store is corrupt. `status_dict` exposes `store_corrupt`. Tests: `backend/tests/test_rhyolite.py:238`.
 
-### 5) Password changes don't revoke sessions (Backend) - OPEN
+### 5) Password changes don't revoke sessions (Backend) - FIXED
 - **Severity:** High
-- **Current code:** `_revoked_tokens` (`backend/app/auth.py:176`) is memory-only. `update_user_credentials()` (`auth.py:461`) changes the hash without a token epoch. The auth router re-issues the current cookie after a password change (`backend/app/routers/auth.py:192`) and only revokes the cookie on logout (`:149`) or when auth is disabled (`:218`).
-- **Defect:** stolen cookies stay valid after a password change.
-- **Fix direction:** persist a token epoch or credential version per user and check it on verify.
+- **Fix:** branch `fix/backend-auth-vault-hardening`. Each user record now has a persisted `token_version`. `create_token()` (`backend/app/auth.py:633`) signs it as `v` into the cookie, and `verify_token()` (`auth.py:661`) rejects tokens whose version does not match. Both `admin_update_user()` (`auth.py:470`) and `update_user_credentials()` (`auth.py:509`) increment the version when the password changes, so old and stolen cookies stop working. Tokens without `v` are treated as version 0. Tests: `backend/tests/test_rhyolite.py:253`.
 
 ### 6) Per-user `vault_dir` stored but never enforced (Backend) - FIXED
 - **Severity:** High
@@ -71,20 +67,17 @@ This document consolidates the audit findings from the read-only code review acr
   - `backend/app/main.py:228` (`_deny_scoped_vault_management`) blocks vault create, sample, rename, close, reopen, delete, and zip import as new for scoped accounts.
   - Tests: `backend/tests/test_vault_dir_isolation.py:84-164` (7 tests: isolation, admin root access, vault list, select denial, vault management denial, write in assigned vault, containment escape denial).
 
-### 7) Single-vault mode grants every authenticated member write access (Backend) - OPEN
+### 7) Single-vault mode grants every authenticated member write access (Backend) - FIXED
 - **Severity:** High
-- **Current code:** the per-vault write check in `backend/app/main.py:561` only runs when `VAULTS_DIR` is configured. In single-vault mode (`VAULTS_DIR` is None) the middleware does no access check.
-- **Fix direction:** enforce access checks in single-vault mode too, or explicitly restrict member access there.
+- **Fix:** branch `fix/backend-auth-vault-hardening`. The write check in `backend/app/main.py:565` now runs for all auth-enabled requests, not only when `VAULTS_DIR` is set. `_active_vault_dir_for_user()` (`main.py:424`) enforces `effective_vault_access()` for the single vault too. `_vaults_payload()` reports real access in single-vault mode. `backend/app/routers/auth.py:286` lists the single vault in vault permissions, and `:320` accepts rule updates for it, so admins can grant `read` or `write`. The Settings security tab now shows vault permissions when a single vault is present (`frontend/src/components/settings/SecurityTab.tsx`). Tests: `backend/tests/test_api.py:1244`.
 
-### 8) Non-admin vault creation/import-as-new bypass (Backend) - OPEN
+### 8) Non-admin vault creation/import-as-new bypass (Backend) - FIXED
 - **Severity:** High
-- **Current code:** `POST /api/vaults/sample` (`backend/app/main.py:1197`) has no `_require_admin_request()` call. Zip import in `new` mode (`backend/app/routers/vault_import.py:146`) also has no admin check. Scoped accounts are blocked by `_deny_scoped_vault_management()`, but unscoped members can still create vaults.
-- **Fix direction:** require admin for vault creation and import-as-new, or add an explicit permission and quota model.
+- **Fix:** branch `fix/backend-auth-vault-hardening`. `POST /api/vaults/sample` (`backend/app/main.py:1201`) now calls `_require_admin_request()` (`main.py:246`). Zip import in `new` mode (`backend/app/routers/vault_import.py:146`) also requires admin. Tests: `backend/tests/test_api.py:1303`.
 
-### 9) Failed zip-import overwrites destroy pre-existing files (Backend) - OPEN
+### 9) Failed zip-import overwrites destroy pre-existing files (Backend) - FIXED
 - **Severity:** High
-- **Current code:** `backend/app/routers/vault_import.py:256` still writes directly with `dest.open("wb")`, so a failure partway through an overwrite can truncate an existing file.
-- **Fix direction:** extract each file to a temp file, then replace the destination atomically after the extraction succeeds.
+- **Fix:** branch `fix/backend-auth-vault-hardening`. `backend/app/routers/vault_import.py:260-281` extracts each entry to a temp file in the destination folder (`tempfile.mkstemp`), then swaps it in with `os.replace` only after the full entry is written and checked. Failed entries remove the temp file and keep the old file. Tests: `backend/tests/test_api.py:1353`.
 
 ---
 
@@ -131,15 +124,17 @@ This document consolidates the audit findings from the read-only code review acr
 - **PR #6 merged:** editor rendering fixes (relative images vs note folder; embed typing; standard links/callouts; underscore emphasis; fence detection; task toggle alignment).
 - **Commit `d5ec4f5`:** per-user `vault_dir` isolation as one vault folder, with access and containment checks, scoped vault management block, and isolation tests.
 - **Commit `6bde793`:** graph edge contrast and line width raised for dark and light themes.
+- **Branch `fix/editor-rendering-audit`:** Live Preview decoration drop reporting and tests.
+- **Branch `fix/backend-auth-vault-hardening`:** audit items 4, 5, 7, 8, and 9 (corrupt auth store fail-closed backup, token epoch revocation, single-vault access enforcement, admin-only vault creation/import-as-new, atomic zip import).
 
 ---
 
 ## Follow-up work recommended
 
-1. **Open:** Backend auth hardening: fail closed on corrupt auth (item 4) and persist token epoch revocation (item 5).
+1. **Done:** Backend auth hardening: fail closed on corrupt auth (item 4) and persist token epoch revocation (item 5).
 2. **Done:** Enforce per-user vault scoping (item 6, commit `d5ec4f5`).
-3. **Open:** Require admin for vault creation and import-as-new (item 8).
-4. **Open:** Make zip import atomic (item 9).
-5. **Open:** Enforce access checks in single-vault mode (item 7).
+3. **Done:** Require admin for vault creation and import-as-new (item 8).
+4. **Done:** Make zip import atomic (item 9).
+5. **Done:** Enforce access checks in single-vault mode (item 7).
 6. **Done:** Editor regression tests. `frontend/src/utils/markdown.test.ts` covers Preview rendering; `frontend/src/components/livePreview.test.ts` covers Live Preview decorations, nested Markdown, and task checkboxes (item 11).
 7. **Open:** Add CI gates so release tags cannot bypass tests/build.

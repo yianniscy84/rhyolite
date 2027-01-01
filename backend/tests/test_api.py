@@ -1239,3 +1239,142 @@ def test_zip_import_overwrite_guardrails(make_client):
             data={"target": "active", "conflict": "overwrite"},
         )
         assert ro.status_code == 403
+
+
+def test_single_vault_member_access_is_enforced(make_client) -> None:
+    with make_client(
+        auth_username="admin", auth_password="admin-password", multi_vault=False
+    ) as client:
+        # Admin creates a member
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "admin-password"},
+        ).status_code == 200
+        assert client.post(
+            "/api/auth/users",
+            json={"username": "alice", "password": "alice-password", "role": "member"},
+        ).status_code == 200
+
+        # The single vault is listed in the permissions payload.
+        perms = client.get("/api/auth/vault-permissions")
+        assert perms.status_code == 200
+        assert perms.json()["vaults"] == ["Alpha"]
+
+        # Member with no rule has no read or write access.
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "alice", "password": "alice-password"},
+        ).status_code == 200
+        assert client.get("/api/notes").status_code == 403
+        assert client.post("/api/note", json={"path": "Nope.md", "content": "x"}).status_code == 403
+
+        # Read access allows reads but blocks writes.
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "admin-password"},
+        ).status_code == 200
+        assert client.put(
+            "/api/auth/vault-permissions/Alpha",
+            json={"default": "none", "users": {"alice": "read"}},
+        ).status_code == 200
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "alice", "password": "alice-password"},
+        ).status_code == 200
+        assert client.get("/api/notes").status_code == 200
+        assert client.post("/api/note", json={"path": "Nope.md", "content": "x"}).status_code == 403
+
+        # Write access allows writes.
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "admin-password"},
+        ).status_code == 200
+        assert client.put(
+            "/api/auth/vault-permissions/Alpha",
+            json={"default": "none", "users": {"alice": "write"}},
+        ).status_code == 200
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "alice", "password": "alice-password"},
+        ).status_code == 200
+        assert client.post("/api/note", json={"path": "Allowed.md", "content": "x"}).status_code == 200
+
+
+def test_vault_creation_and_import_new_require_admin(make_client) -> None:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("Start.md", "# Start\n")
+    zip_bytes = buf.getvalue()
+
+    with make_client(
+        auth_username="admin", auth_password="admin-password", multi_vault=True
+    ) as client:
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "admin-password"},
+        ).status_code == 200
+        assert client.post(
+            "/api/auth/users",
+            json={"username": "alice", "password": "alice-password", "role": "member"},
+        ).status_code == 200
+        assert client.put(
+            "/api/auth/vault-permissions/Alpha",
+            json={"default": "none", "users": {"alice": "write"}},
+        ).status_code == 200
+
+        # Member with write access to a vault still cannot create vaults.
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "alice", "password": "alice-password"},
+        ).status_code == 200
+        assert client.post("/api/vaults/sample").status_code == 403
+        assert client.post(
+            "/api/vaults/import",
+            files={"file": ("vault.zip", zip_bytes, "application/zip")},
+            data={"target": "new", "vault_name": "MemberImported"},
+        ).status_code == 403
+
+        # Admin can still create and import-as-new.
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "admin-password"},
+        ).status_code == 200
+        assert client.post("/api/vaults/sample").status_code == 200
+        assert client.post(
+            "/api/vaults/import",
+            files={"file": ("vault.zip", zip_bytes, "application/zip")},
+            data={"target": "new", "vault_name": "AdminImported"},
+        ).status_code == 200
+
+
+def test_failed_zip_import_does_not_truncate_existing_file(
+    make_client, tmp_path: Path
+) -> None:
+    import io
+    import zipfile
+
+    with make_client() as client:
+        assert (
+            client.post(
+                "/api/note", json={"path": "Keep.md", "content": "original"}
+            ).status_code
+            == 200
+        )
+
+        # A zip entry over the 25 MB per-file limit fails during extraction.
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("Keep.md", b"0" * (25 * 1024 * 1024 + 1))
+        res = client.post(
+            "/api/vaults/import",
+            files={"file": ("big.zip", buf.getvalue(), "application/zip")},
+            data={"target": "active", "conflict": "overwrite"},
+        )
+        assert res.status_code == 413
+        kept = client.get("/api/note", params={"path": "Keep.md"}).json()["content"]
+        assert kept == "original"
+        vault_root = tmp_path / "vaults" / "Alpha"
+        assert not list(vault_root.glob(".rhyolite-import-*"))

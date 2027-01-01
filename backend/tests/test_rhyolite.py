@@ -235,6 +235,48 @@ class AuthManagerTests(unittest.TestCase):
         self.assertTrue(self.auth.verify_credentials("admin", "my-strong-pass"))
         self.assertFalse(self.auth.verify_credentials("admin", "wrong"))
 
+    def test_corrupt_store_fails_closed_and_backs_up(self) -> None:
+        self.auth_file.write_text("{ broken", encoding="utf-8")
+        auth = AuthManager(auth_file=self.auth_file)
+
+        self.assertTrue(auth.store_corrupt)
+        self.assertTrue(auth.enabled)
+        self.assertFalse(auth.needs_setup)
+        self.assertFalse(auth.has_account)
+        backups = list(self.auth_file.parent.glob("auth.json.corrupt-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(encoding="utf-8"), "{ broken")
+        with self.assertRaises(PermissionError):
+            auth.register_first_admin("admin", "s3cr3t!")
+        self.assertEqual(self.auth_file.read_text(encoding="utf-8"), "{ broken")
+
+    def test_password_change_revokes_other_sessions(self) -> None:
+        self.auth.register_first_admin("admin", "old-admin-pass")
+        self.auth.add_user("bob", "old-bob-pass", role="member")
+        admin_token, _ = self.auth.create_token("admin")
+        bob_token_a, _ = self.auth.create_token("bob")
+        bob_token_b, _ = self.auth.create_token("bob")
+        self.assertEqual(self.auth.verify_token(bob_token_a), "bob")
+
+        # Admin resets bob's password: all of bob's old tokens stop working.
+        self.auth.admin_update_user("bob", new_password="new-bob-pass")
+        self.assertIsNone(self.auth.verify_token(bob_token_a))
+        self.assertIsNone(self.auth.verify_token(bob_token_b))
+        self.assertEqual(self.auth.verify_token(admin_token), "admin")
+        new_bob_token, _ = self.auth.create_token("bob")
+        self.assertEqual(self.auth.verify_token(new_bob_token), "bob")
+
+        # Credential version is persisted across a reload.
+        reloaded = AuthManager(auth_file=self.auth_file)
+        self.assertIsNone(reloaded.verify_token(bob_token_b))
+        self.assertEqual(reloaded.verify_token(new_bob_token), "bob")
+
+        # Changing your own password also revokes your older tokens.
+        self.auth.update_user_credentials("admin", new_password="new-admin-pass")
+        self.assertIsNone(self.auth.verify_token(admin_token))
+        fresh_admin_token, _ = self.auth.create_token("admin")
+        self.assertEqual(self.auth.verify_token(fresh_admin_token), "admin")
+
     def test_login_rate_limiter(self) -> None:
         limiter = LoginRateLimiter(max_attempts=3, window_seconds=60)
         for _ in range(3):

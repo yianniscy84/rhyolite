@@ -550,7 +550,7 @@ export function SecurityTab({
         </section>
       )}
 
-      {isAdmin && vaultPerms && vaultPerms.multi_vault && (
+      {isAdmin && vaultPerms && (vaultPerms.multi_vault || vaultPerms.vaults.length > 0) && (
         <section
           className="space-y-3 rounded-lg border p-3.5"
           style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
