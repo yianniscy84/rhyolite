@@ -428,6 +428,11 @@ def _active_vault_dir_for_user(request: Request) -> Path | None:
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         VAULT_DIR.mkdir(parents=True, exist_ok=True)
+        if not auth.enabled:
+            return VAULT_DIR
+        user = auth.current_user(request)
+        if auth.effective_vault_access(user, VAULT_DIR.name) == "none":
+            return None
         return VAULT_DIR
     if not auth.enabled:
         return _active_vault_dir(scope_dir)
@@ -559,7 +564,6 @@ async def security_and_auth_middleware(request: Request, call_next):
         return resp
     if (
         auth.enabled
-        and VAULTS_DIR is not None
         and path.startswith("/api/")
         and path not in VAULT_READ_ONLY_ALLOWED_MUTATION_PATHS
         and request.method in {"POST", "PUT", "DELETE", "PATCH"}
@@ -1071,7 +1075,7 @@ def _load_vault_nickname(vault_dir: Path) -> str:
 def _vaults_payload(scope_dir: Path | None, request: Request | None = None) -> dict[str, Any]:
     user = auth.current_user(request) if (request is not None and auth.enabled) else None
     is_admin = (not auth.enabled) or (auth.get_role(user) == "admin")
-    scoped = _scoped_vault_dir(request) if request is not None else None
+    scoped = _scoped_vault_dir(request) if request is not None and scope_dir is not None else None
     if scoped is not None:
         idx = _get_or_create_index(scoped)
         return {
@@ -1094,7 +1098,7 @@ def _vaults_payload(scope_dir: Path | None, request: Request | None = None) -> d
     visible_dirs = [d for d in all_dirs if d.name not in hidden]
     if not visible_dirs:
         visible_dirs = all_dirs
-    if scope_dir is not None and auth.enabled and not is_admin:
+    if auth.enabled and not is_admin:
         visible_dirs = [d for d in visible_dirs if auth.effective_vault_access(user, d.name) != "none"]
         if not visible_dirs:
             visible_dirs = [d for d in all_dirs if auth.effective_vault_access(user, d.name) != "none"]
@@ -1114,7 +1118,7 @@ def _vaults_payload(scope_dir: Path | None, request: Request | None = None) -> d
     active_resolved = active_dir.resolve()
     active_access = (
         auth.effective_vault_access(user, active_resolved.name)
-        if (scope_dir is not None and auth.enabled)
+        if auth.enabled
         else "write"
     )
     items = []
@@ -1125,7 +1129,7 @@ def _vaults_payload(scope_dir: Path | None, request: Request | None = None) -> d
         )
         access = (
             auth.effective_vault_access(user, d.name)
-            if (scope_dir is not None and auth.enabled)
+            if auth.enabled
             else "write"
         )
         items.append(
@@ -1198,6 +1202,7 @@ def create_sample_vault(
     request: Request,
     body: SampleVaultCreateRequest | None = None,
 ) -> dict[str, Any]:
+    _require_admin_request(request)
     _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
