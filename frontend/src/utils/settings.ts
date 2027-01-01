@@ -47,6 +47,7 @@ export interface RhyoliteSettings {
   lineHeight: EditorLineHeight;
   lineNumbers: boolean;
   tabSize: 2 | 4;
+  tableAutoFormat: boolean;
   dailyFolder: string;
   dailyDateFormat: DailyDateFormat;
   dailyTemplate: string;
@@ -78,6 +79,7 @@ export const VAULT_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
   'lineHeight',
   'lineNumbers',
   'tabSize',
+  'tableAutoFormat',
   'dailyFolder',
   'dailyDateFormat',
   'dailyTemplate',
@@ -108,6 +110,7 @@ export const DEFAULT_SETTINGS: RhyoliteSettings = {
   lineHeight: 'normal',
   lineNumbers: false,
   tabSize: 2,
+  tableAutoFormat: true,
   dailyFolder: 'Daily',
   dailyDateFormat: 'YYYY-MM-DD',
   dailyTemplate: '',
@@ -241,6 +244,10 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
     lineHeight,
     lineNumbers: typeof raw.lineNumbers === 'boolean' ? raw.lineNumbers : DEFAULT_SETTINGS.lineNumbers,
     tabSize,
+    tableAutoFormat:
+      typeof raw.tableAutoFormat === 'boolean'
+        ? raw.tableAutoFormat
+        : DEFAULT_SETTINGS.tableAutoFormat,
     dailyFolder,
     dailyDateFormat,
     dailyTemplate,

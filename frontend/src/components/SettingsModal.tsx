@@ -698,6 +698,14 @@ export function SettingsModal({
                     />
 
                     <SwitchRow
+                      label={t('settings.editor.tableAutoFormat')}
+                      description={t('settings.editor.tableAutoFormatHint')}
+                      checked={settings.tableAutoFormat}
+                      disabled={readOnly}
+                      onCheckedChange={(checked) => onUpdate({ tableAutoFormat: checked })}
+                    />
+
+                    <SwitchRow
                       label={t('settings.editor.lineNumbers')}
                       description={t('settings.editor.lineNumbersHint')}
                       checked={settings.lineNumbers}

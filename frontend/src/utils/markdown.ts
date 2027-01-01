@@ -239,15 +239,20 @@ export function renderMarkdown(
     cb.setAttribute('data-task-index', String(index));
   });
 
-  // Wrap tables in a horizontally scrollable container
-  for (const table of Array.from(doc.querySelectorAll('table'))) {
+  // Wrap tables in a horizontally scrollable container and mark them for sorting
+  Array.from(doc.querySelectorAll('table')).forEach((table, tableIndex) => {
+    table.setAttribute('data-table-index', String(tableIndex));
+    Array.from(table.querySelectorAll('thead th')).forEach((th, colIndex) => {
+      th.setAttribute('data-col-index', String(colIndex));
+      th.setAttribute('title', 'Click to sort column');
+    });
     const parent = table.parentElement;
-    if (parent && parent.classList.contains('table-wrap')) continue;
+    if (parent && parent.classList.contains('table-wrap')) return;
     const wrap = doc.createElement('div');
     wrap.className = 'table-wrap';
     table.replaceWith(wrap);
     wrap.appendChild(table);
-  }
+  });
 
   // Open external links in new tab
   for (const a of Array.from(doc.querySelectorAll('a'))) {
@@ -267,6 +272,9 @@ export function renderMarkdown(
       'data-heading',
       'data-tag',
       'data-task-index',
+      'data-table-index',
+      'data-col-index',
+      'title',
       'checked',
     ],
     ADD_TAGS: ['button'],

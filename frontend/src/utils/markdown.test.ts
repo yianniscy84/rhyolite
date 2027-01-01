@@ -86,6 +86,17 @@ describe('renderMarkdown', () => {
     expect(updated).toContain('- [ ] plain');
   });
 
+  it('marks tables and header cells with sortable data attributes', () => {
+    const html = renderMarkdown(
+      '| Name | Score |\n| --- | --- |\n| Beta | 2 |\n',
+      NOTES,
+    );
+    expect(html).toContain('data-table-index="0"');
+    expect(html).toContain('data-col-index="0"');
+    expect(html).toContain('data-col-index="1"');
+    expect(html).toContain('table-wrap');
+  });
+
   it('parses a Markdown link on the line immediately after an Obsidian image embed', () => {
     const md =
       '![[shot.png]]\n[r/homeassistant - Caption](https://preview.redd.it/example.png "Caption")';

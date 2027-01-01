@@ -69,6 +69,14 @@ import {
   reorderTabs,
 } from './utils/tabOrder';
 import { importKind } from './utils/externalImport';
+import {
+  findMarkdownTables,
+  formatMarkdownTables,
+  isColumnSorted,
+  replaceTableInContent,
+  sortTable,
+  type SortDirection,
+} from './utils/markdownTable';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { setAppLanguage } from './i18n';
 import { IconToggle } from './components/ui/icon-toggle';
@@ -252,6 +260,7 @@ export default function App() {
 
   const saveTimerRef = useRef<number | null>(null);
   const settingsSaveTimerRef = useRef<number | null>(null);
+  const previewSortRef = useRef<Map<string, SortDirection>>(new Map());
   const activeVaultRef = useRef('');
   const vaultVersionRef = useRef<string | null>(null);
   const refreshVaultRef = useRef<(() => Promise<NoteSummary[]>) | null>(null);
@@ -651,7 +660,8 @@ export default function App() {
       vaultOverride?: string,
     ) => {
       const targetPath = pathOverride ?? latestPathRef.current;
-      const content = contentOverride ?? latestDraftRef.current;
+      const rawContent = contentOverride ?? latestDraftRef.current;
+      const content = settings.tableAutoFormat ? formatMarkdownTables(rawContent) : rawContent;
       if (!targetPath) return;
       const targetVault = vaultOverride ?? activeVaultRef.current;
       const capturedMtime = force
@@ -723,7 +733,10 @@ export default function App() {
           pendingSaveRef.current = null;
           if (!queued) {
             if (latestPathRef.current === nextPath) {
-              setSaveState(latestDraftRef.current === nextContent ? 'saved' : 'dirty');
+              const latest = settings.tableAutoFormat
+                ? formatMarkdownTables(latestDraftRef.current)
+                : latestDraftRef.current;
+              setSaveState(latest === nextContent ? 'saved' : 'dirty');
             }
             break;
           }
@@ -779,7 +792,7 @@ export default function App() {
         saveInFlightRef.current = false;
       }
     },
-    [refreshTasks, refreshVault, sidebarTab],
+    [refreshTasks, refreshVault, settings.tableAutoFormat, sidebarTab],
   );
   flushSaveRef.current = flushSave;
 
@@ -1021,6 +1034,37 @@ export default function App() {
       }
     },
     [flushSave, settings.autoSaveMs],
+  );
+
+  const handleSortTable = useCallback(
+    (tableIndex: number, colIndex: number) => {
+      const content = latestDraftRef.current;
+      const blocks = findMarkdownTables(content);
+      const block = blocks[tableIndex];
+      if (!block || colIndex < 0 || colIndex >= block.table.headers.length) return;
+      const key = `${latestPathRef.current ?? ''}:${tableIndex}:${colIndex}`;
+      const prev = previewSortRef.current.get(key);
+      const currentAsc = isColumnSorted(block.table.rows, colIndex, 'asc');
+      const direction: SortDirection = prev
+        ? prev === 'asc'
+          ? 'desc'
+          : 'asc'
+        : currentAsc
+          ? 'desc'
+          : 'asc';
+      previewSortRef.current.set(key, direction);
+      const sorted = sortTable(block.table, colIndex, direction);
+      const updated = replaceTableInContent(
+        content,
+        block,
+        sorted,
+        settings.tableAutoFormat,
+      );
+      if (updated === content) return;
+      setDraft(updated);
+      void flushSave(undefined, updated);
+    },
+    [flushSave, settings.tableAutoFormat],
   );
 
   const handleToggleTask = useCallback(
@@ -3288,6 +3332,7 @@ export default function App() {
               onToggleTask={handleToggleTask}
               onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
               onOpenDiagram={setLightboxDiagram}
+              onSortTable={readOnly ? undefined : handleSortTable}
             />
           ) : (
             <div className="grid h-full grid-cols-1 lg:grid-cols-2">
@@ -3330,6 +3375,7 @@ export default function App() {
                   onToggleTask={handleToggleTask}
                   onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
                   onOpenDiagram={setLightboxDiagram}
+                  onSortTable={readOnly ? undefined : handleSortTable}
                 />
               </div>
             </div>
