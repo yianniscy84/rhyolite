@@ -18,3 +18,22 @@ export function pushClosedTab(stack: string[], path: string, max = 10): string[]
   next.push(path);
   return next.slice(-max);
 }
+
+/** Remember several closed tabs in a bounded stack. */
+export function pushClosedTabs(stack: string[], paths: string[], max = 10): string[] {
+  return paths.reduce((acc, p) => pushClosedTab(acc, p, max), stack);
+}
+
+/** Return the tabs kept and removed when closing every tab except `keepPath`. */
+export function closeOtherTabs(tabs: string[], keepPath: string): { kept: string[]; closed: string[] } {
+  const kept = tabs.includes(keepPath) ? [keepPath] : tabs;
+  const closed = tabs.includes(keepPath) ? tabs.filter((p) => p !== keepPath) : [];
+  return { kept, closed };
+}
+
+/** Return the tabs kept and removed when closing every tab to the right of `targetPath`. */
+export function closeTabsToRight(tabs: string[], targetPath: string): { kept: string[]; closed: string[] } {
+  const idx = tabs.indexOf(targetPath);
+  if (idx === -1 || idx === tabs.length - 1) return { kept: tabs, closed: [] };
+  return { kept: tabs.slice(0, idx + 1), closed: tabs.slice(idx + 1) };
+}

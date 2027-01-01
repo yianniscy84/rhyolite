@@ -689,5 +689,17 @@
     "newFolderPlaceholder": "New folder (inside the highlighted folder)",
     "createFolder": "Create",
     "createFailed": "Could not create the folder."
+  },
+  "tabMenu": {
+    "label": "Actions for tab {{title}}",
+    "close": "Close",
+    "closeOthers": "Close others",
+    "closeRight": "Close to the right",
+    "closeAll": "Close all",
+    "reopen": "Reopen closed tab",
+    "pin": "Pin note",
+    "unpin": "Unpin note",
+    "reveal": "Reveal in sidebar",
+    "copyPath": "Copy path"
   }
 }
