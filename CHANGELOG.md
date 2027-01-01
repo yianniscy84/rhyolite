@@ -11,6 +11,9 @@ All notable updates and improvements to Rhyolite are listed here.
 - **Close Really Closes:** Closing a vault now removes it from the vault list, frees its index and watcher, and keeps the files on disk. The "Closed" list is gone. Add a folder back with "Open existing folder". Vault state is stored in `.rhyolite-vaults.json` inside the vaults folder, and an existing `.rhyolite-hidden-vaults` file is migrated automatically.
 - **Properties Editor & Aliases:** Edit YAML frontmatter properties directly in the Inspector's Info tab. Tags and aliases use list fields, dates use a date picker, true/false values use checkboxes, status uses a select, and other values use text fields. Add or remove properties, including custom keys, while unknown keys stay untouched. Note aliases now resolve in `[[wikilinks]]` and appear in link autocomplete and Quick Switcher.
 
+### Fixes
+- **Immediate Default View Mode:** Changing **Default view mode** in Settings now switches the active view right away (when not in read-only mode) instead of waiting for a full page reload.
+
 ## [0.4.3] - 2027-01-01
 
 ### New Features
