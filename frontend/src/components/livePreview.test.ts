@@ -57,6 +57,17 @@ describe('Live Preview decorations', () => {
     view.destroy();
   });
 
+  it('styles ATX headings and hides markers on inactive lines', () => {
+    const doc = '# Title\n## Sub\n\n';
+    const view = makeView(doc);
+    const items = collect(view);
+
+    expect(items.some((i) => i.cls === 'cm-lp-h1' && i.from === 0)).toBe(true);
+    expect(items.some((i) => i.cls === 'cm-lp-h2' && i.from === doc.indexOf('##'))).toBe(true);
+    expect(getDroppedDecorationCount()).toBe(0);
+    view.destroy();
+  });
+
   it('resolves relative images against the containing note folder', () => {
     const doc = '![photo](img/a.png)\n\n';
     const view = makeView(doc);
