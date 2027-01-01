@@ -13,6 +13,7 @@ export interface NoteSummary {
   title: string;
   folder: string;
   tags: string[];
+  aliases?: string[];
   mtime: number;
 }
 
@@ -49,6 +50,7 @@ export interface NoteDetail {
   content: string;
   frontmatter: Record<string, unknown>;
   tags: string[];
+  aliases?: string[];
   backlinks: BacklinkItem[];
   outgoing: OutgoingLinkItem[];
   unlinked_mentions?: UnlinkedMention[];

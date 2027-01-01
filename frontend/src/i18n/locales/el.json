@@ -487,7 +487,31 @@
   "quickSwitcher": {
     "recent": "Πρόσφατες",
     "clearRecent": "Καθαρισμός",
-    "allNotes": "Όλες οι σημειώσεις"
+    "allNotes": "Όλες οι σημειώσεις",
+    "alias": "Ψευδώνυμο: {{alias}}"
+  },
+  "inspector": {
+    "properties": "Ιδιότητες",
+    "noProperties": "Δεν υπάρχουν ιδιότητες YAML frontmatter.",
+    "addProperty": "Προσθήκη ιδιότητας",
+    "propertyKey": "Όνομα ιδιότητας",
+    "add": "Προσθήκη",
+    "addNamed": "Προσθήκη {{key}}",
+    "addItemForKey": "Προσθήκη {{key}}",
+    "addItemButton": "Προσθήκη στοιχείου {{key}}",
+    "removeProperty": "Αφαίρεση {{key}}",
+    "removeItem": "Αφαίρεση {{item}}",
+    "valueForKey": "Τιμή {{key}}",
+    "tags": "Ετικέτες",
+    "aliases": "Ψευδώνυμα",
+    "status": "Κατάσταση",
+    "date": "Ημερομηνία",
+    "statusDraft": "Πρόχειρο",
+    "statusActive": "Ενεργό",
+    "statusDone": "Ολοκληρωμένο",
+    "statusArchived": "Αρχειοθετημένο",
+    "statusPaused": "Σε παύση",
+    "selectPlaceholder": "Επιλέξτε..."
   },
   "fileTree": {
     "empty": "Δεν υπάρχουν ακόμη σημειώσεις. Δημιουργήστε την πρώτη σας σημείωση για να ξεκινήσετε.",

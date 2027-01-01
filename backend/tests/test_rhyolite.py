@@ -108,6 +108,29 @@ class VaultIndexTests(unittest.TestCase):
         node_ids = {n["id"] for n in local["nodes"]}
         self.assertEqual(node_ids, {"Projects/Alpha.md", "Welcome.md"})
 
+    def test_aliases_resolve_links_and_are_listed(self) -> None:
+        (self.vault / "Projects" / "AliasNote.md").write_text(
+            "---\naliases:\n- Alias One\n- Second Name\n---\n# Alias Note\n",
+            encoding="utf-8",
+        )
+        (self.vault / "RefAlias.md").write_text(
+            "See [[Alias One]] and [[Second Name|Second]].\n", encoding="utf-8"
+        )
+        self.index.reindex()
+
+        summaries = {n["path"]: n for n in self.index.list_notes()}
+        self.assertEqual(
+            summaries["Projects/AliasNote.md"]["aliases"], ["Alias One", "Second Name"]
+        )
+        detail = self.index.get_note("Projects/AliasNote.md")
+        self.assertIsNotNone(detail)
+        assert detail is not None
+        self.assertEqual(detail["aliases"], ["Alias One", "Second Name"])
+        self.assertEqual(self.index.resolve_link("Alias One"), "Projects/AliasNote.md")
+        self.assertEqual(self.index.resolve_link("Second Name"), "Projects/AliasNote.md")
+        self.assertEqual(len(detail["backlinks"]), 1)
+        self.assertEqual(detail["backlinks"][0]["source"], "RefAlias.md")
+
     def test_templates_listing(self) -> None:
         tpls = self.index.list_templates()
         self.assertEqual(len(tpls), 1)

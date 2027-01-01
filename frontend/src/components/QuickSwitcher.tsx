@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { NoteSummary } from '../types';
+import { getMatchedAlias, getNoteAliases, noteMatchesQuery } from '../utils/noteAliases';
 
 export interface PaletteAction {
   id: string;
@@ -93,24 +94,28 @@ export function QuickSwitcher({
 
   const items = useMemo<SwitcherItem[]>(() => {
     const q = query.trim().toLowerCase();
-    const toNoteItem = (n: NoteSummary, group?: SwitcherItem['group']): SwitcherItem => ({
-      id: `note:${n.path}`,
-      label: n.title,
-      detail: n.folder || 'root',
-      kind: 'note',
-      path: n.path,
-      group,
-    });
+    const toNoteItem = (n: NoteSummary, group?: SwitcherItem['group']): SwitcherItem => {
+      const aliases = getNoteAliases(n);
+      const matchedAlias = q ? getMatchedAlias(n, q) : null;
+      const detail = matchedAlias
+        ? t('quickSwitcher.alias', { alias: matchedAlias })
+        : aliases.length > 0
+          ? `${n.folder || 'root'} · ${aliases.join(', ')}`
+          : n.folder || 'root';
+      return {
+        id: `note:${n.path}`,
+        label: n.title,
+        detail,
+        kind: 'note',
+        path: n.path,
+        group,
+      };
+    };
 
     let matchedNotes: SwitcherItem[];
     if (q) {
       matchedNotes = notes
-        .filter(
-          (n) =>
-            n.title.toLowerCase().includes(q) ||
-            n.path.toLowerCase().includes(q) ||
-            n.tags.some((tag) => tag.toLowerCase().includes(q)),
-        )
+        .filter((n) => noteMatchesQuery(n, q))
         .slice(0, 12)
         .map((n) => toNoteItem(n));
     } else {
@@ -148,7 +153,8 @@ export function QuickSwitcher({
         (n) =>
           n.title.toLowerCase() === q ||
           n.path.toLowerCase() === q ||
-          n.path.toLowerCase() === `${q}.md`,
+          n.path.toLowerCase() === `${q}.md` ||
+          getNoteAliases(n).some((alias) => alias.toLowerCase() === q),
       );
       if (!exactExists) {
         out.push({
@@ -160,7 +166,7 @@ export function QuickSwitcher({
       }
     }
     return out;
-  }, [notes, actions, query, recentPaths]);
+  }, [notes, actions, query, recentPaths, t]);
 
   useEffect(() => {
     setActiveIndex(0);

@@ -74,4 +74,29 @@ describe('QuickSwitcher', () => {
     expect(props.onSelectNote).toHaveBeenCalledWith('Gamma.md');
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('finds notes by alias and shows the matched alias', () => {
+    const withAlias: NoteSummary[] = [
+      ...NOTES,
+      {
+        path: 'Projects/Alpha.md',
+        title: 'Alpha',
+        folder: 'Projects',
+        tags: [],
+        aliases: ['First Project'],
+        mtime: 1,
+      },
+    ];
+    const props = renderSwitcher({ notes: withAlias });
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Find a note or run a command' }), {
+      target: { value: 'First Project' },
+    });
+
+    const result = screen.getByRole('button', { name: /Alpha/ });
+    expect(result.textContent).toContain('Alias: First Project');
+    expect(screen.queryByRole('button', { name: /Create/ })).toBeNull();
+    fireEvent.click(result);
+    expect(props.onSelectNote).toHaveBeenCalledWith('Projects/Alpha.md');
+  });
 });

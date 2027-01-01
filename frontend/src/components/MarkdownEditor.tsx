@@ -24,6 +24,7 @@ import { tags as t } from '@lezer/highlight';
 import type { NoteSummary } from '../types';
 import { TREE_DRAG_TYPE, treeDropLink } from '../utils/dropLink';
 import { computeTextChanges } from '../utils/textChanges';
+import { buildWikilinkCompletions } from '../utils/noteAliases';
 import {
   addColumn,
   addRow,
@@ -382,18 +383,7 @@ export function MarkdownEditor({
       const query = before.text.slice(2).toLowerCase();
       const from = before.from + 2;
 
-      const options = notesRef.current
-        .filter(
-          (n) =>
-            n.title.toLowerCase().includes(query) ||
-            n.path.toLowerCase().includes(query),
-        )
-        .slice(0, 25)
-        .map((n) => ({
-          label: n.title,
-          detail: n.folder || 'root',
-          apply: `${n.title}]]`,
-        }));
+      const options = buildWikilinkCompletions(notesRef.current, query);
 
       return {
         from,

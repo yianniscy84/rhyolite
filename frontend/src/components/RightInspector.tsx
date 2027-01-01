@@ -11,6 +11,8 @@ import {
   Unlink,
 } from 'lucide-react';
 import type { NoteDetail } from '../types';
+import { parseFrontmatter } from '../utils/frontmatter';
+import { PropertiesEditor } from './PropertiesEditor';
 
 type InspectorTab = 'links' | 'outline' | 'info';
 
@@ -23,6 +25,7 @@ interface RightInspectorProps {
   onSelectTag: (tag: string) => void;
   onLinkMention?: (sourcePath: string, title: string) => void;
   onJumpToHeading?: (headingText: string) => void;
+  onSetProperty?: (key: string, value: unknown) => void;
 }
 
 interface OutlineItem {
@@ -68,12 +71,14 @@ export function RightInspector({
   onSelectTag,
   onLinkMention,
   onJumpToHeading,
+  onSetProperty,
 }: RightInspectorProps) {
   const [tab, setTab] = useState<InspectorTab>('links');
   const [backlinksOpen, setBacklinksOpen] = useState(true);
   const [unlinkedOpen, setUnlinkedOpen] = useState(true);
   const [outgoingOpen, setOutgoingOpen] = useState(true);
   const outline = useMemo(() => extractOutline(draft), [draft]);
+  const draftFrontmatter = useMemo(() => parseFrontmatter(draft).data, [draft]);
 
   if (!note) {
     return (
@@ -83,12 +88,35 @@ export function RightInspector({
     );
   }
 
-  const fmEntries = Object.entries(note.frontmatter ?? {}).filter(
-    ([key]) => key.toLowerCase() !== 'tags',
+  const fmEntries = Object.entries(draftFrontmatter);
+  const oldFmTags = new Set(
+    Array.isArray(note.frontmatter?.tags)
+      ? note.frontmatter.tags.map((t) => String(t).toLowerCase())
+      : typeof note.frontmatter?.tags === 'string'
+        ? note.frontmatter.tags.split(/[,\s]+/).filter(Boolean).map((t) => t.toLowerCase())
+        : [],
   );
+  const newFmTags = (Array.isArray(draftFrontmatter.tags)
+    ? draftFrontmatter.tags
+    : typeof draftFrontmatter.tags === 'string'
+      ? draftFrontmatter.tags.split(/[,\s]+/)
+      : []
+  )
+    .map((t) => String(t).replace(/^#/, '').trim())
+    .filter(Boolean);
+  const inlineTags = note.tags.filter((t) => !oldFmTags.has(t.toLowerCase()));
+  const displayTags: string[] = [];
+  const seenDisplayTags = new Set<string>();
+  for (const tag of [...newFmTags, ...inlineTags]) {
+    const lower = tag.toLowerCase();
+    if (!seenDisplayTags.has(lower)) {
+      seenDisplayTags.add(lower);
+      displayTags.push(tag);
+    }
+  }
   const unlinked = note.unlinked_mentions ?? [];
   const linksCount = note.backlinks.length + unlinked.length + note.outgoing.length;
-  const infoCount = fmEntries.length + note.tags.length;
+  const infoCount = fmEntries.length + displayTags.length;
 
   const tabs: Array<{ id: InspectorTab; label: string; count: number; Icon: typeof Link2 }> = [
     { id: 'links', label: 'Links', count: linksCount, Icon: Link2 },
@@ -361,13 +389,13 @@ export function RightInspector({
               >
                 <Hash size={12} /> Tags
               </div>
-              {note.tags.length === 0 ? (
+              {displayTags.length === 0 ? (
                 <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                   No tags in this note.
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
-                  {note.tags.map((tag) => (
+                  {displayTags.map((tag) => (
                     <button
                       key={tag}
                       type="button"
@@ -390,37 +418,12 @@ export function RightInspector({
               >
                 <SlidersHorizontal size={12} /> Properties
               </div>
-              {fmEntries.length === 0 ? (
-                <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  No YAML frontmatter properties.
-                </p>
-              ) : (
-                <div
-                  className="divide-y divide-[var(--border-subtle)] rounded-lg border"
-                  style={{
-                    background: 'var(--bg-elevated)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  {fmEntries.map(([k, v]) => (
-                    <div key={k} className="flex items-start gap-2 px-2.5 py-2">
-                      <span className="w-24 shrink-0 truncate" style={{ color: 'var(--text-muted)' }}>
-                        {k}
-                      </span>
-                      <span
-                        className="min-w-0 flex-1 break-words"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        {Array.isArray(v)
-                          ? v.map(String).join(', ')
-                          : typeof v === 'object' && v !== null
-                            ? JSON.stringify(v)
-                            : String(v ?? '')}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <PropertiesEditor
+                key={note.path}
+                frontmatter={draftFrontmatter}
+                readOnly={readOnly || !onSetProperty}
+                onSetProperty={onSetProperty ?? (() => undefined)}
+              />
             </section>
           </>
         )}

@@ -487,7 +487,31 @@
   "quickSwitcher": {
     "recent": "Recent",
     "clearRecent": "Clear",
-    "allNotes": "All notes"
+    "allNotes": "All notes",
+    "alias": "Alias: {{alias}}"
+  },
+  "inspector": {
+    "properties": "Properties",
+    "noProperties": "No YAML frontmatter properties.",
+    "addProperty": "Add property",
+    "propertyKey": "Property name",
+    "add": "Add",
+    "addNamed": "Add {{key}}",
+    "addItemForKey": "Add {{key}}",
+    "addItemButton": "Add {{key}} item",
+    "removeProperty": "Remove {{key}}",
+    "removeItem": "Remove {{item}}",
+    "valueForKey": "{{key}} value",
+    "tags": "Tags",
+    "aliases": "Aliases",
+    "status": "Status",
+    "date": "Date",
+    "statusDraft": "Draft",
+    "statusActive": "Active",
+    "statusDone": "Done",
+    "statusArchived": "Archived",
+    "statusPaused": "Paused",
+    "selectPlaceholder": "Select..."
   },
   "fileTree": {
     "empty": "No notes yet. Create your first note to get started.",

@@ -160,6 +160,7 @@ class NoteRecord:
     content: str
     frontmatter: dict[str, Any] = field(default_factory=dict)
     tags: list[str] = field(default_factory=list)
+    aliases: list[str] = field(default_factory=list)
     raw_links: list[str] = field(default_factory=list)
     resolved_links: list[str] = field(default_factory=list)
     link_snippets: dict[str, str] = field(default_factory=dict)
@@ -183,6 +184,7 @@ class VaultIndex:
         self._reindex_event.set()
         self.notes: dict[str, NoteRecord] = {}
         self.by_stem: dict[str, list[str]] = {}
+        self.by_alias: dict[str, list[str]] = {}
         self.by_path_no_ext: dict[str, str] = {}
         self.backlinks: dict[str, list[dict[str, str]]] = {}
         self.tags: dict[str, list[str]] = {}
@@ -273,6 +275,22 @@ class VaultIndex:
                 seen_tags.add(tl)
                 tag_set.append(t)
 
+        # Extract aliases (frontmatter aliases/alias)
+        alias_values: list[Any] = []
+        for meta_key, meta_value in meta.items():
+            if str(meta_key).lower() in {"aliases", "alias"}:
+                if isinstance(meta_value, str):
+                    alias_values.extend(meta_value.split(","))
+                elif isinstance(meta_value, list):
+                    alias_values.extend(meta_value)
+        aliases: list[str] = []
+        seen_aliases: set[str] = set()
+        for item in alias_values:
+            alias = str(item).strip()
+            if alias and alias.lower() not in seen_aliases:
+                seen_aliases.add(alias.lower())
+                aliases.append(alias)
+
         # Extract wikilinks + precompute snippets once during parse
         raw_links: list[str] = []
         seen_links: set[str] = set()
@@ -297,6 +315,7 @@ class VaultIndex:
             content=content,
             frontmatter=meta,
             tags=tag_set,
+            aliases=aliases,
             raw_links=raw_links,
             link_snippets=link_snippets,
             content_low=content_low,
@@ -318,13 +337,17 @@ class VaultIndex:
     def _rebuild_relations(self) -> None:
         """Rebuild lookup maps, backlinks, and tag catalog from in-memory notes."""
         by_stem: dict[str, list[str]] = {}
+        by_alias: dict[str, list[str]] = {}
         by_path_no_ext: dict[str, str] = {}
         for rel_str, rec in self.notes.items():
             no_ext = rel_str[:-3] if rel_str.lower().endswith(".md") else rel_str
             by_stem.setdefault(rec.title.lower(), []).append(rel_str)
+            for alias in rec.aliases:
+                by_alias.setdefault(alias.lower(), []).append(rel_str)
             by_path_no_ext[no_ext.lower()] = rel_str
 
         self.by_stem = by_stem
+        self.by_alias = by_alias
         self.by_path_no_ext = by_path_no_ext
 
         backlinks: dict[str, list[dict[str, str]]] = {p: [] for p in self.notes}
@@ -338,8 +361,9 @@ class VaultIndex:
             for target in rec.raw_links:
                 dst = self.resolve_link(target)
                 if dst and dst != src_path:
-                    if dst not in resolved:
-                        resolved.append(dst)
+                    if dst in resolved:
+                        continue
+                    resolved.append(dst)
                     snippet = rec.link_snippets.get(target, "")
                     backlinks.setdefault(dst, []).append(
                         {
@@ -363,6 +387,13 @@ class VaultIndex:
             bucket.remove(rec.path)
             if not bucket:
                 self.by_stem.pop(stem_low, None)
+        for alias in rec.aliases:
+            alias_low = alias.lower()
+            alias_bucket = self.by_alias.get(alias_low)
+            if alias_bucket and rec.path in alias_bucket:
+                alias_bucket.remove(rec.path)
+                if not alias_bucket:
+                    self.by_alias.pop(alias_low, None)
         if self.by_path_no_ext.get(no_ext.lower()) == rec.path:
             self.by_path_no_ext.pop(no_ext.lower(), None)
         for target in rec.resolved_links:
@@ -381,6 +412,8 @@ class VaultIndex:
     def _add_note_relations(self, rec: NoteRecord) -> None:
         no_ext = rec.path[:-3] if rec.path.lower().endswith(".md") else rec.path
         self.by_stem.setdefault(rec.title.lower(), []).append(rec.path)
+        for alias in rec.aliases:
+            self.by_alias.setdefault(alias.lower(), []).append(rec.path)
         self.by_path_no_ext[no_ext.lower()] = rec.path
         self.backlinks.setdefault(rec.path, [])
         for tag in rec.tags:
@@ -392,8 +425,9 @@ class VaultIndex:
         for target in rec.raw_links:
             dst = self.resolve_link(target)
             if dst and dst != rec.path:
-                if dst not in resolved:
-                    resolved.append(dst)
+                if dst in resolved:
+                    continue
+                resolved.append(dst)
                 snippet = rec.link_snippets.get(target, "")
                 self.backlinks.setdefault(dst, []).append(
                     {
@@ -446,6 +480,7 @@ class VaultIndex:
             return
         with self._lock:
             old = self.notes.get(rec.path)
+            old_aliases = old.aliases if old is not None else None
             if old is not None:
                 self._remove_note_relations(old)
             else:
@@ -454,6 +489,8 @@ class VaultIndex:
             self._add_note_relations(rec)
             if old is None:
                 self._refresh_unresolved_links()
+            elif old_aliases != rec.aliases:
+                self._rebuild_relations()
             self.last_indexed = time.time()
 
     def remove_note(self, rel_path: str) -> None:
@@ -622,6 +659,7 @@ class VaultIndex:
         with self._lock:
             changed_flag = False
             membership_changed = False
+            aliases_changed = False
             for rel in removed_norm:
                 rec = self.notes.pop(rel, None)
                 if rec is None:
@@ -636,6 +674,8 @@ class VaultIndex:
                 if old is not None and old.mtime == rec.mtime and old.size == rec.size:
                     continue
                 if old is not None:
+                    if old.aliases != rec.aliases:
+                        aliases_changed = True
                     self._remove_note_relations(old)
                 else:
                     self._paths_signature += self._path_hash(rel)
@@ -643,7 +683,9 @@ class VaultIndex:
                 self.notes[rel] = rec
                 self._add_note_relations(rec)
                 changed_flag = True
-            if membership_changed:
+            if aliases_changed:
+                self._rebuild_relations()
+            elif membership_changed:
                 self._refresh_unresolved_links()
             if changed_flag:
                 self.last_indexed = time.time()
@@ -764,6 +806,11 @@ class VaultIndex:
         candidates = self.by_stem.get(stem)
         if candidates:
             return candidates[0]
+        alias_candidates = self.by_alias.get(low)
+        if not alias_candidates:
+            alias_candidates = self.by_alias.get(stem)
+        if alias_candidates:
+            return alias_candidates[0]
         return None
 
     def build_tree(self) -> list[dict[str, Any]]:
@@ -846,6 +893,7 @@ class VaultIndex:
                     "title": r.title,
                     "folder": r.folder,
                     "tags": r.tags,
+                    "aliases": r.aliases,
                     "mtime": r.mtime,
                 }
                 for r in sorted(self.notes.values(), key=lambda x: x.path.lower())
@@ -910,6 +958,7 @@ class VaultIndex:
                 "content": rec.content,
                 "frontmatter": rec.frontmatter,
                 "tags": rec.tags,
+                "aliases": rec.aliases,
                 "backlinks": self.backlinks.get(rec.path, []),
                 "outgoing": outgoing,
                 "unlinked_mentions": unlinked,

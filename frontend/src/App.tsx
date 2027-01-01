@@ -73,6 +73,7 @@ import {
   sortTable,
   type SortDirection,
 } from './utils/markdownTable';
+import { parseFrontmatter, setFrontmatterProperty } from './utils/frontmatter';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { setAppLanguage } from './i18n';
 import { IconToggle } from './components/ui/icon-toggle';
@@ -1020,6 +1021,22 @@ export default function App() {
       }
     },
     [flushSave, settings.autoSaveMs],
+  );
+
+  const handleSetProperty = useCallback(
+    (key: string, value: unknown) => {
+      if (readOnly) return;
+      const current = latestDraftRef.current;
+      const updated = setFrontmatterProperty(current, key, value);
+      if (updated === current) return;
+      setActiveNote((prev) =>
+        prev && prev.path === latestPathRef.current
+          ? { ...prev, frontmatter: parseFrontmatter(updated).data }
+          : prev,
+      );
+      handleDraftChange(updated);
+    },
+    [handleDraftChange, readOnly],
   );
 
   const handleSortTable = useCallback(
@@ -3394,6 +3411,7 @@ export default function App() {
               onSelectTag={handleSelectTag}
               onLinkMention={(src, title) => void handleLinkMention(src, title)}
               onJumpToHeading={handleJumpToHeading}
+              onSetProperty={handleSetProperty}
             />
           </div>
         </aside>
