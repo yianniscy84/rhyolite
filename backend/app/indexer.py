@@ -366,6 +366,17 @@ class VaultIndex:
                 del self.notes[norm]
                 self._rebuild_relations()
 
+    def signature(self) -> list[int]:
+        """Cheap fingerprint of the index so clients can poll for external changes."""
+        with self._lock:
+            return [
+                len(self.notes),
+                len(self.attachments),
+                sum(rec.size for rec in self.notes.values()),
+                sum(int(rec.mtime * 1_000_000_000) for rec in self.notes.values()),
+                int(self.last_indexed * 1000),
+            ]
+
     def reindex(self) -> None:
         """Scan the vault outside self._lock and coalesce concurrent reindex calls."""
         with self._reindex_state_lock:

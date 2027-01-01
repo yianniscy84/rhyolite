@@ -493,6 +493,57 @@ export default function App() {
     }
   }, [showCompletedTasks]);
 
+  // Notice files changed on disk outside the app (renamed/moved/edited in
+  // Obsidian or the OS file manager) by polling the cheap index fingerprint.
+  // The open note's in-editor content is intentionally not touched here.
+  const vaultVersionRef = useRef<string | null>(null);
+  const vaultPollInFlightRef = useRef(false);
+
+  useEffect(() => {
+    vaultVersionRef.current = null;
+  }, [activeVault]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    let cancelled = false;
+    const check = async () => {
+      if (vaultPollInFlightRef.current || document.hidden) return;
+      vaultPollInFlightRef.current = true;
+      try {
+        const { version } = await api.vaultVersion();
+        if (cancelled) return;
+        const sig = JSON.stringify(version);
+        if (vaultVersionRef.current === null) {
+          vaultVersionRef.current = sig;
+          return;
+        }
+        if (sig !== vaultVersionRef.current) {
+          vaultVersionRef.current = sig;
+          await refreshVault();
+          await refreshTasks();
+        }
+      } catch {
+        // Transient poll failure: keep the last known signature and retry next tick.
+      } finally {
+        vaultPollInFlightRef.current = false;
+      }
+    };
+    const id = window.setInterval(() => {
+      void check();
+    }, 3000);
+    const onVisible = () => {
+      if (!document.hidden) void check();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [authenticated, activeVault, refreshVault, refreshTasks]);
+
   useEffect(() => {
     setRecentNotes(loadRecentNotes(activeVault));
   }, [activeVault]);
