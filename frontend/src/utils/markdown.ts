@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
+import i18n from '../i18n';
 import type { NoteSummary } from '../types';
 
 const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
@@ -244,7 +245,7 @@ export function renderMarkdown(
     table.setAttribute('data-table-index', String(tableIndex));
     Array.from(table.querySelectorAll('thead th')).forEach((th, colIndex) => {
       th.setAttribute('data-col-index', String(colIndex));
-      th.setAttribute('title', 'Click to sort column');
+      th.setAttribute('title', i18n.t('tableEditor.sortColumnTooltip'));
     });
     const parent = table.parentElement;
     if (parent && parent.classList.contains('table-wrap')) return;
