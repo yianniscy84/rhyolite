@@ -23,6 +23,7 @@ import type {
   VaultMaintenanceInfo,
   VaultPermissionsResponse,
   VaultsResponse,
+  FolderBrowseResponse,
 } from './types';
 
 export class ConflictError extends Error {
@@ -275,11 +276,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ name }),
     }),
-  reopenVault: (name: string) =>
-    request<VaultsResponse>('/api/vaults/reopen', {
+  openVault: (path: string) =>
+    request<VaultsResponse>('/api/vaults/open', {
       method: 'POST',
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ path }),
     }),
+  browseFolders: (path = '') =>
+    request<FolderBrowseResponse>(`/api/fs/browse?path=${encodeURIComponent(path)}`),
   deleteVault: (name: string) =>
     request<VaultsResponse>(`/api/vaults/${encodeURIComponent(name)}`, {
       method: 'DELETE',

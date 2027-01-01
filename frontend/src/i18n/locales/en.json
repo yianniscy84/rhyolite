@@ -731,6 +731,24 @@
     "failed": "Failed",
     "dismiss": "Dismiss import results"
   },
+  "openFolder": {
+    "menuItem": "Open existing folder",
+    "title": "Open existing folder as vault",
+    "pathLabel": "Folder path on the server",
+    "pathPlaceholder": "/path/to/folder",
+    "browse": "Browse folders",
+    "up": "Up",
+    "empty": "No subfolders",
+    "looksLikeVault": "This folder contains notes",
+    "openThis": "Open this folder",
+    "open": "Open",
+    "close": "Close",
+    "failed": "Failed to open folder",
+    "browseFailed": "Could not list this folder",
+    "opened": "Opened vault \"{{name}}\"",
+    "externalBadge": "External folder",
+    "closeHint": "Close {{name}} (removes it from the list, files stay on disk)"
+  },
   "movePicker": {
     "title_one": "Move {{count}} item to...",
     "title_other": "Move {{count}} items to...",
