@@ -5,6 +5,7 @@ All notable updates and improvements to Rhyolite are listed here.
 ## [0.4.4] - 2027-01-01
 
 ### New Features
+- **Folder Notes:** Optional setting (Settings > Vault) that links a folder to a note with the same name inside it, such as `Projects/Projects.md`. Clicking the folder name opens the note while the chevron expands or collapses. You can hide the folder note from the tree and auto-create one for new folders. The folder context menu gains Open folder note and Create folder note.
 - **Properties Editor & Aliases:** Edit YAML frontmatter properties directly in the Inspector's Info tab. Tags and aliases use list fields, dates use a date picker, true/false values use checkboxes, status uses a select, and other values use text fields. Add or remove properties, including custom keys, while unknown keys stay untouched. Note aliases now resolve in `[[wikilinks]]` and appear in link autocomplete and Quick Switcher.
 
 ## [0.4.3] - 2027-01-01

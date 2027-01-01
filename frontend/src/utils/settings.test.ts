@@ -45,6 +45,15 @@ describe('settings utilities', () => {
     expect(mergeSettings({ displayName: 'x'.repeat(100) }).displayName.length).toBe(48);
   });
 
+  it('merges folder notes settings with safe defaults', () => {
+    expect(DEFAULT_SETTINGS.folderNotesEnabled).toBe(false);
+    expect(DEFAULT_SETTINGS.folderNotesHideInTree).toBe(true);
+    expect(DEFAULT_SETTINGS.folderNotesAutoCreate).toBe(false);
+    const merged = mergeSettings({ folderNotesEnabled: true, folderNotesHideInTree: 'no' });
+    expect(merged.folderNotesEnabled).toBe(true);
+    expect(merged.folderNotesHideInTree).toBe(true);
+  });
+
   it('merges hideAttachmentsFolder boolean and defaults to false', () => {
     expect(DEFAULT_SETTINGS.hideAttachmentsFolder).toBe(false);
     expect(mergeSettings({ hideAttachmentsFolder: true }).hideAttachmentsFolder).toBe(true);

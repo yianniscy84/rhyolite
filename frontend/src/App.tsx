@@ -90,6 +90,7 @@ import type {
   ViewMode,
 } from './types';
 import { toggleTaskCheckbox } from './utils/markdown';
+import { folderNotePath } from './utils/folderNotes';
 import {
   APP_VERSION,
   DEFAULT_SETTINGS,
@@ -1142,6 +1143,11 @@ export default function App() {
           const rel = parent ? `${parent}/${name}` : name;
           void api
             .createFolder(rel)
+            .then(async () => {
+              if (settings.folderNotesEnabled && settings.folderNotesAutoCreate) {
+                await api.createNote(folderNotePath(rel), `# ${name}\n`).catch(() => undefined);
+              }
+            })
             .then(() => refreshVault())
             .catch((err) =>
               setStatusError(err instanceof Error ? err.message : t('errors.createFolder')),
@@ -1149,7 +1155,23 @@ export default function App() {
         },
       });
     },
-    [refreshVault],
+    [refreshVault, settings.folderNotesEnabled, settings.folderNotesAutoCreate, t],
+  );
+
+  const handleCreateFolderNote = useCallback(
+    (folder: string) => {
+      const path = folderNotePath(folder);
+      const name = folder.split('/').pop() ?? folder;
+      void api
+        .createNote(path, `# ${name}\n`)
+        .catch(() => undefined)
+        .then(() => refreshVault())
+        .then(() => openNote(path))
+        .catch((err) =>
+          setStatusError(err instanceof Error ? err.message : t('errors.createNote')),
+        );
+    },
+    [refreshVault, openNote, t],
   );
 
   const handleRename = useCallback(
@@ -2474,6 +2496,11 @@ export default function App() {
                   }}
                   onCreateNote={(folder) => void handleCreateNote(folder)}
                   onCreateFolder={(parent) => void handleCreateFolder(parent)}
+                  folderNotes={{
+                    enabled: settings.folderNotesEnabled,
+                    hideInTree: settings.folderNotesHideInTree,
+                  }}
+                  onCreateFolderNote={handleCreateFolderNote}
                   templates={templates}
                   onCreateFromTemplate={(tpl, folder) =>
                     void handleCreateFromTemplate(tpl, folder)

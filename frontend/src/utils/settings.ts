@@ -54,6 +54,9 @@ export interface RhyoliteSettings {
   templatesFolder: string;
   attachmentsFolder: string;
   hideAttachmentsFolder: boolean;
+  folderNotesEnabled: boolean;
+  folderNotesHideInTree: boolean;
+  folderNotesAutoCreate: boolean;
   ignoredFolders: string[];
   vaultNickname: string;
 }
@@ -86,6 +89,9 @@ export const VAULT_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
   'templatesFolder',
   'attachmentsFolder',
   'hideAttachmentsFolder',
+  'folderNotesEnabled',
+  'folderNotesHideInTree',
+  'folderNotesAutoCreate',
   'ignoredFolders',
   'vaultNickname',
 ];
@@ -117,6 +123,9 @@ export const DEFAULT_SETTINGS: RhyoliteSettings = {
   templatesFolder: 'Templates',
   attachmentsFolder: 'Attachments',
   hideAttachmentsFolder: false,
+  folderNotesEnabled: false,
+  folderNotesHideInTree: true,
+  folderNotesAutoCreate: false,
   ignoredFolders: [],
   vaultNickname: '',
 };
@@ -257,6 +266,18 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
       typeof raw.hideAttachmentsFolder === 'boolean'
         ? raw.hideAttachmentsFolder
         : DEFAULT_SETTINGS.hideAttachmentsFolder,
+    folderNotesEnabled:
+      typeof raw.folderNotesEnabled === 'boolean'
+        ? raw.folderNotesEnabled
+        : DEFAULT_SETTINGS.folderNotesEnabled,
+    folderNotesHideInTree:
+      typeof raw.folderNotesHideInTree === 'boolean'
+        ? raw.folderNotesHideInTree
+        : DEFAULT_SETTINGS.folderNotesHideInTree,
+    folderNotesAutoCreate:
+      typeof raw.folderNotesAutoCreate === 'boolean'
+        ? raw.folderNotesAutoCreate
+        : DEFAULT_SETTINGS.folderNotesAutoCreate,
     ignoredFolders: normalizeIgnoredFolders(raw.ignoredFolders),
     vaultNickname:
       typeof raw.vaultNickname === 'string'
