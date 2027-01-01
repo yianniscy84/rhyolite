@@ -348,28 +348,80 @@ def _start_watcher(target_dir: Path, idx: VaultIndex) -> Any | None:
             def __init__(self) -> None:
                 self._timer: threading.Timer | None = None
                 self._lock = threading.Lock()
+                self._changed: set[str] = set()
+                self._removed: set[str] = set()
+                self._full = False
 
-            def _trigger(self) -> None:
+            def _rel(self, raw: str) -> str:
+                if not raw:
+                    return ""
+                try:
+                    rel = os.path.relpath(raw, str(target_dir)).replace(os.sep, "/")
+                except ValueError:
+                    return ""
+                if not rel or rel == ".." or rel.startswith("../"):
+                    return ""
+                return rel
+
+            @staticmethod
+            def _hidden(rel: str) -> bool:
+                return any(part.startswith(".") for part in rel.split("/") if part)
+
+            def _schedule_locked(self) -> None:
+                if self._timer is not None:
+                    self._timer.cancel()
+                self._timer = threading.Timer(0.35, self._flush)
+                self._timer.daemon = True
+                self._timer.start()
+
+            def _flush(self) -> None:
                 with self._lock:
-                    if self._timer is not None:
-                        self._timer.cancel()
-                    self._timer = threading.Timer(0.4, idx.reindex)
-                    self._timer.daemon = True
-                    self._timer.start()
+                    changed = self._changed
+                    removed = self._removed
+                    full = self._full
+                    self._changed = set()
+                    self._removed = set()
+                    self._full = False
+                    self._timer = None
+                if full:
+                    idx.reindex()
+                elif changed or removed:
+                    idx.apply_external_changes(changed, removed)
 
             def on_any_event(self, event: Any) -> None:
-                if event.event_type not in {"created", "modified", "moved", "deleted"}:
+                event_type = event.event_type
+                if event_type not in {"created", "modified", "moved", "deleted"}:
                     return
-                paths = [
-                    str(getattr(event, "src_path", "")),
-                    str(getattr(event, "dest_path", "") or ""),
-                ]
-                if any("/." in p or "\\." in p for p in paths if p):
-                    return
-                if getattr(event, "is_directory", False) or any(
-                    p.lower().endswith((".md", ".markdown")) for p in paths
-                ):
-                    self._trigger()
+                with self._lock:
+                    if getattr(event, "is_directory", False):
+                        # Directory changes affect folders and attachments; only
+                        # created/deleted/moved need a full scan.
+                        if event_type == "modified":
+                            return
+                        self._full = True
+                        self._schedule_locked()
+                        return
+                    handled = False
+                    for raw, is_dest in (
+                        (str(getattr(event, "src_path", "") or ""), False),
+                        (str(getattr(event, "dest_path", "") or ""), True),
+                    ):
+                        rel = self._rel(raw)
+                        if not rel or self._hidden(rel):
+                            continue
+                        is_md = rel.lower().endswith((".md", ".markdown"))
+                        if is_md:
+                            handled = True
+                            if event_type == "deleted" or (event_type == "moved" and not is_dest):
+                                self._removed.add(rel)
+                            else:
+                                self._changed.add(rel)
+                        elif event_type in {"created", "deleted", "moved"}:
+                            # Attachment add/remove/move needs a full scan.
+                            self._full = True
+                            handled = True
+                    if handled:
+                        self._schedule_locked()
 
         observer = PollingObserver(timeout=2.0)
         observer.schedule(_DebouncedHandler(), str(target_dir), recursive=True)
@@ -866,7 +918,8 @@ def rename_item(body: RenameRequest, request: Request) -> dict[str, Any]:
     updated_links = 0
     if is_md_file:
         updated_links = idx.rewrite_wikilinks(old_rel, new_rel)
-    idx.reindex()
+    # Update paths in memory instead of walking and reparsing the whole vault.
+    idx.move_path(old_rel, new_rel)
     return {
         "old_path": old_rel,
         "new_path": new_rel,

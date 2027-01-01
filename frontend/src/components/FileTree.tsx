@@ -75,6 +75,8 @@ export function FileTree({
     left: number;
     top: number;
   } | null>(null);
+  const dragOverFolderRef = useRef<string | null>(null);
+  const dragPillRef = useRef<HTMLDivElement | null>(null);
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
   const expandTimerRef = useRef<number | null>(null);
@@ -149,6 +151,7 @@ export function FileTree({
 
   const clearDragState = () => {
     clearExpandTimer();
+    dragOverFolderRef.current = null;
     setDragOverFolder(null);
     setDragPill(null);
   };
@@ -366,12 +369,23 @@ export function FileTree({
   };
 
   const showDragTarget = (e: React.DragEvent, folder: string) => {
+    const hasPoint = Number.isFinite(e.clientX) && Number.isFinite(e.clientY);
+    const left = hasPoint ? e.clientX + 12 : 0;
+    const top = hasPoint ? e.clientY + 16 : 0;
+    // Move the pill directly on pointer moves so the whole tree does not
+    // rerender on every dragover event.
+    if (dragPillRef.current) {
+      dragPillRef.current.style.left = `${left}px`;
+      dragPillRef.current.style.top = `${top}px`;
+    }
+    if (dragOverFolderRef.current === folder) return;
+    dragOverFolderRef.current = folder;
     setDragOverFolder(folder);
     scheduleExpand(folder);
     setDragPill({
       label: folder || t('sidebarPanels.root'),
-      left: e.clientX + 12,
-      top: e.clientY + 16,
+      left,
+      top,
     });
   };
 
@@ -638,6 +652,7 @@ export function FileTree({
       )}
       {dragPill && (
         <div
+          ref={dragPillRef}
           data-testid="drag-target-pill"
           className="pointer-events-none fixed z-50 rounded-full px-2 py-0.5 text-[11px] font-semibold"
           style={{
