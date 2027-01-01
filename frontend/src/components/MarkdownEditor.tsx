@@ -18,11 +18,12 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { openSearchPanel, searchKeymap } from '@codemirror/search';
-import { EditorState } from '@codemirror/state';
+import { Annotation, EditorState, Transaction } from '@codemirror/state';
 import { EditorView, drawSelection, keymap, lineNumbers as cmLineNumbers } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import type { NoteSummary } from '../types';
 import { TREE_DRAG_TYPE, treeDropLink } from '../utils/dropLink';
+import { computeTextChanges } from '../utils/textChanges';
 import {
   addColumn,
   addRow,
@@ -33,6 +34,8 @@ import {
 import { EditorToolbar, type ActiveFormatState, type TableAction } from './EditorToolbar';
 import { createLivePreviewPlugin } from './livePreview';
 
+
+const externalSync = Annotation.define<boolean>();
 
 const rhyoliteHighlight = HighlightStyle.define([
   { tag: t.heading1, fontWeight: '700', fontSize: '1.35em', color: 'var(--text-primary)' },
@@ -101,7 +104,6 @@ export function MarkdownEditor({
   const onOpenLinkRef = useRef(onOpenWikilink);
   const onScrollRef = useRef(onScrollRatio);
   const onCursorRef = useRef(onCursorChange);
-  const ignoreNextUpdateRef = useRef(false);
   const [dropMarker, setDropMarker] = useState<{ left: number; top: number; height: number } | null>(
     null,
   );
@@ -581,11 +583,12 @@ export function MarkdownEditor({
           onCursorRef.current(line.number, head - line.from + 1);
         }
         if (update.docChanged) {
-          if (ignoreNextUpdateRef.current) {
-            ignoreNextUpdateRef.current = false;
-            return;
+          const isExternalSync = update.transactions.some((tr) =>
+            tr.annotation(externalSync),
+          );
+          if (!isExternalSync) {
+            onChangeRef.current(update.state.doc.toString());
           }
-          onChangeRef.current(update.state.doc.toString());
         }
       }),
     ];
@@ -642,10 +645,13 @@ export function MarkdownEditor({
     if (!view) return;
     const current = view.state.doc.toString();
     if (current !== value) {
-      ignoreNextUpdateRef.current = true;
-      view.dispatch({
-        changes: { from: 0, to: current.length, insert: value },
-      });
+      const changes = computeTextChanges(current, value);
+      if (changes.length > 0) {
+        view.dispatch({
+          changes,
+          annotations: [externalSync.of(true), Transaction.addToHistory.of(false)],
+        });
+      }
     }
   }, [value]);
 

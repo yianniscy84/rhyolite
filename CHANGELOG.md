@@ -7,7 +7,7 @@ All notable updates and improvements to Rhyolite are listed here.
 ### New Features
 - **Interactive Table Editor:** Markdown tables in Live Preview are now editable in place: click a cell to edit, use `Tab` and `Shift+Tab` to move between cells, press `Enter` to add a row, and press `Escape` to leave the table. Hover controls add, delete, or move rows and columns, set column alignment, format the table, or delete it. Click a column header in Live Preview or Preview to sort its rows (numeric-aware, toggling ascending and descending).
 - **Paste Spreadsheets & Tabular Data:** Paste CSV or TSV text directly into the editor to create a formatted Markdown table. The first row becomes the header, and pipe characters in cells are escaped.
-- **Table Toolbar & Auto-Format:** A table toolbar appears when the cursor is inside a table in source mode, with add row above/below, add column left/right, format table, and delete table actions. Tables are padded and aligned on save by default; turn this off with the new **Auto-format tables on save** setting under **Settings > Editor**.
+- **Table Toolbar & Auto-Format:** A table toolbar appears when the cursor is inside a table in source mode, with add row above/below, add column left/right, format table, and delete table actions. Tables are padded and aligned on save by default, and the open editor updates to show the same formatted table while keeping your cursor position and undo history; turn this off with the new **Auto-format tables on save** setting under **Settings > Editor**.
 
 ## [0.4.2] - 2027-01-01
 
