@@ -58,6 +58,7 @@ import { TreeContextMenu, type ContextMenuItem } from './components/TreeContextM
 import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
 import { formatClockTime } from './utils/time';
+import { renameDefaultName, resolveRenamePath } from './utils/renamePath';
 import { clearRecentNotes, loadRecentNotes, recordRecentNote } from './utils/recentNotes';
 import {
   TAB_DRAG_TYPE,
@@ -1112,9 +1113,11 @@ export default function App() {
           node.type === 'note'
             ? t('modals.newNotePathPlaceholder')
             : t('modals.newFolderPathPlaceholder'),
-        defaultValue: node.type === 'note' ? node.path.replace(/\.md$/i, '') : node.path,
+        defaultValue: renameDefaultName(node.path, node.type === 'note'),
         confirmLabel: t('modals.rename'),
-        onConfirm: (next) => {
+        onConfirm: (nextRaw) => {
+          const next = resolveRenamePath(node.path, nextRaw);
+          if (!next) return;
           void (async () => {
             try {
               const res = await api.rename(node.path, next);
