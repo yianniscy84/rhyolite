@@ -6,6 +6,8 @@ All notable updates and improvements to Rhyolite are listed here.
 
 ### New Features
 - **Folder Notes:** Optional setting (Settings > Vault) that links a folder to a note with the same name inside it, such as `Projects/Projects.md`. Clicking the folder name opens the note while the chevron expands or collapses. You can hide the folder note from the tree and auto-create one for new folders. The folder context menu gains Open folder note and Create folder note.
+- **Open Existing Folder as Vault:** The vault switcher has a new "Open existing folder" action. Type a folder path or browse the server's folders, and the folder is added as a vault in place, with nothing copied or moved. External vaults show a folder icon and their path. Admin only, and it needs `VAULTS_DIR`. Set `VAULT_OPEN_ROOTS` (comma-separated) to limit which locations can be browsed and opened.
+- **Close Really Closes:** Closing a vault now removes it from the vault list, frees its index and watcher, and keeps the files on disk. The "Closed" list is gone. Add a folder back with "Open existing folder". Vault state is stored in `.rhyolite-vaults.json` inside the vaults folder, and an existing `.rhyolite-hidden-vaults` file is migrated automatically.
 - **Properties Editor & Aliases:** Edit YAML frontmatter properties directly in the Inspector's Info tab. Tags and aliases use list fields, dates use a date picker, true/false values use checkboxes, status uses a select, and other values use text fields. Add or remove properties, including custom keys, while unknown keys stay untouched. Note aliases now resolve in `[[wikilinks]]` and appear in link autocomplete and Quick Switcher.
 
 ## [0.4.3] - 2027-01-01

@@ -6,22 +6,23 @@ import {
   EyeOff,
   Pencil,
   Plus,
-  RotateCcw,
+  FolderOpen,
+  FolderSymlink,
   Trash2,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { VaultItem } from '../types';
 
 interface VaultSwitcherProps {
   activeVault: string;
   vaults: VaultItem[];
-  hiddenVaults?: string[];
   multiVault: boolean;
   readOnly: boolean;
   onSelect: (name: string) => void;
   onCreate: () => void;
   onRename: (name: string) => void;
   onClose: (name: string) => void;
-  onReopen: (name: string) => void;
+  onOpenFolder: () => void;
   onDelete: (name: string) => void;
   dropUp?: boolean;
 }
@@ -29,17 +30,17 @@ interface VaultSwitcherProps {
 export function VaultSwitcher({
   activeVault,
   vaults,
-  hiddenVaults = [],
   multiVault,
   readOnly,
   onSelect,
   onCreate,
   onRename,
   onClose,
-  onReopen,
+  onOpenFolder,
   onDelete,
   dropUp = false,
 }: VaultSwitcherProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -62,7 +63,7 @@ export function VaultSwitcher({
   }, [open]);
 
   const canManage = multiVault && !readOnly;
-  const totalCount = vaults.length + hiddenVaults.length;
+  const totalCount = vaults.length;
   const displayNameFor = (v: VaultItem) => v.nickname?.trim() || v.name;
   const activeItem = vaults.find((v) => v.active || v.name === activeVault);
   const activeLabel = activeItem ? displayNameFor(activeItem) : activeVault || 'Vault';
@@ -128,7 +129,7 @@ export function VaultSwitcher({
               >
                 <button
                   type="button"
-                  title={itemTitle}
+                  title={v.external && v.path ? `${label} (${v.path})` : itemTitle}
                   onClick={() => {
                     setOpen(false);
                     if (!v.active) onSelect(v.name);
@@ -141,6 +142,13 @@ export function VaultSwitcher({
                     <span className="w-3 shrink-0" />
                   )}
                   <span className="truncate font-medium">{label}</span>
+                  {v.external && (
+                    <FolderSymlink
+                      size={11}
+                      className="shrink-0 opacity-60"
+                      aria-label={t('openFolder.externalBadge')}
+                    />
+                  )}
                 </button>
 
                 {/* Note count at rest; hover actions on hover/focus */}
@@ -172,7 +180,7 @@ export function VaultSwitcher({
                     {vaults.length > 1 && (
                       <button
                         type="button"
-                        title={`Close ${v.name} (hide without deleting)`}
+                        title={t('openFolder.closeHint', { name: v.name })}
                         onClick={(e) => {
                           e.stopPropagation();
                           setOpen(false);
@@ -184,7 +192,7 @@ export function VaultSwitcher({
                         <EyeOff size={11} />
                       </button>
                     )}
-                    {totalCount > 1 && (
+                    {totalCount > 1 && !v.external && (
                       <button
                         type="button"
                         title={`Delete ${v.name}`}
@@ -206,53 +214,6 @@ export function VaultSwitcher({
             })}
           </div>
 
-          {canManage && hiddenVaults.length > 0 && (
-            <>
-              <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
-              <div
-                className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Closed ({hiddenVaults.length})
-              </div>
-              <div className="max-h-32 space-y-0.5 overflow-y-auto">
-                {hiddenVaults.map((name) => (
-                  <div
-                    key={name}
-                    className="group flex items-center justify-between gap-1 rounded-lg px-2 py-1 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOpen(false);
-                        onReopen(name);
-                      }}
-                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-                      title={`Reopen ${name}`}
-                    >
-                      <RotateCcw size={11} className="shrink-0" />
-                      <span className="truncate">{name}</span>
-                    </button>
-                    <button
-                      type="button"
-                      title={`Delete ${name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setOpen(false);
-                        onDelete(name);
-                      }}
-                      className="hidden shrink-0 rounded p-1 transition-colors hover:bg-[var(--danger-soft)] group-hover:flex group-focus-within:flex"
-                      style={{ color: 'var(--danger)' }}
-                    >
-                      <Trash2 size={11} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
           {canManage && (
             <>
               <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
@@ -267,6 +228,18 @@ export function VaultSwitcher({
               >
                 <Plus size={13} />
                 New vault
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenFolder();
+                }}
+                className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                style={{ color: 'var(--accent)' }}
+              >
+                <FolderOpen size={13} />
+                {t('openFolder.menuItem')}
               </button>
             </>
           )}

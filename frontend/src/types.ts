@@ -143,6 +143,15 @@ export interface VaultItem {
   active: boolean;
   note_count: number;
   access?: VaultAccessLevel;
+  external?: boolean;
+  path?: string;
+}
+
+export interface FolderBrowseResponse {
+  path: string;
+  parent: string | null;
+  looks_like_vault: boolean;
+  entries: { name: string; path: string }[];
 }
 
 export interface VaultsResponse {

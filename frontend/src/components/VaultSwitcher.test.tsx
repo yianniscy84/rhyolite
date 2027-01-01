@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { VaultSwitcher } from './VaultSwitcher';
 
 describe('VaultSwitcher', () => {
-  it('opens dropdown, switches vaults, triggers hover actions, and reopens closed vaults', () => {
+  it('opens dropdown, switches vaults, triggers hover actions, and opens a folder', () => {
     const onSelect = vi.fn();
     const onCreate = vi.fn();
     const onRename = vi.fn();
     const onClose = vi.fn();
-    const onReopen = vi.fn();
+    const onOpenFolder = vi.fn();
     const onDelete = vi.fn();
 
     render(
@@ -18,7 +18,6 @@ describe('VaultSwitcher', () => {
           { name: 'Sample', active: true, note_count: 20 },
           { name: 'Work', active: false, note_count: 5 },
         ]}
-        hiddenVaults={['Archive']}
         multiVault
         readOnly={false}
         dropUp
@@ -26,7 +25,7 @@ describe('VaultSwitcher', () => {
         onCreate={onCreate}
         onRename={onRename}
         onClose={onClose}
-        onReopen={onReopen}
+        onOpenFolder={onOpenFolder}
         onDelete={onDelete}
       />,
     );
@@ -34,7 +33,7 @@ describe('VaultSwitcher', () => {
     // Open dropdown
     fireEvent.click(screen.getByRole('button', { name: /Sample/i }));
     expect(screen.getByText('Work')).toBeInTheDocument();
-    expect(screen.getByText('Closed (1)')).toBeInTheDocument();
+    expect(screen.queryByText(/Closed \(/)).not.toBeInTheDocument();
 
     // Switch to Work
     fireEvent.click(screen.getByText('Work'));
@@ -47,7 +46,7 @@ describe('VaultSwitcher', () => {
 
     // Trigger Close on Work
     fireEvent.click(screen.getByRole('button', { name: /Sample/i }));
-    fireEvent.click(screen.getByTitle('Close Work (hide without deleting)'));
+    fireEvent.click(screen.getByTitle(/^Close Work/));
     expect(onClose).toHaveBeenCalledWith('Work');
 
     // Trigger Delete on Sample
@@ -55,10 +54,10 @@ describe('VaultSwitcher', () => {
     fireEvent.click(screen.getByTitle('Delete Sample'));
     expect(onDelete).toHaveBeenCalledWith('Sample');
 
-    // Reopen closed vault
+    // Open an existing folder
     fireEvent.click(screen.getByRole('button', { name: /Sample/i }));
-    fireEvent.click(screen.getByTitle('Reopen Archive'));
-    expect(onReopen).toHaveBeenCalledWith('Archive');
+    fireEvent.click(screen.getByText('Open existing folder'));
+    expect(onOpenFolder).toHaveBeenCalledTimes(1);
 
     // Create new vault
     fireEvent.click(screen.getByRole('button', { name: /Sample/i }));
@@ -77,7 +76,7 @@ describe('VaultSwitcher', () => {
         onCreate={vi.fn()}
         onRename={vi.fn()}
         onClose={vi.fn()}
-        onReopen={vi.fn()}
+        onOpenFolder={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -103,7 +102,7 @@ describe('VaultSwitcher', () => {
         onCreate={vi.fn()}
         onRename={vi.fn()}
         onClose={vi.fn()}
-        onReopen={vi.fn()}
+        onOpenFolder={vi.fn()}
         onDelete={vi.fn()}
       />,
     );

@@ -50,6 +50,7 @@ import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
 import { SidebarCreateTiles } from './components/SidebarCreateTiles';
 import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { MoveToModal } from './components/MoveToModal';
+import { OpenFolderModal } from './components/OpenFolderModal';
 import { TreeContextMenu, type ContextMenuItem } from './components/TreeContextMenu';
 import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
@@ -177,6 +178,7 @@ export default function App() {
   const [vaultHealth, setVaultHealth] = useState<{ broken: number; orphans: number } | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [modal, setModal] = useState<ModalState | null>(null);
+  const [openFolderModal, setOpenFolderModal] = useState(false);
 
   const [authReady, setAuthReady] = useState(false);
   const [authEnabled, setAuthEnabled] = useState(false);
@@ -194,7 +196,6 @@ export default function App() {
   const [tree, setTree] = useState<TreeNode[]>([]);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [vaults, setVaults] = useState<VaultItem[]>([]);
-  const [hiddenVaults, setHiddenVaults] = useState<string[]>([]);
   const [activeVault, setActiveVault] = useState('');
   const [multiVault, setMultiVault] = useState(false);
   const [tags, setTags] = useState<TagItem[]>([]);
@@ -477,7 +478,6 @@ export default function App() {
     if (vaultsRes) {
       activeVaultRef.current = vaultsRes.active;
       setVaults(vaultsRes.vaults);
-      setHiddenVaults(vaultsRes.hidden_vaults ?? []);
       setActiveVault(vaultsRes.active);
       setActiveVaultAccess(vaultsRes.active_access ?? 'write');
       setMultiVault(vaultsRes.multi_vault);
@@ -1865,7 +1865,6 @@ export default function App() {
             try {
               const res = await api.renameVault(oldName, newName);
               setVaults(res.vaults);
-              setHiddenVaults(res.hidden_vaults ?? []);
               setActiveVault(res.active);
               if (oldName === activeVault) {
                 syncUrl(res.active, activeNote?.path ?? null, true);
@@ -1888,7 +1887,6 @@ export default function App() {
           const wasActive = name === activeVault;
           const res = await api.closeVault(name);
           setVaults(res.vaults);
-          setHiddenVaults(res.hidden_vaults ?? []);
           setActiveVault(res.active);
           if (wasActive) {
             await reloadActiveVaultAfterChange(res.active);
@@ -1902,21 +1900,16 @@ export default function App() {
     [activeVault, notify, reloadActiveVaultAfterChange],
   );
 
-  const handleReopenVault = useCallback(
-    (name: string) => {
-      void (async () => {
-        try {
-          const res = await api.reopenVault(name);
-          setVaults(res.vaults);
-          setHiddenVaults(res.hidden_vaults ?? []);
-          setActiveVault(res.active);
-          notify(t('notices.reopenedVault', { name }));
-        } catch (err) {
-          setStatusError(err instanceof Error ? err.message : t('errors.reopenVault'));
-        }
-      })();
+  const handleOpenFolderVault = useCallback(
+    async (path: string) => {
+      const res = await api.openVault(path);
+      setVaults(res.vaults);
+      setActiveVault(res.active);
+      setOpenFolderModal(false);
+      await reloadActiveVaultAfterChange(res.active);
+      notify(t('openFolder.opened', { name: res.active }));
     },
-    [notify, t],
+    [notify, reloadActiveVaultAfterChange, t],
   );
 
   const handleDeleteVault = useCallback(
@@ -1933,7 +1926,6 @@ export default function App() {
               const wasActive = name === activeVault;
               const res = await api.deleteVault(name);
               setVaults(res.vaults);
-              setHiddenVaults(res.hidden_vaults ?? []);
               setActiveVault(res.active);
               if (wasActive) {
                 await reloadActiveVaultAfterChange(res.active);
@@ -2587,14 +2579,13 @@ export default function App() {
             <VaultSwitcher
               activeVault={activeVault}
               vaults={vaults}
-              hiddenVaults={hiddenVaults}
               multiVault={multiVault}
               readOnly={readOnly}
               onSelect={(name) => void handleSelectVault(name)}
               onCreate={handleCreateVault}
               onRename={handleRenameVault}
               onClose={handleCloseVault}
-              onReopen={handleReopenVault}
+              onOpenFolder={() => setOpenFolderModal(true)}
               onDelete={handleDeleteVault}
               dropUp
             />
@@ -3636,6 +3627,11 @@ export default function App() {
           await refreshVault();
         }}
       />
+      <OpenFolderModal
+        open={openFolderModal}
+        onClose={() => setOpenFolderModal(false)}
+        onOpen={handleOpenFolderVault}
+      />
       <AppModal modal={modal} onClose={() => setModal(null)} />
       {samplePromptOpen && (
         <div
@@ -3679,7 +3675,6 @@ export default function App() {
                     .createSampleVault()
                     .then(async (res) => {
                       setVaults(res.vaults);
-                      setHiddenVaults(res.hidden_vaults ?? []);
                       setActiveVault(res.active);
                       setActiveVaultAccess(res.active_access ?? 'write');
                       setMultiVault(res.multi_vault);
