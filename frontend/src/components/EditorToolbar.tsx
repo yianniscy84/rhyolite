@@ -75,6 +75,7 @@ export function EditorToolbar({
 }: EditorToolbarProps) {
   const { t } = useTranslation();
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
+  const [menuPos, setMenuPos] = useState({ left: 0, top: 0 });
   const [imageFilter, setImageFilter] = useState('');
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -99,8 +100,18 @@ export function EditorToolbar({
     };
   }, [openMenu]);
 
-  const toggleMenu = (menu: Exclude<OpenMenu, null>) => {
-    setOpenMenu((prev) => (prev === menu ? null : menu));
+  const toggleMenu = (menu: Exclude<OpenMenu, null>, anchor: HTMLElement, width: number) => {
+    if (openMenu === menu) {
+      setOpenMenu(null);
+      return;
+    }
+    const rect = anchor.getBoundingClientRect();
+    const viewportWidth = typeof window === 'undefined' ? 1024 : window.innerWidth;
+    setMenuPos({
+      left: Math.max(8, Math.min(rect.left, viewportWidth - width - 8)),
+      top: rect.bottom + 4,
+    });
+    setOpenMenu(menu);
   };
 
   const btnClass = (isActive = false) =>
@@ -160,7 +171,7 @@ export function EditorToolbar({
             aria-label={t('toolbar.heading')}
             aria-expanded={openMenu === 'heading'}
             className={`${btnClass(active.headingLevel > 0)} gap-0.5 px-1.5`}
-            onClick={() => toggleMenu('heading')}
+            onClick={(e) => toggleMenu('heading', e.currentTarget, 150)}
           >
             {active.headingLevel > 0 ? (
               <span className="text-[11px] font-bold">H{active.headingLevel}</span>
@@ -171,8 +182,10 @@ export function EditorToolbar({
           </button>
           {openMenu === 'heading' && (
             <div
-              className="fixed z-40 mt-1 w-36 rounded-lg border p-1 shadow-xl sm:absolute sm:left-0 sm:top-full"
+              className="fixed z-40 w-36 rounded-lg border p-1 shadow-xl"
               style={{
+                left: menuPos.left,
+                top: menuPos.top,
                 background: 'var(--bg-sidebar)',
                 borderColor: 'var(--border)',
                 color: 'var(--text-primary)',
@@ -333,9 +346,9 @@ export function EditorToolbar({
             aria-label={t('toolbar.image')}
             aria-expanded={openMenu === 'image'}
             className={`${btnClass(openMenu === 'image')} gap-0.5 px-1.5`}
-            onClick={() => {
+            onClick={(e) => {
               setImageFilter('');
-              toggleMenu('image');
+              toggleMenu('image', e.currentTarget, 264);
             }}
           >
             <ImageIcon size={14} />
@@ -358,8 +371,10 @@ export function EditorToolbar({
           />
           {openMenu === 'image' && (
             <div
-              className="fixed z-40 mt-1 w-64 rounded-lg border p-1.5 shadow-xl sm:absolute sm:left-0 sm:top-full"
+              className="fixed z-40 w-64 rounded-lg border p-1.5 shadow-xl"
               style={{
+                left: menuPos.left,
+                top: menuPos.top,
                 background: 'var(--bg-sidebar)',
                 borderColor: 'var(--border)',
                 color: 'var(--text-primary)',
@@ -447,15 +462,17 @@ export function EditorToolbar({
             aria-label={t('toolbar.insertBlock')}
             aria-expanded={openMenu === 'insert'}
             className={`${btnClass(openMenu === 'insert' || active.inCodeBlock)} gap-0.5 px-1.5`}
-            onClick={() => toggleMenu('insert')}
+            onClick={(e) => toggleMenu('insert', e.currentTarget, 214)}
           >
             <Plus size={14} />
             <ChevronDown size={11} />
           </button>
           {openMenu === 'insert' && (
             <div
-              className="fixed z-40 mt-1 w-52 rounded-lg border p-1.5 shadow-xl sm:absolute sm:left-0 sm:top-full"
+              className="fixed z-40 w-52 rounded-lg border p-1.5 shadow-xl"
               style={{
+                left: menuPos.left,
+                top: menuPos.top,
                 background: 'var(--bg-sidebar)',
                 borderColor: 'var(--border)',
                 color: 'var(--text-primary)',

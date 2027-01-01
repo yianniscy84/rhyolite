@@ -41,6 +41,31 @@ describe('EditorToolbar', () => {
     expect(onRedo).toHaveBeenCalledTimes(1);
   });
 
+  it('opens the heading menu outside toolbar scroll clipping and applies a level', () => {
+    const onHeading = vi.fn();
+    render(
+      <EditorToolbar
+        livePreview
+        active={BASE_ACTIVE}
+        onToggleLivePreview={vi.fn()}
+        onUndo={vi.fn()}
+        onRedo={vi.fn()}
+        onHeading={onHeading}
+        onWrap={vi.fn()}
+        onPrefixLine={vi.fn()}
+        onInsertSnippet={vi.fn()}
+        onFind={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Heading' }));
+    const item = screen.getByRole('button', { name: /Heading 2/ });
+    const menu = item.closest('div');
+    expect(menu).toHaveClass('fixed');
+    fireEvent.click(item);
+    expect(onHeading).toHaveBeenCalledWith(2);
+  });
+
   it('opens Insert menu and inserts Mermaid diagram or language code block', () => {
     const onInsertSnippet = vi.fn();
     render(
