@@ -114,6 +114,7 @@ SETTINGS_ALLOWED_KEYS = {
     "lineHeight",
     "lineNumbers",
     "tabSize",
+    "tableAutoFormat",
     "dailyFolder",
     "dailyDateFormat",
     "dailyTemplate",
@@ -186,15 +187,60 @@ def _save_hidden_vaults(scope_dir: Path | None, hidden: set[str]) -> None:
         pass
 
 
-def _user_vaults_root(_request: Request) -> Path | None:
+def _user_vaults_root(request: Request) -> Path | None:
     """Return the multi-vault root directory, or None in single-vault mode."""
     return VAULTS_DIR
+
+
+def _scoped_vault_dir(request: Request) -> Path | None:
+    """Return the single vault folder assigned to the current user, if any.
+
+    A user's `vault_dir` names one vault folder directly under VAULTS_DIR, not
+    a parent of vaults. Returns None when auth is off, the user is unknown, or
+    the user has no vault_dir (meaning the shared root). Raises 403 when the
+    stored value escapes VAULTS_DIR or cannot be used as a directory.
+    """
+    root = VAULTS_DIR
+    if root is None or not auth.enabled:
+        return None
+    user = auth.current_user(request)
+    if not user:
+        return None
+    user_vd = auth.get_vault_dir(user)
+    if not user_vd:
+        return None
+    root_resolved = root.resolve()
+    candidate = (root_resolved / user_vd).resolve()
+    if candidate == root_resolved or root_resolved not in candidate.parents:
+        raise HTTPException(
+            status_code=403, detail="Invalid vault directory for your account"
+        )
+    try:
+        candidate.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=403, detail="Vault directory is not accessible"
+        ) from exc
+    if not candidate.is_dir():
+        raise HTTPException(status_code=403, detail="Vault directory is not accessible")
+    return candidate
+
+
+def _deny_scoped_vault_management(request: Request) -> None:
+    if _scoped_vault_dir(request) is not None:
+        raise HTTPException(
+            status_code=403,
+            detail="Vault management is not available for accounts limited to a vault folder",
+        )
 
 
 def _accessible_vaults(scope_dir: Path | None, user: str | None, include_hidden: bool = False) -> list[Path]:
     dirs = _discover_vaults(scope_dir, include_hidden=include_hidden)
     if scope_dir is None or not auth.enabled:
         return dirs
+    # `scope_dir` already incorporates per-user vault_dir scoping in
+    # multi-vault mode. Here we only apply per-vault access levels (admin
+    # overrides, read vs write).
     return [d for d in dirs if auth.effective_vault_access(user, d.name) != "none"]
 
 
@@ -289,37 +335,108 @@ def _set_active_vault(scope_dir: Path | None, target_dir: Path) -> VaultIndex:
 
 
 def _start_watcher(target_dir: Path, idx: VaultIndex) -> Any | None:
-    """Best-effort filesystem watcher to reindex on external edits."""
+    """Best-effort filesystem watcher to reindex on external edits.
+
+    Uses a scandir snapshot loop instead of watchdog's PollingObserver: it
+    prunes ignored folders and reads entry metadata without a separate stat
+    call per file. Polling is deliberate because inotify gets no events for
+    changes on the Windows host when the vault is a Docker Desktop bind mount.
+    """
     try:
-        from watchdog.events import FileSystemEventHandler
-        from watchdog.observers import Observer
+        ignored_names = {".obsidian", ".git", ".trash", ".rhyolite", "node_modules", "__pycache__"}
 
-        class _DebouncedHandler(FileSystemEventHandler):
+        def scan() -> dict[str, tuple[int, int, bool]]:
+            with idx._lock:
+                ignored_low = list(idx.custom_ignored_low)
+            snapshot: dict[str, tuple[int, int, bool]] = {}
+            stack = [Path(".")]
+            while stack:
+                rel_dir = stack.pop()
+                base = target_dir if rel_dir == Path(".") else target_dir / rel_dir
+                try:
+                    with os.scandir(base) as entries:
+                        for entry in entries:
+                            name = entry.name
+                            if name.startswith(".") or name in ignored_names:
+                                continue
+                            rel_str = name if rel_dir == Path(".") else f"{rel_dir.as_posix()}/{name}"
+                            if ignored_low and is_path_user_ignored(Path(rel_str), ignored_low):
+                                continue
+                            try:
+                                st = entry.stat(follow_symlinks=False)
+                                is_dir = entry.is_dir(follow_symlinks=False)
+                            except OSError:
+                                continue
+                            snapshot[rel_str] = (st.st_mtime_ns, st.st_size, is_dir)
+                            if is_dir:
+                                stack.append(Path(rel_str))
+                except OSError:
+                    continue
+            return snapshot
+
+        class _ScandirPoller:
             def __init__(self) -> None:
-                self._timer: threading.Timer | None = None
-                self._lock = threading.Lock()
+                self._stop = threading.Event()
+                self._thread = threading.Thread(
+                    target=self._run,
+                    name=f"rhyolite-watch-{target_dir.name}",
+                    daemon=True,
+                )
 
-            def _trigger(self) -> None:
-                with self._lock:
-                    if self._timer is not None:
-                        self._timer.cancel()
-                    self._timer = threading.Timer(0.4, idx.reindex)
-                    self._timer.daemon = True
-                    self._timer.start()
+            def start(self) -> None:
+                self._thread.start()
 
-            def on_any_event(self, event: Any) -> None:
-                src = str(getattr(event, "src_path", ""))
-                if "/." in src or "\\." in src:
-                    return
-                if getattr(event, "is_directory", False) or src.lower().endswith(".md"):
-                    self._trigger()
+            def stop(self) -> None:
+                self._stop.set()
 
-        observer = Observer()
-        observer.schedule(_DebouncedHandler(), str(target_dir), recursive=True)
-        observer.daemon = True
-        observer.start()
-        return observer
-    except Exception:
+            def join(self, timeout: float | None = None) -> None:
+                self._thread.join(timeout)
+
+            def _run(self) -> None:
+                previous = scan()
+                while not self._stop.wait(2.0):
+                    current = scan()
+                    changed: set[str] = set()
+                    removed: set[str] = set()
+                    full = False
+                    for path, (mtime, size, is_dir) in current.items():
+                        old = previous.get(path)
+                        if old is None:
+                            if is_dir:
+                                full = True
+                            elif path.lower().endswith((".md", ".markdown")):
+                                changed.add(path)
+                            else:
+                                full = True
+                            continue
+                        if is_dir or old[2]:
+                            if is_dir != old[2]:
+                                full = True
+                            continue
+                        if mtime != old[0] or size != old[1]:
+                            if path.lower().endswith((".md", ".markdown")):
+                                changed.add(path)
+                            # Non-Markdown attachment edits do not affect the index.
+                    for path, (_mtime, _size, old_is_dir) in previous.items():
+                        if path in current:
+                            continue
+                        if old_is_dir:
+                            full = True
+                        elif path.lower().endswith((".md", ".markdown")):
+                            removed.add(path)
+                        else:
+                            full = True
+                    if full:
+                        idx.reindex()
+                    elif changed or removed:
+                        idx.apply_external_changes(changed, removed)
+                    previous = current
+
+        poller = _ScandirPoller()
+        poller.start()
+        return poller
+    except Exception as exc:
+        logger.warning("filesystem watcher unavailable for %s: %s", target_dir, exc)
         return None
 
 
@@ -364,9 +481,17 @@ def _drop_index(target_dir: Path) -> None:
 
 
 def _active_vault_dir_for_user(request: Request) -> Path | None:
+    scoped = _scoped_vault_dir(request)
+    if scoped is not None:
+        return scoped
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         VAULT_DIR.mkdir(parents=True, exist_ok=True)
+        if not auth.enabled:
+            return VAULT_DIR
+        user = auth.current_user(request)
+        if auth.effective_vault_access(user, VAULT_DIR.name) == "none":
+            return None
         return VAULT_DIR
     if not auth.enabled:
         return _active_vault_dir(scope_dir)
@@ -390,6 +515,17 @@ def _active_vault_dir_for_user(request: Request) -> Path | None:
 
 
 def _set_active_vault_for_user(request: Request, target_dir: Path) -> VaultIndex:
+    scoped = _scoped_vault_dir(request)
+    if scoped is not None:
+        if target_dir.resolve() != scoped:
+            raise HTTPException(
+                status_code=403, detail="You do not have access to this vault"
+            )
+        user = auth.current_user(request)
+        if user:
+            with _user_active_vaults_lock:
+                _user_active_vaults[user.lower()] = scoped.name
+        return _get_or_create_index(scoped)
     scope_dir = _user_vaults_root(request)
     if not auth.enabled:
         return _set_active_vault(scope_dir, target_dir)
@@ -434,7 +570,7 @@ async def lifespan(_app: FastAPI):
                 pass
 
 
-app = FastAPI(title="Rhyolite", version="0.4.2", lifespan=lifespan)
+app = FastAPI(title="Rhyolite", version="0.4.3", lifespan=lifespan)
 
 CORS_ORIGINS_RAW = os.environ.get("CORS_ORIGINS", "").strip()
 if CORS_ORIGINS_RAW:
@@ -487,20 +623,23 @@ async def security_and_auth_middleware(request: Request, call_next):
         return resp
     if (
         auth.enabled
-        and VAULTS_DIR is not None
         and path.startswith("/api/")
         and path not in VAULT_READ_ONLY_ALLOWED_MUTATION_PATHS
         and request.method in {"POST", "PUT", "DELETE", "PATCH"}
     ):
         user = auth.current_user(request)
         if user and auth.get_role(user) != "admin":
+            scoped = _scoped_vault_dir(request)
             active_dir = _active_vault_dir_for_user(request)
             if active_dir is None:
                 resp = JSONResponse({"detail": "No accessible vault for your account"}, status_code=403)
                 resp.headers["X-Content-Type-Options"] = "nosniff"
                 resp.headers["Referrer-Policy"] = "same-origin"
                 return resp
-            access = auth.effective_vault_access(user, active_dir.name)
+            if scoped is not None:
+                access = "write" if active_dir.resolve() == scoped else "none"
+            else:
+                access = auth.effective_vault_access(user, active_dir.name)
             if access != "write":
                 detail = (
                     "This vault is read-only for your account"
@@ -580,6 +719,12 @@ def health(request: Request) -> dict[str, Any]:
         "note_count": len(idx.notes),
         "last_indexed": idx.last_indexed,
     }
+
+
+@app.get("/api/vault-version")
+def vault_version(request: Request) -> dict[str, Any]:
+    """Cheap index fingerprint the UI polls to notice external (on-disk) changes."""
+    return {"version": _get_index(request).signature()}
 
 
 @app.get("/api/tree")
@@ -680,7 +825,7 @@ def create_folder(body: FolderRequest, request: Request) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     full.mkdir(parents=True, exist_ok=True)
-    idx.reindex()
+    idx.add_folder(norm)
     return {"path": norm}
 
 
@@ -697,7 +842,7 @@ def delete_folder(request: Request, path: str = Query(...)) -> dict[str, Any]:
     if not full.is_dir():
         raise HTTPException(status_code=404, detail="Folder not found")
     trashed_as = move_to_trash(idx.vault_dir, full, norm)
-    idx.reindex()
+    idx.remove_path(norm)
     return {"deleted": norm, "trashed_as": trashed_as}
 
 
@@ -775,12 +920,17 @@ def rename_item(body: RenameRequest, request: Request) -> dict[str, Any]:
     is_md_file = old_full.is_file() and old_full.suffix.lower() == ".md"
     old_rel = normalize_rel(body.old_path)
 
+    updated_links = 0
+    if old_full.is_dir():
+        # Do this before the disk rename so notes inside the moved folder can
+        # still be read and rewritten at their old paths.
+        updated_links = idx.rewrite_wikilinks_for_folder(old_rel, new_rel)
     new_full.parent.mkdir(parents=True, exist_ok=True)
     old_full.rename(new_full)
-    updated_links = 0
     if is_md_file:
         updated_links = idx.rewrite_wikilinks(old_rel, new_rel)
-    idx.reindex()
+    # Update paths in memory instead of walking and reparsing the whole vault.
+    idx.move_path(old_rel, new_rel)
     return {
         "old_path": old_rel,
         "new_path": new_rel,
@@ -989,12 +1139,30 @@ def _load_vault_nickname(vault_dir: Path) -> str:
 def _vaults_payload(scope_dir: Path | None, request: Request | None = None) -> dict[str, Any]:
     user = auth.current_user(request) if (request is not None and auth.enabled) else None
     is_admin = (not auth.enabled) or (auth.get_role(user) == "admin")
+    scoped = _scoped_vault_dir(request) if request is not None and scope_dir is not None else None
+    if scoped is not None:
+        idx = _get_or_create_index(scoped)
+        return {
+            "multi_vault": True,
+            "active": scoped.name,
+            "active_access": "write",
+            "vaults": [
+                {
+                    "name": scoped.name,
+                    "nickname": _load_vault_nickname(scoped),
+                    "active": True,
+                    "note_count": len(idx.notes),
+                    "access": "write",
+                }
+            ],
+            "hidden_vaults": [],
+        }
     all_dirs = _discover_vaults(scope_dir, include_hidden=True)
     hidden = _load_hidden_vaults(scope_dir)
     visible_dirs = [d for d in all_dirs if d.name not in hidden]
     if not visible_dirs:
         visible_dirs = all_dirs
-    if scope_dir is not None and auth.enabled and not is_admin:
+    if auth.enabled and not is_admin:
         visible_dirs = [d for d in visible_dirs if auth.effective_vault_access(user, d.name) != "none"]
         if not visible_dirs:
             visible_dirs = [d for d in all_dirs if auth.effective_vault_access(user, d.name) != "none"]
@@ -1014,7 +1182,7 @@ def _vaults_payload(scope_dir: Path | None, request: Request | None = None) -> d
     active_resolved = active_dir.resolve()
     active_access = (
         auth.effective_vault_access(user, active_resolved.name)
-        if (scope_dir is not None and auth.enabled)
+        if auth.enabled
         else "write"
     )
     items = []
@@ -1025,7 +1193,7 @@ def _vaults_payload(scope_dir: Path | None, request: Request | None = None) -> d
         )
         access = (
             auth.effective_vault_access(user, d.name)
-            if (scope_dir is not None and auth.enabled)
+            if auth.enabled
             else "write"
         )
         items.append(
@@ -1059,6 +1227,7 @@ def list_vaults(request: Request) -> dict[str, Any]:
 @app.post("/api/vaults")
 def create_vault(body: VaultCreateRequest, request: Request) -> dict[str, Any]:
     _require_admin_request(request)
+    _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(
@@ -1097,6 +1266,8 @@ def create_sample_vault(
     request: Request,
     body: SampleVaultCreateRequest | None = None,
 ) -> dict[str, Any]:
+    _require_admin_request(request)
+    _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(
@@ -1138,6 +1309,12 @@ def create_sample_vault(
 @app.post("/api/vaults/select")
 def select_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
     scope_dir = _user_vaults_root(request)
+    scoped = _scoped_vault_dir(request)
+    if scoped is not None:
+        if body.name != scoped.name:
+            raise HTTPException(status_code=404, detail="Vault not found")
+        _set_active_vault_for_user(request, scoped)
+        return _vaults_payload(scope_dir, request)
     dirs = _discover_vaults(scope_dir, include_hidden=True)
     match = next((d for d in dirs if d.name == body.name), None)
     if match is None:
@@ -1158,6 +1335,7 @@ def select_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
 @app.post("/api/vaults/rename")
 def rename_vault(body: VaultRenameRequest, request: Request) -> dict[str, Any]:
     _require_admin_request(request)
+    _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(
@@ -1216,6 +1394,7 @@ def rename_vault(body: VaultRenameRequest, request: Request) -> dict[str, Any]:
 @app.post("/api/vaults/close")
 def close_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
     _require_admin_request(request)
+    _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(
@@ -1242,6 +1421,7 @@ def close_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
 @app.post("/api/vaults/reopen")
 def reopen_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
     _require_admin_request(request)
+    _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(
@@ -1261,6 +1441,7 @@ def reopen_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
 @app.delete("/api/vaults/{name}")
 def delete_vault(name: str, request: Request) -> dict[str, Any]:
     _require_admin_request(request)
+    _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(

@@ -144,6 +144,8 @@ async def import_vault_zip(
             stripped_root = _detect_shared_root(infos) if strip_root else None
 
             if target_mode == "new":
+                state._require_admin_request(request)
+                state._deny_scoped_vault_management(request)
                 scope_dir = state._user_vaults_root(request)
                 if scope_dir is None:
                     raise HTTPException(
@@ -166,7 +168,7 @@ async def import_vault_zip(
                 if sanitized in hidden:
                     hidden.discard(sanitized)
                     state._save_hidden_vaults(scope_dir, hidden)
-                state._set_active_vault(scope_dir, target_dir)
+                state._set_active_vault_for_user(request, target_dir)
                 idx = state._get_or_create_index(target_dir)
                 created_vault = True
             else:
@@ -251,8 +253,14 @@ async def import_vault_zip(
 
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 file_written = 0
+                tmp_dest: str | None = None
                 try:
-                    with zf.open(info, "r") as src, dest.open("wb") as out:
+                    # Write to a temp file in the destination folder, then
+                    # replace atomically so a failed overwrite keeps the old file.
+                    fd, tmp_dest = tempfile.mkstemp(
+                        prefix=".rhyolite-import-", dir=str(dest.parent)
+                    )
+                    with os.fdopen(fd, "wb") as out, zf.open(info, "r") as src:
                         while True:
                             chunk = src.read(EXTRACT_CHUNK_BYTES)
                             if not chunk:
@@ -270,13 +278,15 @@ async def import_vault_zip(
                                     detail="Extracted archive exceeds the 250 MB total size limit.",
                                 )
                             out.write(chunk)
+                    os.replace(tmp_dest, dest)
+                    tmp_dest = None
                 except HTTPException:
-                    if dest.exists() and not existed:
-                        dest.unlink(missing_ok=True)
+                    if tmp_dest and os.path.exists(tmp_dest):
+                        os.unlink(tmp_dest)
                     raise
                 except Exception:
-                    if dest.exists() and not existed:
-                        dest.unlink(missing_ok=True)
+                    if tmp_dest and os.path.exists(tmp_dest):
+                        os.unlink(tmp_dest)
                     rejected += 1
                     if len(rejected_samples) < 5:
                         rejected_samples.append(rel_candidate)

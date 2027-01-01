@@ -36,9 +36,18 @@ export interface ActiveFormatState {
   inTaskList: boolean;
   inQuote: boolean;
   inCodeBlock: boolean;
+  inTable: boolean;
   canUndo: boolean;
   canRedo: boolean;
 }
+
+export type TableAction =
+  | 'row-above'
+  | 'row-below'
+  | 'col-left'
+  | 'col-right'
+  | 'delete-table'
+  | 'format-table';
 
 export interface EditorToolbarProps {
   livePreview: boolean;
@@ -52,6 +61,7 @@ export interface EditorToolbarProps {
   onPrefixLine: (prefix: string) => void;
   onInsertSnippet: (snippet: string, cursorOffset?: number) => void;
   onUploadFile?: (file: File) => void;
+  onTableAction?: (action: TableAction) => void;
   onFind: () => void;
 }
 
@@ -71,10 +81,12 @@ export function EditorToolbar({
   onPrefixLine,
   onInsertSnippet,
   onUploadFile,
+  onTableAction,
   onFind,
 }: EditorToolbarProps) {
   const { t } = useTranslation();
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
+  const [menuPos, setMenuPos] = useState({ left: 0, top: 0 });
   const [imageFilter, setImageFilter] = useState('');
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -99,8 +111,18 @@ export function EditorToolbar({
     };
   }, [openMenu]);
 
-  const toggleMenu = (menu: Exclude<OpenMenu, null>) => {
-    setOpenMenu((prev) => (prev === menu ? null : menu));
+  const toggleMenu = (menu: Exclude<OpenMenu, null>, anchor: HTMLElement, width: number) => {
+    if (openMenu === menu) {
+      setOpenMenu(null);
+      return;
+    }
+    const rect = anchor.getBoundingClientRect();
+    const viewportWidth = typeof window === 'undefined' ? 1024 : window.innerWidth;
+    setMenuPos({
+      left: Math.max(8, Math.min(rect.left, viewportWidth - width - 8)),
+      top: rect.bottom + 4,
+    });
+    setOpenMenu(menu);
   };
 
   const btnClass = (isActive = false) =>
@@ -110,6 +132,8 @@ export function EditorToolbar({
 
   const menuItemClass =
     'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[var(--bg-hover)]';
+  const tableActionClass =
+    'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]';
 
   const filteredImages = availableImages
     .filter((p) => !imageFilter.trim() || p.toLowerCase().includes(imageFilter.trim().toLowerCase()))
@@ -118,12 +142,15 @@ export function EditorToolbar({
   return (
     <div
       ref={toolbarRef}
+      className="shrink-0 border-b"
+      style={{ borderColor: 'var(--border-subtle)' }}
+    >
+    <div
       role="toolbar"
       aria-label={t('toolbar.ariaLabel')}
-      className="relative flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5"
+      className="relative flex items-center justify-between gap-2 px-3 py-1.5"
       style={{
         background: 'var(--bg-sidebar)',
-        borderColor: 'var(--border-subtle)',
         color: 'var(--text-secondary)',
       }}
     >
@@ -160,7 +187,7 @@ export function EditorToolbar({
             aria-label={t('toolbar.heading')}
             aria-expanded={openMenu === 'heading'}
             className={`${btnClass(active.headingLevel > 0)} gap-0.5 px-1.5`}
-            onClick={() => toggleMenu('heading')}
+            onClick={(e) => toggleMenu('heading', e.currentTarget, 232)}
           >
             {active.headingLevel > 0 ? (
               <span className="text-[11px] font-bold">H{active.headingLevel}</span>
@@ -171,17 +198,20 @@ export function EditorToolbar({
           </button>
           {openMenu === 'heading' && (
             <div
-              className="fixed z-40 mt-1 w-36 rounded-lg border p-1 shadow-xl sm:absolute sm:left-0 sm:top-full"
+              className="fixed z-40 w-56 rounded-lg border p-1 shadow-xl"
               style={{
+                left: menuPos.left,
+                top: menuPos.top,
                 background: 'var(--bg-sidebar)',
                 borderColor: 'var(--border)',
                 color: 'var(--text-primary)',
               }}
             >
-              {[1, 2, 3, 4].map((lvl) => (
+              {[1, 2, 3, 4, 5, 6].map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
+                  aria-keyshortcuts={`Control+Alt+${lvl}`}
                   className={menuItemClass}
                   style={{
                     color: active.headingLevel === lvl ? 'var(--accent)' : undefined,
@@ -193,10 +223,18 @@ export function EditorToolbar({
                 >
                   <span className="w-5 font-mono text-[11px] font-bold">H{lvl}</span>
                   <span>{t('toolbar.headingLevel', { level: lvl })}</span>
+                  <kbd
+                    aria-hidden="true"
+                    className="ml-auto shrink-0 font-mono text-[10px] whitespace-nowrap"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Ctrl+Alt+{lvl}
+                  </kbd>
                 </button>
               ))}
               <button
                 type="button"
+                aria-keyshortcuts="Control+Alt+0"
                 className={menuItemClass}
                 onClick={() => {
                   onHeading(0);
@@ -205,6 +243,13 @@ export function EditorToolbar({
               >
                 <span className="w-5 font-mono text-[11px]">P</span>
                 <span>{t('toolbar.normalText')}</span>
+                <kbd
+                  aria-hidden="true"
+                  className="ml-auto shrink-0 font-mono text-[10px] whitespace-nowrap"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Ctrl+Alt+0
+                </kbd>
               </button>
             </div>
           )}
@@ -333,9 +378,9 @@ export function EditorToolbar({
             aria-label={t('toolbar.image')}
             aria-expanded={openMenu === 'image'}
             className={`${btnClass(openMenu === 'image')} gap-0.5 px-1.5`}
-            onClick={() => {
+            onClick={(e) => {
               setImageFilter('');
-              toggleMenu('image');
+              toggleMenu('image', e.currentTarget, 264);
             }}
           >
             <ImageIcon size={14} />
@@ -358,8 +403,10 @@ export function EditorToolbar({
           />
           {openMenu === 'image' && (
             <div
-              className="fixed z-40 mt-1 w-64 rounded-lg border p-1.5 shadow-xl sm:absolute sm:left-0 sm:top-full"
+              className="fixed z-40 w-64 rounded-lg border p-1.5 shadow-xl"
               style={{
+                left: menuPos.left,
+                top: menuPos.top,
                 background: 'var(--bg-sidebar)',
                 borderColor: 'var(--border)',
                 color: 'var(--text-primary)',
@@ -447,15 +494,17 @@ export function EditorToolbar({
             aria-label={t('toolbar.insertBlock')}
             aria-expanded={openMenu === 'insert'}
             className={`${btnClass(openMenu === 'insert' || active.inCodeBlock)} gap-0.5 px-1.5`}
-            onClick={() => toggleMenu('insert')}
+            onClick={(e) => toggleMenu('insert', e.currentTarget, 214)}
           >
             <Plus size={14} />
             <ChevronDown size={11} />
           </button>
           {openMenu === 'insert' && (
             <div
-              className="fixed z-40 mt-1 w-52 rounded-lg border p-1.5 shadow-xl sm:absolute sm:left-0 sm:top-full"
+              className="fixed z-40 w-52 rounded-lg border p-1.5 shadow-xl"
               style={{
+                left: menuPos.left,
+                top: menuPos.top,
                 background: 'var(--bg-sidebar)',
                 borderColor: 'var(--border)',
                 color: 'var(--text-primary)',
@@ -587,6 +636,48 @@ export function EditorToolbar({
         <Sparkles size={11} />
         {livePreview ? t('toolbar.live') : t('toolbar.source')}
       </button>
+    </div>
+    {active.inTable && onTableAction && (
+      <div
+        role="toolbar"
+        aria-label={t('tableEditor.label')}
+        className="flex flex-wrap items-center gap-1 border-t px-3 py-1"
+        style={{
+          borderColor: 'var(--border-subtle)',
+          background: 'var(--bg-base)',
+          color: 'var(--text-secondary)',
+        }}
+      >
+        <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-medium">
+          <Table2 size={12} />
+          {t('tableEditor.label')}
+        </span>
+        {(
+          [
+            ['row-above', 'tableEditor.addRowAbove'],
+            ['row-below', 'tableEditor.addRowBelow'],
+            ['col-left', 'tableEditor.addColumnLeft'],
+            ['col-right', 'tableEditor.addColumnRight'],
+            ['format-table', 'tableEditor.formatTable'],
+            ['delete-table', 'tableEditor.deleteTable'],
+          ] as Array<[TableAction, string]>
+        ).map(([action, labelKey]) => (
+          <button
+            key={action}
+            type="button"
+            className={tableActionClass}
+            style={{
+              borderColor: 'var(--border)',
+              background: 'var(--bg-base)',
+              color: action === 'delete-table' ? 'var(--danger)' : 'var(--text-secondary)',
+            }}
+            onClick={() => onTableAction(action)}
+          >
+            {t(labelKey)}
+          </button>
+        ))}
+      </div>
+    )}
     </div>
   );
 }

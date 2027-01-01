@@ -5,14 +5,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  ChevronsDownUp,
-  ChevronsUpDown,
   Columns2,
   Eye,
-  FileCode2,
-  FilePlus,
   FolderOpen,
-  FolderPlus,
   Hash,
   Copy,
   LogOut,
@@ -52,12 +47,14 @@ const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
 );
 import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
+import { SidebarCreateTiles } from './components/SidebarCreateTiles';
 import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { MoveToModal } from './components/MoveToModal';
 import { TreeContextMenu, type ContextMenuItem } from './components/TreeContextMenu';
 import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
 import { formatClockTime } from './utils/time';
+import { renameDefaultName, resolveRenamePath } from './utils/renamePath';
 import { clearRecentNotes, loadRecentNotes, recordRecentNote } from './utils/recentNotes';
 import {
   TAB_DRAG_TYPE,
@@ -68,6 +65,14 @@ import {
   reorderTabs,
 } from './utils/tabOrder';
 import { importKind } from './utils/externalImport';
+import {
+  findMarkdownTables,
+  formatMarkdownTables,
+  isColumnSorted,
+  replaceTableInContent,
+  sortTable,
+  type SortDirection,
+} from './utils/markdownTable';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { setAppLanguage } from './i18n';
 import { IconToggle } from './components/ui/icon-toggle';
@@ -192,7 +197,6 @@ export default function App() {
   const [multiVault, setMultiVault] = useState(false);
   const [tags, setTags] = useState<TagItem[]>([]);
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
-  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const [foldersCollapsed, setFoldersCollapsed] = useState(false);
   const [expandSignal, setExpandSignal] = useState<{ mode: 'expand' | 'collapse'; seq: number } | null>(null);
   const [revealFolder, setRevealFolder] = useState<{ path: string; seq: number } | null>(null);
@@ -251,22 +255,46 @@ export default function App() {
 
   const saveTimerRef = useRef<number | null>(null);
   const settingsSaveTimerRef = useRef<number | null>(null);
+  const previewSortRef = useRef<Map<string, SortDirection>>(new Map());
   const activeVaultRef = useRef('');
+  const vaultVersionRef = useRef<string | null>(null);
   const refreshVaultRef = useRef<(() => Promise<NoteSummary[]>) | null>(null);
   const sampleDialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(samplePromptOpen, sampleDialogRef);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const noteMenuRef = useRef<HTMLDivElement | null>(null);
-  const templateMenuRef = useRef<HTMLDivElement | null>(null);
   const latestDraftRef = useRef('');
   const latestPathRef = useRef<string | null>(null);
   const latestMtimeRef = useRef<number | undefined>(undefined);
   const saveInFlightRef = useRef(false);
-  const pendingSaveRef = useRef<{ path: string; content: string; force: boolean } | null>(null);
+  // A queued save carries its own path/vault/mtime so it can never be
+  // retargeted at whatever note or vault happens to be open when it fires.
+  const pendingSaveRef = useRef<{
+    path: string;
+    content: string;
+    force: boolean;
+    mtime?: number;
+    vault: string;
+  } | null>(null);
+  const flushSaveRef =
+    useRef<
+      (
+        pathOverride?: string,
+        contentOverride?: string,
+        force?: boolean,
+        mtimeOverride?: number,
+        vaultOverride?: string,
+      ) => Promise<void>
+    | null>(null);
+  const mtimesRef = useRef(new Map<string, number | undefined>());
+  const mtimeKey = (vault: string, path: string) => `${vault}\u0000${path}`;
 
   latestDraftRef.current = draft;
   latestPathRef.current = activeNote?.path ?? null;
   latestMtimeRef.current = activeNote?.mtime;
+  if (activeNote?.path) {
+    mtimesRef.current.set(mtimeKey(activeVaultRef.current, activeNote.path), activeNote.mtime);
+  }
 
   // Apply language preference and sync <html lang>
   useEffect(() => {
@@ -367,25 +395,6 @@ export default function App() {
     };
   }, [noteMenuOpen]);
 
-  // Close templates popup on click outside or Escape
-  useEffect(() => {
-    if (!templateMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (templateMenuRef.current && !templateMenuRef.current.contains(e.target as Node)) {
-        setTemplateMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setTemplateMenuOpen(false);
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [templateMenuOpen]);
-
   const updateSettings = useCallback(
     (patch: Partial<RhyoliteSettings>) => {
       const ignoredChanged = 'ignoredFolders' in patch;
@@ -450,13 +459,15 @@ export default function App() {
   }, []);
 
   const refreshVault = useCallback(async (includeVaults = false) => {
-    const [treeRes, notesRes, tagsRes, tplRes, vaultsRes] = await Promise.all([
+    const [treeRes, notesRes, tagsRes, tplRes, vaultsRes, versionRes] = await Promise.all([
       api.tree(),
       api.notes(),
       api.tags(),
       api.templates().catch(() => ({ templates: [] as TemplateItem[] })),
       includeVaults ? api.vaults().catch(() => null) : Promise.resolve(null),
+      api.vaultVersion().catch(() => null),
     ]);
+    if (versionRes) vaultVersionRef.current = JSON.stringify(versionRes.version);
     setTree(treeRes.tree);
     setNotes(notesRes.notes);
     setTags(tagsRes.tags);
@@ -493,6 +504,56 @@ export default function App() {
     }
   }, [showCompletedTasks]);
 
+  // Notice files changed on disk outside the app (renamed/moved/edited in
+  // Obsidian or the OS file manager) by polling the cheap index fingerprint.
+  // The open note's in-editor content is intentionally not touched here.
+  const vaultPollInFlightRef = useRef(false);
+
+  useEffect(() => {
+    vaultVersionRef.current = null;
+  }, [activeVault]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    let cancelled = false;
+    const check = async () => {
+      if (vaultPollInFlightRef.current || document.hidden) return;
+      vaultPollInFlightRef.current = true;
+      try {
+        const { version } = await api.vaultVersion();
+        if (cancelled) return;
+        const sig = JSON.stringify(version);
+        if (vaultVersionRef.current === null) {
+          vaultVersionRef.current = sig;
+          return;
+        }
+        if (sig !== vaultVersionRef.current) {
+          vaultVersionRef.current = sig;
+          await refreshVault();
+          await refreshTasks();
+        }
+      } catch {
+        // Transient poll failure: keep the last known signature and retry next tick.
+      } finally {
+        vaultPollInFlightRef.current = false;
+      }
+    };
+    const id = window.setInterval(() => {
+      void check();
+    }, 3000);
+    const onVisible = () => {
+      if (!document.hidden) void check();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [authenticated, activeVault, refreshVault, refreshTasks]);
+
   useEffect(() => {
     setRecentNotes(loadRecentNotes(activeVault));
   }, [activeVault]);
@@ -508,6 +569,24 @@ export default function App() {
 
   const openNote = useCallback(
     async (path: string, pushHistory = true) => {
+      // Flush any scheduled autosave for the note being left, addressed to
+      // that note's own path/vault/mtime, before switching context.
+      const prevPath = latestPathRef.current;
+      if (
+        prevPath &&
+        prevPath !== path &&
+        (pendingSaveRef.current || saveTimerRef.current !== null)
+      ) {
+        const pending = pendingSaveRef.current;
+        const prevContent =
+          pending?.path === prevPath ? pending.content : latestDraftRef.current;
+        await flushSaveRef.current?.(
+          prevPath,
+          prevContent,
+          false,
+          pending?.path === prevPath ? pending.mtime : undefined,
+        );
+      }
       try {
         setStatusError(null);
         setConflict(null);
@@ -548,10 +627,36 @@ export default function App() {
   }, [openNote]);
 
   const flushSave = useCallback(
-    async (pathOverride?: string, contentOverride?: string, force = false) => {
+    async (
+      pathOverride?: string,
+      contentOverride?: string,
+      force = false,
+      mtimeOverride?: number,
+      vaultOverride?: string,
+    ) => {
       const targetPath = pathOverride ?? latestPathRef.current;
-      const content = contentOverride ?? latestDraftRef.current;
+      const rawContent = contentOverride ?? latestDraftRef.current;
+      const content = settings.tableAutoFormat ? formatMarkdownTables(rawContent) : rawContent;
       if (!targetPath) return;
+      const targetVault = vaultOverride ?? activeVaultRef.current;
+      const capturedMtime = force
+        ? undefined
+        : (mtimeOverride ??
+          mtimesRef.current.get(mtimeKey(targetVault, targetPath)) ??
+          (targetPath === latestPathRef.current ? latestMtimeRef.current : undefined));
+
+      // The API saves into the server's active vault only. Never retarget a
+      // queued save at a different vault than the one it was captured in.
+      if (activeVaultRef.current && targetVault && targetVault !== activeVaultRef.current) {
+        pendingSaveRef.current = {
+          path: targetPath,
+          content,
+          force,
+          mtime: capturedMtime,
+          vault: targetVault,
+        };
+        return;
+      }
 
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
@@ -559,25 +664,34 @@ export default function App() {
       }
 
       if (saveInFlightRef.current) {
-        pendingSaveRef.current = { path: targetPath, content, force };
+        pendingSaveRef.current = {
+          path: targetPath,
+          content,
+          force,
+          mtime: capturedMtime,
+          vault: targetVault,
+        };
         return;
       }
 
       saveInFlightRef.current = true;
       setSaveState('saving');
+      let nextPath = targetPath;
+      let nextContent = content;
+      let nextForce = force;
+      let nextMtime = capturedMtime;
+      let nextVault = targetVault;
       try {
-        let nextPath = targetPath;
-        let nextContent = content;
-        let nextForce = force;
         let anySaved = false;
 
         while (true) {
           const saved = await api.saveNote(
             nextPath,
             nextContent,
-            nextForce ? undefined : latestMtimeRef.current,
+            nextForce ? undefined : nextMtime,
           );
           anySaved = true;
+          mtimesRef.current.set(mtimeKey(nextVault, nextPath), saved.mtime);
           if (latestPathRef.current === nextPath) {
             latestMtimeRef.current = saved.mtime;
             setActiveNote((prev) =>
@@ -593,14 +707,34 @@ export default function App() {
           const queued = pendingSaveRef.current;
           pendingSaveRef.current = null;
           if (!queued) {
-            if (latestPathRef.current === nextPath) {
-              setSaveState(latestDraftRef.current === nextContent ? 'saved' : 'dirty');
+            if (
+              latestPathRef.current === nextPath &&
+              activeVaultRef.current === nextVault
+            ) {
+              const latest = settings.tableAutoFormat
+                ? formatMarkdownTables(latestDraftRef.current)
+                : latestDraftRef.current;
+              if (latest === nextContent && latestDraftRef.current !== nextContent) {
+                // Show the exact formatted content that was saved in the open
+                // editor, without adding a history step or moving the cursor.
+                latestDraftRef.current = nextContent;
+                setDraft(nextContent);
+                setSaveState('saved');
+              } else {
+                setSaveState(latest === nextContent ? 'saved' : 'dirty');
+              }
             }
             break;
           }
+          // A just-saved file's fresh mtime supersedes the queued snapshot's.
+          nextMtime =
+            queued.path === nextPath && queued.vault === nextVault
+              ? saved.mtime
+              : queued.mtime;
           nextPath = queued.path;
           nextContent = queued.content;
           nextForce = queued.force;
+          nextVault = queued.vault;
         }
 
         if (anySaved) {
@@ -608,11 +742,22 @@ export default function App() {
           if (sidebarTab === 'tasks') void refreshTasks();
         }
       } catch (err) {
-        pendingSaveRef.current = null;
+        // Preserve the newest unsaved content instead of discarding it: keep
+        // whatever was queued during the failed attempt, or re-queue the
+        // failed save itself, and retry shortly (conflicts need the user).
+        const queued = pendingSaveRef.current;
+        pendingSaveRef.current =
+          queued ?? {
+            path: nextPath,
+            content: nextContent,
+            force: nextForce,
+            mtime: nextMtime,
+            vault: nextVault,
+          };
         if (err instanceof ConflictError) {
           setSaveState('error');
           setConflict({
-            path: targetPath,
+            path: nextPath,
             currentMtime: err.currentMtime,
             currentContent: err.currentContent,
           });
@@ -620,12 +765,22 @@ export default function App() {
         }
         setSaveState('error');
         setStatusError(err instanceof Error ? err.message : t('errors.saveNote'));
+        if (saveTimerRef.current !== null) {
+          window.clearTimeout(saveTimerRef.current);
+        }
+        saveTimerRef.current = window.setTimeout(() => {
+          const pending = pendingSaveRef.current;
+          if (pending) {
+            void flushSave(pending.path, pending.content, pending.force, pending.mtime, pending.vault);
+          }
+        }, 3000);
       } finally {
         saveInFlightRef.current = false;
       }
     },
-    [refreshTasks, refreshVault, sidebarTab],
+    [refreshTasks, refreshVault, settings.tableAutoFormat, sidebarTab],
   );
+  flushSaveRef.current = flushSave;
 
   // Check auth status on mount and register 401 handler
   useEffect(() => {
@@ -854,12 +1009,48 @@ export default function App() {
         window.clearTimeout(saveTimerRef.current);
       }
       if (settings.autoSaveMs > 0) {
+        // Capture the destination identity now; by fire time the user may
+        // have opened a different note or vault.
+        const scheduledPath = latestPathRef.current ?? undefined;
+        const scheduledVault = activeVaultRef.current;
+        const scheduledMtime = latestMtimeRef.current;
         saveTimerRef.current = window.setTimeout(() => {
-          void flushSave(undefined, next);
+          void flushSave(scheduledPath, next, false, scheduledMtime, scheduledVault);
         }, settings.autoSaveMs);
       }
     },
     [flushSave, settings.autoSaveMs],
+  );
+
+  const handleSortTable = useCallback(
+    (tableIndex: number, colIndex: number) => {
+      const content = latestDraftRef.current;
+      const blocks = findMarkdownTables(content);
+      const block = blocks[tableIndex];
+      if (!block || colIndex < 0 || colIndex >= block.table.headers.length) return;
+      const key = `${latestPathRef.current ?? ''}:${tableIndex}:${colIndex}`;
+      const prev = previewSortRef.current.get(key);
+      const currentAsc = isColumnSorted(block.table.rows, colIndex, 'asc');
+      const direction: SortDirection = prev
+        ? prev === 'asc'
+          ? 'desc'
+          : 'asc'
+        : currentAsc
+          ? 'desc'
+          : 'asc';
+      previewSortRef.current.set(key, direction);
+      const sorted = sortTable(block.table, colIndex, direction);
+      const updated = replaceTableInContent(
+        content,
+        block,
+        sorted,
+        settings.tableAutoFormat,
+      );
+      if (updated === content) return;
+      setDraft(updated);
+      void flushSave(undefined, updated);
+    },
+    [flushSave, settings.tableAutoFormat],
   );
 
   const handleToggleTask = useCallback(
@@ -954,9 +1145,11 @@ export default function App() {
           node.type === 'note'
             ? t('modals.newNotePathPlaceholder')
             : t('modals.newFolderPathPlaceholder'),
-        defaultValue: node.type === 'note' ? node.path.replace(/\.md$/i, '') : node.path,
+        defaultValue: renameDefaultName(node.path, node.type === 'note'),
         confirmLabel: t('modals.rename'),
-        onConfirm: (next) => {
+        onConfirm: (nextRaw) => {
+          const next = resolveRenamePath(node.path, nextRaw);
+          if (!next) return;
           void (async () => {
             try {
               const res = await api.rename(node.path, next);
@@ -1188,17 +1381,20 @@ export default function App() {
   ]);
 
   const handleCreateFromTemplate = useCallback(
-    (tpl: TemplateItem) => {
-      setTemplateMenuOpen(false);
+    (tpl: TemplateItem, folder?: string) => {
       setModal({
         kind: 'prompt',
         title: t('modals.fromTemplateTitle', { title: tpl.title }),
+        description: folder
+          ? t('modals.insideFolder', { folder })
+          : t('modals.atVaultRoot'),
         placeholder: t('modals.noteNamePlaceholder'),
         defaultValue: '',
         confirmLabel: t('modals.create'),
         onConfirm: (cleanName) => {
           void (async () => {
             const title = cleanName.split('/').pop()?.replace(/\.md$/i, '') ?? cleanName;
+            const targetPath = folder ? `${folder}/${cleanName}` : cleanName;
             const now = new Date();
             const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
             try {
@@ -1206,7 +1402,7 @@ export default function App() {
               const body = tplDetail.content
                 .replace(/\{\{date\}\}/g, dateStr)
                 .replace(/\{\{title\}\}/g, title);
-              const created = await api.createNote(cleanName, body);
+              const created = await api.createNote(targetPath, body);
               await refreshVault();
               setActiveNote(created);
               setDraft(created.content);
@@ -1227,8 +1423,17 @@ export default function App() {
         },
       });
     },
-    [refreshVault, rememberRecentNote],
+    [refreshVault, rememberRecentNote, t],
   );
+
+  const toggleAllFolders = useCallback(() => {
+    const nextCollapsed = !foldersCollapsed;
+    setFoldersCollapsed(nextCollapsed);
+    setExpandSignal((prev) => ({
+      mode: nextCollapsed ? 'collapse' : 'expand',
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }, [foldersCollapsed]);
 
   const handleUploadFile = useCallback(
     async (file: File): Promise<string | null> => {
@@ -1487,6 +1692,18 @@ export default function App() {
 
   const handleSelectVault = useCallback(
     async (name: string) => {
+      // Save pending edits into the vault being left before switching the
+      // server-side active vault; a queued save cannot cross vaults.
+      const prevPath = latestPathRef.current;
+      if (prevPath && (pendingSaveRef.current || saveTimerRef.current !== null)) {
+        const pending = pendingSaveRef.current;
+        await flushSave(
+          prevPath,
+          pending?.path === prevPath ? pending.content : latestDraftRef.current,
+          false,
+          pending?.path === prevPath ? pending.mtime : undefined,
+        );
+      }
       try {
         await api.selectVault(name);
         setActiveNote(null);
@@ -1523,7 +1740,7 @@ export default function App() {
         setStatusError(err instanceof Error ? err.message : t('errors.switchVault'));
       }
     },
-    [notify, openNote, refreshTasks, refreshVault, showCompletedTasks, sidebarTab, syncUrl],
+    [flushSave, notify, openNote, refreshTasks, refreshVault, showCompletedTasks, sidebarTab, syncUrl],
   );
 
   const handleCreateVault = useCallback(() => {
@@ -2103,12 +2320,15 @@ export default function App() {
             </div>
           </div>
 
-          {/* Single compact icon navigation row */}
+          {/* Large Inspector-style navigation tabs */}
           <div
-            className="flex h-9 shrink-0 items-center justify-between gap-0.5 border-b px-2"
+            className="flex shrink-0 items-stretch gap-1.5 border-b px-2 py-1.5"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
-            <div className="flex items-center gap-0.5">
+            <div
+              className="grid flex-1 grid-cols-4 gap-0.5 rounded-lg border p-0.5"
+              style={{ background: 'var(--bg-base)', borderColor: 'var(--border-subtle)' }}
+            >
               {(
                 [
                   ['explorer', FolderOpen, t('sidebar.files')],
@@ -2126,19 +2346,21 @@ export default function App() {
                     aria-label={label}
                     aria-pressed={active}
                     onClick={() => setSidebarTab(tab)}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    className="inline-flex h-9 items-center justify-center rounded-md transition-all hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     style={{
                       background: active ? 'var(--bg-active)' : undefined,
                       color: active ? 'var(--accent)' : 'var(--text-muted)',
                     }}
                   >
-                    <Icon size={14} />
+                    <Icon size={18} />
                   </button>
                 );
               })}
             </div>
-            <div className="mx-1 h-4 w-px shrink-0" style={{ background: 'var(--border-subtle)' }} />
-            <div className="flex items-center gap-0.5">
+            <div
+              className="grid grid-cols-2 gap-0.5 rounded-lg border p-0.5"
+              style={{ background: 'var(--bg-base)', borderColor: 'var(--border-subtle)' }}
+            >
               <IconToggle
                 pressed={showCalendar}
                 onPressedChange={() => {
@@ -2147,9 +2369,9 @@ export default function App() {
                   if (window.innerWidth < 768) setLeftOpen(false);
                 }}
                 label={t('sidebar.calendar')}
-                className="h-7 w-7 p-0"
+                className="h-9 w-9 p-0"
               >
-                <CalendarDays size={14} />
+                <CalendarDays size={17} />
               </IconToggle>
               <IconToggle
                 pressed={showGraph}
@@ -2159,9 +2381,9 @@ export default function App() {
                   if (window.innerWidth < 768) setLeftOpen(false);
                 }}
                 label={t('sidebar.graph')}
-                className="h-7 w-7 p-0"
+                className="h-9 w-9 p-0"
               >
-                <Network size={14} />
+                <Network size={17} />
               </IconToggle>
             </div>
           </div>
@@ -2170,128 +2392,6 @@ export default function App() {
           <div className="min-h-0 flex-1 overflow-y-auto">
             {sidebarTab === 'explorer' && (
               <>
-                {/* Contextual Files action bar */}
-                <div
-                  ref={templateMenuRef}
-                  className="sticky top-0 z-10 flex items-center justify-between gap-1 border-b px-2.5 py-1.5"
-                  style={{
-                    background: 'var(--bg-sidebar)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  <div className="flex items-center gap-1">
-                    {!readOnly && (
-                      <button
-                        type="button"
-                        title={t('app.newNote')}
-                        aria-label={t('app.newNote')}
-                        onClick={() => void handleCreateNote()}
-                        className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        <FilePlus size={13} />
-                      </button>
-                    )}
-                    <div className="flex items-center gap-0.5">
-                      <button
-                        type="button"
-                        title={t('app.todaysDailyNote')}
-                        onClick={() => void handleOpenDailyNote()}
-                        className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        <CalendarDays size={13} />
-                      </button>
-                      {!readOnly && (
-                        <>
-                          <button
-                            type="button"
-                            title={t('app.newNoteFromTemplate')}
-                            onClick={() => setTemplateMenuOpen((v) => !v)}
-                            className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            <FileCode2 size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            title={t('app.newFolder')}
-                            onClick={() => void handleCreateFolder()}
-                            className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            <FolderPlus size={13} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      title={
-                        foldersCollapsed ? t('app.expandAllFolders') : t('app.collapseAllFolders')
-                      }
-                      onClick={() => {
-                        const nextCollapsed = !foldersCollapsed;
-                        setFoldersCollapsed(nextCollapsed);
-                        setExpandSignal((prev) => ({
-                          mode: nextCollapsed ? 'collapse' : 'expand',
-                          seq: (prev?.seq ?? 0) + 1,
-                        }));
-                      }}
-                      className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {foldersCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
-                    </button>
-                    <button
-                      type="button"
-                      title={t('app.reindexVault')}
-                      onClick={() => void handleReindex()}
-                      className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <RefreshCw size={12} className={reindexing ? 'animate-spin' : ''} />
-                    </button>
-                  </div>
-
-                  {templateMenuOpen && (
-                    <div
-                      className="absolute left-2.5 top-10 z-40 w-52 overflow-hidden rounded-[10px] border p-1 text-xs"
-                      style={{
-                        background: 'var(--bg-sidebar)',
-                        borderColor: 'var(--border)',
-                        boxShadow: 'var(--shadow-modal)',
-                      }}
-                    >
-                      <div
-                        className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        {t('app.templates')}
-                      </div>
-                      {templates.length === 0 ? (
-                        <div className="px-2 py-2" style={{ color: 'var(--text-muted)' }}>
-                          {t('app.templatesEmpty')}
-                        </div>
-                      ) : (
-                        templates.map((tpl) => (
-                          <button
-                            key={tpl.path}
-                            type="button"
-                            onClick={() => void handleCreateFromTemplate(tpl)}
-                            className="flex w-full items-center rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                            style={{ color: 'var(--text-primary)' }}
-                          >
-                            <span className="truncate">{tpl.title}</span>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </div>
-
                 {pinnedNotes.length > 0 && (
                   <div
                     className="mx-2 mb-1.5 border-b pb-2"
@@ -2357,6 +2457,28 @@ export default function App() {
                   }}
                   onCreateNote={(folder) => void handleCreateNote(folder)}
                   onCreateFolder={(parent) => void handleCreateFolder(parent)}
+                  templates={templates}
+                  onCreateFromTemplate={(tpl, folder) =>
+                    void handleCreateFromTemplate(tpl, folder)
+                  }
+                  onOpenDailyNote={() => void handleOpenDailyNote()}
+                  onCollapseAllFolders={toggleAllFolders}
+                  allFoldersCollapsed={foldersCollapsed}
+                  emptyState={
+                    <div className="space-y-3">
+                      <p>{t('fileTree.empty')}</p>
+                      <div className="mx-auto max-w-[220px] text-left">
+                        <SidebarCreateTiles
+                          readOnly={readOnly}
+                          templates={templates}
+                          onCreateNote={() => void handleCreateNote()}
+                          onCreateFolder={() => void handleCreateFolder()}
+                          onCreateFromTemplate={(tpl) => void handleCreateFromTemplate(tpl)}
+                          onOpenDailyNote={() => void handleOpenDailyNote()}
+                        />
+                      </div>
+                    </div>
+                  }
                   onRename={(n) => void handleRename(n)}
                   onDelete={(n) => void handleDelete(n)}
                   onIgnoreFolder={handleIgnoreFolder}
@@ -3105,6 +3227,7 @@ export default function App() {
               content={draft}
               frontmatter={activeNote.frontmatter}
               notes={notes}
+              notePath={activeNote.path}
               theme={resolvedTheme}
               readOnly={readOnly}
               onOpenWikilink={(t, r, h) => void handleOpenWikilink(t, r, h)}
@@ -3112,6 +3235,7 @@ export default function App() {
               onToggleTask={handleToggleTask}
               onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
               onOpenDiagram={setLightboxDiagram}
+              onSortTable={readOnly ? undefined : handleSortTable}
             />
           ) : (
             <div className="grid h-full grid-cols-1 lg:grid-cols-2">
@@ -3144,6 +3268,7 @@ export default function App() {
                   content={draft}
                   frontmatter={activeNote.frontmatter}
                   notes={notes}
+                  notePath={activeNote.path}
                   theme={resolvedTheme}
                   readOnly={readOnly}
                   scrollContainerRef={previewScrollRef}
@@ -3153,6 +3278,7 @@ export default function App() {
                   onToggleTask={handleToggleTask}
                   onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
                   onOpenDiagram={setLightboxDiagram}
+                  onSortTable={readOnly ? undefined : handleSortTable}
                 />
               </div>
             </div>

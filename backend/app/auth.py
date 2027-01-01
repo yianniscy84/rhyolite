@@ -13,6 +13,7 @@ import hmac
 import json
 import os
 import secrets
+import shutil
 import tempfile
 import threading
 import time
@@ -181,6 +182,8 @@ class AuthManager:
         self._file_allow_registration: bool = False
         self._users: list[dict[str, Any]] = []
         self._vault_access: dict[str, dict[str, Any]] = {}
+        self._store_corrupt: bool = False
+        self._corrupt_backup: Path | None = None
         self._load_file()
 
     def _load_file(self) -> None:
@@ -189,6 +192,8 @@ class AuthManager:
                 self._file_enabled = True
                 self._file_allow_registration = False
                 self._users = []
+                self._store_corrupt = False
+                self._corrupt_backup = None
                 return
             try:
                 data = json.loads(self.auth_file.read_text(encoding="utf-8"))
@@ -209,12 +214,17 @@ class AuthManager:
                                 vault_dir = sanitize_user_vault_dir(raw_vd if isinstance(raw_vd, str) else "")
                             except ValueError:
                                 vault_dir = ""
+                            try:
+                                token_version = int(item.get("token_version", 0))
+                            except (TypeError, ValueError):
+                                token_version = 0
                             users.append(
                                 {
                                     "username": item["username"],
                                     "password_hash": item["password_hash"],
                                     "role": role if role in VALID_ROLES else "member",
                                     "vault_dir": vault_dir,
+                                    "token_version": token_version,
                                     "created_at": int(item.get("created_at", int(time.time()))),
                                 }
                             )
@@ -241,14 +251,40 @@ class AuthManager:
                 self._vault_access = vault_access
                 self._file_enabled = bool(data.get("enabled", True))
                 self._file_allow_registration = bool(data.get("allow_registration", False))
+                self._store_corrupt = False
+                self._corrupt_backup = None
             except Exception:
+                # Fail closed: never fall back to first-admin setup or open
+                # access when the auth store cannot be read. Keep a copy of the
+                # original file so an admin can recover it.
                 self._file_enabled = True
                 self._file_allow_registration = False
                 self._users = []
                 self._vault_access = {}
+                self._store_corrupt = True
+                self._corrupt_backup = None
+                try:
+                    stamp = int(time.time())
+                    backup = self.auth_file.with_name(
+                        f"{self.auth_file.name}.corrupt-{stamp}"
+                    )
+                    counter = 1
+                    while backup.exists():
+                        backup = self.auth_file.with_name(
+                            f"{self.auth_file.name}.corrupt-{stamp}-{counter}"
+                        )
+                        counter += 1
+                    shutil.copy2(self.auth_file, backup)
+                    self._corrupt_backup = backup
+                except OSError:
+                    pass
 
     def _save_file(self) -> None:
         with self._state_lock:
+            if self._store_corrupt:
+                raise PermissionError(
+                    "Authentication store is corrupt; restore it from the backup before changing accounts"
+                )
             self.auth_file.parent.mkdir(parents=True, exist_ok=True)
             payload = {
                 "enabled": self._file_enabled,
@@ -279,14 +315,19 @@ class AuthManager:
             return len(self._users) > 0
 
     @property
+    def store_corrupt(self) -> bool:
+        with self._state_lock:
+            return self._store_corrupt
+
+    @property
     def needs_setup(self) -> bool:
         with self._state_lock:
-            return not self._users and self._file_enabled
+            return not self._store_corrupt and not self._users and self._file_enabled
 
     @property
     def enabled(self) -> bool:
         with self._state_lock:
-            return bool(self._file_enabled and self._users)
+            return bool(self._store_corrupt or (self._file_enabled and self._users))
 
     @property
     def allow_registration(self) -> bool:
@@ -344,6 +385,10 @@ class AuthManager:
         clean_user = validate_username(username)
         clean_pass = validate_password(password)
         with self._state_lock:
+            if self._store_corrupt:
+                raise PermissionError(
+                    "Authentication store is corrupt; restore it from the backup first"
+                )
             if self._users:
                 raise FileExistsError("An account already exists")
             record = {
@@ -351,6 +396,7 @@ class AuthManager:
                 "password_hash": hash_password(clean_pass),
                 "role": "admin",
                 "vault_dir": "",
+                "token_version": 0,
                 "created_at": int(time.time()),
             }
             self._users = [record]
@@ -391,6 +437,7 @@ class AuthManager:
                 "password_hash": hash_password(clean_pass),
                 "role": clean_role,
                 "vault_dir": clean_vd,
+                "token_version": 0,
                 "created_at": int(time.time()),
             }
             self._users.append(record)
@@ -443,6 +490,7 @@ class AuthManager:
                 target["vault_dir"] = sanitize_user_vault_dir(vault_dir)
             if new_password is not None and new_password != "":
                 target["password_hash"] = hash_password(validate_password(new_password))
+                target["token_version"] = int(target.get("token_version", 0)) + 1
             self._save_file()
             return {
                 "username": target["username"],
@@ -484,6 +532,7 @@ class AuthManager:
                             rule_users[clean_new] = level
             if new_password is not None and new_password != "":
                 user["password_hash"] = hash_password(validate_password(new_password))
+                user["token_version"] = int(user.get("token_version", 0)) + 1
             self._save_file()
             return {"username": user["username"], "role": user["role"]}
 
@@ -572,12 +621,22 @@ class AuthManager:
         for digest in expired:
             del self._revoked_tokens[digest]
 
+    def _token_version(self, username: str) -> int:
+        user = self._find_user(username)
+        if not user:
+            return 0
+        try:
+            return int(user.get("token_version", 0))
+        except (TypeError, ValueError):
+            return 0
+
     def create_token(self, username: str, remember: bool = False) -> tuple[str, int]:
         ttl = REMEMBER_TTL_SECONDS if remember else DEFAULT_TTL_SECONDS
         payload = {
             "u": username,
             "exp": int(time.time()) + ttl,
             "jti": secrets.token_urlsafe(8),
+            "v": self._token_version(username),
         }
         raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         body = _b64url_encode(raw)
@@ -623,7 +682,15 @@ class AuthManager:
             if not isinstance(user, str):
                 return None
             found = self._find_user(user)
-            return found["username"] if found else None
+            if not found:
+                return None
+            try:
+                token_version = int(payload.get("v", 0))
+            except (TypeError, ValueError):
+                return None
+            if token_version != int(found.get("token_version", 0)):
+                return None
+            return found["username"]
         except Exception:
             return None
 
@@ -649,6 +716,7 @@ class AuthManager:
                 "has_account": False,
                 "allow_registration": False,
                 "read_only": read_only,
+                "store_corrupt": False,
             }
         if not self.enabled:
             return {
@@ -660,6 +728,7 @@ class AuthManager:
                 "has_account": self.has_account,
                 "allow_registration": self.allow_registration,
                 "read_only": read_only,
+                "store_corrupt": False,
             }
         user = self.current_user(request)
         return {
@@ -671,6 +740,7 @@ class AuthManager:
             "has_account": self.has_account,
             "allow_registration": self.allow_registration,
             "read_only": read_only,
+            "store_corrupt": self.store_corrupt,
         }
 
     def set_session_cookie(self, response: Response, username: str, remember: bool = False) -> None:

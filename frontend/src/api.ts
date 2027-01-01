@@ -143,6 +143,7 @@ export const api = {
       body: JSON.stringify({ older_than_days: olderThanDays, dry_run: dryRun }),
     }),
   health: () => request<HealthInfo>('/api/health'),
+  vaultVersion: () => request<{ version: number[] }>('/api/vault-version'),
   tree: () => request<{ tree: TreeNode[]; note_count: number }>('/api/tree'),
   notes: () => request<{ notes: NoteSummary[] }>('/api/notes'),
   getNote: (path: string) =>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderMarkdown } from './markdown';
+import { renderMarkdown, toggleTaskCheckbox } from './markdown';
 import type { NoteSummary } from '../types';
 
 const NOTES: NoteSummary[] = [
@@ -34,6 +34,12 @@ describe('renderMarkdown', () => {
     expect(html).toContain('alt="Sample"');
   });
 
+  it('does not crash on malformed percent-encoding in image paths', () => {
+    expect(() => renderMarkdown('![x](100%.jpg)', NOTES)).not.toThrow();
+    const html = renderMarkdown('![x](100%.jpg)', NOTES);
+    expect(html).toContain('src="/api/attachment?path=100%25.jpg"');
+  });
+
   it('keeps external image URLs untouched', () => {
     const html = renderMarkdown('![Remote](https://example.com/a.jpg)', NOTES);
     expect(html).toContain('src="https://example.com/a.jpg"');
@@ -43,6 +49,52 @@ describe('renderMarkdown', () => {
     const html = renderMarkdown('> [!tip] Heads up\n> Remember to save.', NOTES);
     expect(html).toContain('callout');
     expect(html).toContain('Heads up');
+  });
+
+  it('resolves relative images against the containing note folder', () => {
+    const html = renderMarkdown('![photo](photo.png) and ![up](../img/a.jpg)', NOTES, 'Projects/Alpha');
+    expect(html).toContain('src="/api/attachment?path=Projects%2FAlpha%2Fphoto.png"');
+    expect(html).toContain('src="/api/attachment?path=Projects%2Fimg%2Fa.jpg"');
+  });
+
+  it('renders PDF embeds as links and note embeds as wikilinks, not broken images', () => {
+    const pdf = renderMarkdown('![[docs/manual.pdf]]', NOTES);
+    expect(pdf).not.toContain('<img');
+    expect(pdf).toContain('href="/api/attachment?path=docs%2Fmanual.pdf"');
+    const note = renderMarkdown('![[Welcome]]', NOTES);
+    expect(note).not.toContain('<img');
+    expect(note).toContain('data-wikilink="Welcome"');
+  });
+
+  it('parses WxH embed sizes', () => {
+    const html = renderMarkdown('![[photo.jpg|400x300]]', NOTES);
+    expect(html).toContain('width="400"');
+    expect(html).toContain('height="300"');
+  });
+
+  it('does not turn link destinations into tags', () => {
+    const html = renderMarkdown('See [the section](#setup) for details.', NOTES);
+    expect(html).toContain('href="#setup"');
+    expect(html).not.toContain('inline-tag');
+  });
+
+  it('toggles blockquote tasks and ignores frontmatter tasks', () => {
+    const content = '---\ntags: [x]\n- [ ] in frontmatter\n---\n> - [ ] quoted\n- [ ] plain\n';
+    const updated = toggleTaskCheckbox(content, 0);
+    expect(updated).toContain('> - [x] quoted');
+    expect(updated).toContain('- [ ] in frontmatter');
+    expect(updated).toContain('- [ ] plain');
+  });
+
+  it('marks tables and header cells with sortable data attributes', () => {
+    const html = renderMarkdown(
+      '| Name | Score |\n| --- | --- |\n| Beta | 2 |\n',
+      NOTES,
+    );
+    expect(html).toContain('data-table-index="0"');
+    expect(html).toContain('data-col-index="0"');
+    expect(html).toContain('data-col-index="1"');
+    expect(html).toContain('table-wrap');
   });
 
   it('parses a Markdown link on the line immediately after an Obsidian image embed', () => {

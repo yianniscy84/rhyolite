@@ -36,6 +36,7 @@ interface MarkdownPreviewProps {
   content: string;
   frontmatter: Record<string, unknown>;
   notes: NoteSummary[];
+  notePath?: string;
   theme?: 'dark' | 'light';
   readOnly?: boolean;
   onOpenWikilink: (target: string, resolvedPath?: string, heading?: string) => void;
@@ -43,6 +44,7 @@ interface MarkdownPreviewProps {
   onToggleTask: (taskIndex: number) => void;
   onOpenImage?: (src: string, alt: string) => void;
   onOpenDiagram?: (diagram: DiagramLightboxData) => void;
+  onSortTable?: (tableIndex: number, colIndex: number) => void;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   onScrollRatio?: (ratio: number) => void;
 }
@@ -119,6 +121,7 @@ export function MarkdownPreview({
   content,
   frontmatter,
   notes,
+  notePath,
   theme = 'dark',
   readOnly = false,
   onOpenWikilink,
@@ -126,6 +129,7 @@ export function MarkdownPreview({
   onToggleTask,
   onOpenImage,
   onOpenDiagram,
+  onSortTable,
   scrollContainerRef,
   onScrollRatio,
 }: MarkdownPreviewProps) {
@@ -133,7 +137,20 @@ export function MarkdownPreview({
   const diagramMapRef = useRef<Map<string, DiagramLightboxData>>(new Map());
   const [propsOpen, setPropsOpen] = useState(false);
   const deferredContent = useDeferredValue(content);
-  const html = useMemo(() => renderMarkdown(deferredContent, notes), [deferredContent, notes]);
+  const noteFolder = notePath?.includes('/')
+    ? notePath.slice(0, notePath.lastIndexOf('/'))
+    : '';
+  const html = useMemo(() => {
+    try {
+      return renderMarkdown(deferredContent, notes, noteFolder);
+    } catch {
+      const escaped = deferredContent
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      return `<pre>${escaped}</pre>`;
+    }
+  }, [deferredContent, notes, noteFolder]);
   const fmEntries = Object.entries(frontmatter ?? {});
 
   // Lazy-load Mermaid and KaTeX only when the note contains diagrams or math
@@ -283,6 +300,18 @@ export function MarkdownPreview({
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
+
+    const th = target.closest('th[data-col-index]') as HTMLElement | null;
+    const tableEl = th?.closest('table[data-table-index]') as HTMLElement | null;
+    if (th && tableEl && onSortTable && !readOnly) {
+      const tableIndex = Number(tableEl.dataset.tableIndex);
+      const colIndex = Number(th.dataset.colIndex);
+      if (!Number.isNaN(tableIndex) && !Number.isNaN(colIndex)) {
+        e.preventDefault();
+        onSortTable(tableIndex, colIndex);
+        return;
+      }
+    }
 
     const checkbox = target.closest(
       'input[type="checkbox"][data-task-index]',

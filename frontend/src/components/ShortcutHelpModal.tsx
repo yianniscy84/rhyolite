@@ -28,6 +28,8 @@ const GROUPS: Array<{
       { keys: ['Ctrl', 'S'], descKey: 'shortcuts.saveNote' },
       { keys: ['Ctrl', 'B'], descKey: 'shortcuts.bold' },
       { keys: ['Ctrl', 'I'], descKey: 'shortcuts.italic' },
+      { keys: ['Ctrl', 'Alt', '1-6'], descKey: 'shortcuts.headingShortcuts' },
+      { keys: ['Ctrl', 'Alt', '0'], descKey: 'shortcuts.normalText' },
       { keys: ['/'], descKey: 'shortcuts.slashCommands' },
       { keys: ['[', '['], descKey: 'shortcuts.wikilinkAutocomplete' },
     ],

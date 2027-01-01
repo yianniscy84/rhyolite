@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -188,6 +189,7 @@ class VaultIndex:
         self.attachments: list[str] = []
         self.attachments_by_name: dict[str, list[str]] = {}
         self.empty_folders: list[tuple[str, ...]] = []
+        self._paths_signature: int = 0
         self.custom_ignored: list[str] = []
         self.custom_ignored_low: list[str] = []
         self.last_indexed: float = 0.0
@@ -215,6 +217,7 @@ class VaultIndex:
             if norm not in self.attachments:
                 self.attachments.append(norm)
                 self.attachments.sort()
+                self._paths_signature += self._path_hash(norm)
             name_low = Path(norm).name.lower()
             bucket = self.attachments_by_name.setdefault(name_low, [])
             if norm not in bucket:
@@ -303,6 +306,15 @@ class VaultIndex:
             size=stat.st_size,
         )
 
+    @staticmethod
+    def _path_hash(path: str) -> int:
+        return int.from_bytes(hashlib.blake2b(path.encode("utf-8"), digest_size=8).digest(), "big")
+
+    def _recompute_paths_signature(self) -> None:
+        total = sum(self._path_hash(p) for p in self.notes)
+        total += sum(self._path_hash(a) for a in self.attachments)
+        self._paths_signature = total
+
     def _rebuild_relations(self) -> None:
         """Rebuild lookup maps, backlinks, and tag catalog from in-memory notes."""
         by_stem: dict[str, list[str]] = {}
@@ -340,31 +352,312 @@ class VaultIndex:
 
         self.backlinks = backlinks
         self.tags = {k: sorted(v) for k, v in sorted(tags_map.items(), key=lambda x: x[0].lower())}
+        self._recompute_paths_signature()
         self.last_indexed = time.time()
 
+    def _remove_note_relations(self, rec: NoteRecord) -> None:
+        no_ext = rec.path[:-3] if rec.path.lower().endswith(".md") else rec.path
+        stem_low = rec.title.lower()
+        bucket = self.by_stem.get(stem_low)
+        if bucket and rec.path in bucket:
+            bucket.remove(rec.path)
+            if not bucket:
+                self.by_stem.pop(stem_low, None)
+        if self.by_path_no_ext.get(no_ext.lower()) == rec.path:
+            self.by_path_no_ext.pop(no_ext.lower(), None)
+        for target in rec.resolved_links:
+            entries = self.backlinks.get(target)
+            if entries:
+                self.backlinks[target] = [e for e in entries if e.get("source") != rec.path]
+        for tag in rec.tags:
+            sources = self.tags.get(tag)
+            if sources and rec.path in sources:
+                sources.remove(rec.path)
+                if sources:
+                    self.tags[tag] = sorted(sources)
+                else:
+                    self.tags.pop(tag, None)
+
+    def _add_note_relations(self, rec: NoteRecord) -> None:
+        no_ext = rec.path[:-3] if rec.path.lower().endswith(".md") else rec.path
+        self.by_stem.setdefault(rec.title.lower(), []).append(rec.path)
+        self.by_path_no_ext[no_ext.lower()] = rec.path
+        self.backlinks.setdefault(rec.path, [])
+        for tag in rec.tags:
+            sources = self.tags.setdefault(tag, [])
+            if rec.path not in sources:
+                sources.append(rec.path)
+                sources.sort()
+        resolved: list[str] = []
+        for target in rec.raw_links:
+            dst = self.resolve_link(target)
+            if dst and dst != rec.path:
+                if dst not in resolved:
+                    resolved.append(dst)
+                snippet = rec.link_snippets.get(target, "")
+                self.backlinks.setdefault(dst, []).append(
+                    {
+                        "source": rec.path,
+                        "title": rec.title,
+                        "snippet": snippet,
+                    }
+                )
+        rec.resolved_links = resolved
+
+    def _refresh_unresolved_links(self) -> None:
+        """Resolve pending links after a note is added or removed."""
+        for src_path, rec in self.notes.items():
+            changed = False
+            resolved: list[str] = []
+            for dst in rec.resolved_links:
+                if dst in self.notes:
+                    resolved.append(dst)
+                else:
+                    changed = True
+            for target in rec.raw_links:
+                dst = self.resolve_link(target)
+                if not dst or dst == src_path:
+                    continue
+                if dst not in resolved:
+                    resolved.append(dst)
+                    changed = True
+                    snippet = rec.link_snippets.get(target, "")
+                    self.backlinks.setdefault(dst, []).append(
+                        {
+                            "source": src_path,
+                            "title": rec.title,
+                            "snippet": snippet,
+                        }
+                    )
+            if changed:
+                rec.resolved_links = resolved
+
     def upsert_note(self, rel_path: str) -> None:
-        """Incrementally reindex a single note without walking the vault."""
+        """Incrementally reindex a single note without rebuilding all relations."""
+        norm = normalize_rel(rel_path)
+        try:
+            full = self.safe_path(norm)
+        except ValueError:
+            return
+        if not full.is_file() or not full.name.lower().endswith(".md"):
+            return
+        rec = self._parse_file(full)
+        if rec is None:
+            return
+        with self._lock:
+            old = self.notes.get(rec.path)
+            if old is not None:
+                self._remove_note_relations(old)
+            else:
+                self._paths_signature += self._path_hash(rec.path)
+            self.notes[rec.path] = rec
+            self._add_note_relations(rec)
+            if old is None:
+                self._refresh_unresolved_links()
+            self.last_indexed = time.time()
+
+    def remove_note(self, rel_path: str) -> None:
+        """Incrementally remove a deleted note from the index without rebuilding all relations."""
         norm = normalize_rel(rel_path)
         with self._lock:
+            rec = self.notes.pop(norm, None)
+            if rec is None:
+                return
+            self._remove_note_relations(rec)
+            self.backlinks.pop(norm, None)
+            self._paths_signature -= self._path_hash(norm)
+            self._refresh_unresolved_links()
+            self.last_indexed = time.time()
+
+    def add_folder(self, rel_path: str) -> None:
+        """Add a newly created folder to the cached tree without a full reindex."""
+        norm = normalize_rel(rel_path)
+        if not norm:
+            return
+        with self._lock:
+            if is_path_user_ignored(Path(norm), self.custom_ignored_low):
+                return
+            acc: list[str] = []
+            changed = False
+            for part in norm.split("/"):
+                if not part:
+                    continue
+                acc.append(part)
+                tup = tuple(acc)
+                if tup not in self.empty_folders:
+                    self.empty_folders.append(tup)
+                    changed = True
+            if changed:
+                self.last_indexed = time.time()
+
+    def remove_path(self, rel_path: str) -> None:
+        """Remove a deleted folder, or single path, from the cache without a full reindex."""
+        norm = normalize_rel(rel_path)
+        if not norm:
+            return
+        prefix = norm + "/"
+        with self._lock:
+            changed = False
+            for rel in list(self.notes.keys()):
+                if rel == norm or rel.startswith(prefix):
+                    rec = self.notes.pop(rel)
+                    self._remove_note_relations(rec)
+                    self.backlinks.pop(rel, None)
+                    self._paths_signature -= self._path_hash(rel)
+                    changed = True
+            kept_att: list[str] = []
+            att_changed = False
+            for att in self.attachments:
+                if att == norm or att.startswith(prefix):
+                    self._paths_signature -= self._path_hash(att)
+                    att_changed = True
+                    changed = True
+                else:
+                    kept_att.append(att)
+            if att_changed:
+                self.attachments = kept_att
+                new_by_name: dict[str, list[str]] = {}
+                for att in self.attachments:
+                    new_by_name.setdefault(Path(att).name.lower(), []).append(att)
+                self.attachments_by_name = new_by_name
+            if self.empty_folders:
+                self.empty_folders = [
+                    parts
+                    for parts in self.empty_folders
+                    if not ("/".join(parts) == norm or "/".join(parts).startswith(prefix))
+                ]
+            if changed:
+                self._refresh_unresolved_links()
+                self.last_indexed = time.time()
+
+    def move_path(self, old_rel: str, new_rel: str) -> None:
+        """Update the in-memory index after a note, attachment, or folder move.
+
+        Avoids a full vault walk after rename/move. Handles both a single item
+        and every item under a moved folder prefix.
+        """
+        old_norm = normalize_rel(old_rel)
+        new_norm = normalize_rel(new_rel)
+        if not old_norm or not new_norm or old_norm == new_norm:
+            return
+        old_prefix = old_norm + "/"
+        with self._lock:
+            moved_notes: list[tuple[str, NoteRecord]] = []
+            if old_norm in self.notes:
+                rec = self.notes.pop(old_norm)
+                rec.path = new_norm
+                rec.title = Path(new_norm).stem
+                parent = Path(new_norm).parent.as_posix()
+                rec.folder = "" if parent == "." else parent
+                moved_notes.append((new_norm, rec))
+            else:
+                for rel in list(self.notes.keys()):
+                    if not rel.startswith(old_prefix):
+                        continue
+                    rec = self.notes.pop(rel)
+                    updated = new_norm + rel[len(old_norm) :]
+                    rec.path = updated
+                    rec.title = Path(updated).stem
+                    parent = Path(updated).parent.as_posix()
+                    rec.folder = "" if parent == "." else parent
+                    moved_notes.append((updated, rec))
+            for path, rec in moved_notes:
+                self.notes[path] = rec
+
+            attachments_changed = False
+            new_attachments: list[str] = []
+            new_by_name: dict[str, list[str]] = {}
+            for att in self.attachments:
+                if att == old_norm:
+                    updated = new_norm
+                elif att.startswith(old_prefix):
+                    updated = new_norm + att[len(old_norm) :]
+                else:
+                    updated = att
+                if updated != att:
+                    attachments_changed = True
+                new_attachments.append(updated)
+                new_by_name.setdefault(Path(updated).name.lower(), []).append(updated)
+            if attachments_changed:
+                self.attachments = sorted(new_attachments)
+                self.attachments_by_name = new_by_name
+
+            if self.empty_folders:
+                new_empty: list[tuple[str, ...]] = []
+                for parts in self.empty_folders:
+                    rel = "/".join(parts)
+                    if rel == old_norm:
+                        rel = new_norm
+                    elif rel.startswith(old_prefix):
+                        rel = new_norm + rel[len(old_norm) :]
+                    new_empty.append(tuple(p for p in rel.split("/") if p))
+                self.empty_folders = new_empty
+
+            self._rebuild_relations()
+
+    def apply_external_changes(self, changed: set[str], removed: set[str]) -> None:
+        """Apply watcher file events incrementally without walking the vault."""
+        new_notes: dict[str, NoteRecord] = {}
+        removed_norm: set[str] = set()
+        for rel in removed:
+            norm = normalize_rel(rel)
+            if norm:
+                removed_norm.add(norm)
+        for rel in changed:
+            norm = normalize_rel(rel)
+            if not norm or not norm.lower().endswith((".md", ".markdown")):
+                continue
             try:
                 full = self.safe_path(norm)
             except ValueError:
-                return
-            if not full.is_file() or not full.name.lower().endswith(".md"):
-                return
-            rec = self._parse_file(full)
-            if rec is None:
-                return
-            self.notes[rec.path] = rec
-            self._rebuild_relations()
-
-    def remove_note(self, rel_path: str) -> None:
-        """Incrementally remove a deleted note from the index without walking the vault."""
-        norm = normalize_rel(rel_path)
+                continue
+            if full.is_file():
+                rec = self._parse_file(full)
+                if rec is not None:
+                    new_notes[rec.path] = rec
+            else:
+                removed_norm.add(norm)
+        if not new_notes and not removed_norm:
+            return
         with self._lock:
-            if norm in self.notes:
-                del self.notes[norm]
-                self._rebuild_relations()
+            changed_flag = False
+            membership_changed = False
+            for rel in removed_norm:
+                rec = self.notes.pop(rel, None)
+                if rec is None:
+                    continue
+                self._remove_note_relations(rec)
+                self.backlinks.pop(rel, None)
+                self._paths_signature -= self._path_hash(rel)
+                changed_flag = True
+                membership_changed = True
+            for rel, rec in new_notes.items():
+                old = self.notes.get(rel)
+                if old is not None and old.mtime == rec.mtime and old.size == rec.size:
+                    continue
+                if old is not None:
+                    self._remove_note_relations(old)
+                else:
+                    self._paths_signature += self._path_hash(rel)
+                    membership_changed = True
+                self.notes[rel] = rec
+                self._add_note_relations(rec)
+                changed_flag = True
+            if membership_changed:
+                self._refresh_unresolved_links()
+            if changed_flag:
+                self.last_indexed = time.time()
+
+    def signature(self) -> list[int]:
+        """Cheap fingerprint of the index so clients can poll for external changes."""
+        with self._lock:
+            return [
+                len(self.notes),
+                len(self.attachments),
+                sum(rec.size for rec in self.notes.values()),
+                sum(int(rec.mtime * 1_000_000_000) for rec in self.notes.values()),
+                self._paths_signature,
+            ]
 
     def reindex(self) -> None:
         """Scan the vault outside self._lock and coalesce concurrent reindex calls."""
@@ -888,7 +1181,9 @@ class VaultIndex:
                     any_changed = True
             return "".join(parts), any_changed
 
-        updated_count = 0
+        # Compute changed content under the lock, then write files outside it
+        # so API reads and polling are not blocked by disk writes.
+        changes: list[tuple[str, Path, str]] = []
         with self._lock:
             for rel_str, rec in list(self.notes.items()):
                 if rel_str == old_rel or rel_str == new_rel:
@@ -899,10 +1194,121 @@ class VaultIndex:
                 full = (self.vault_dir / rel_str).resolve()
                 if not full.is_file() or self.vault_dir not in full.parents:
                     continue
+                changes.append((rel_str, full, new_content))
+
+        updated_count = 0
+        written: list[tuple[str, Path]] = []
+        for rel_str, full, new_content in changes:
+            try:
                 tmp = full.with_suffix(full.suffix + ".rhyolite-tmp")
                 tmp.write_text(new_content, encoding="utf-8")
                 os.replace(tmp, full)
-                updated_count += 1
+            except OSError:
+                continue
+            written.append((rel_str, full))
+            updated_count += 1
+
+        if written:
+            with self._lock:
+                for rel_str, full in written:
+                    rec = self._parse_file(full)
+                    if rec is not None:
+                        old = self.notes.get(rel_str)
+                        if old is not None:
+                            self._remove_note_relations(old)
+                        self.notes[rel_str] = rec
+                        self._add_note_relations(rec)
+        return updated_count
+
+    def rewrite_wikilinks_for_folder(self, old_rel: str, new_rel: str) -> int:
+        """Rewrite folder-qualified wikilinks ([[Old/Note]]) after a folder move.
+
+        Call before renaming the folder on disk so moved notes can still be read
+        and rewritten in place. Returns the number of notes updated.
+        """
+        old_base = normalize_rel(old_rel).rstrip("/")
+        new_base = normalize_rel(new_rel).rstrip("/")
+        if not old_base or old_base == new_base:
+            return 0
+        old_prefix_low = old_base.lower() + "/"
+        old_base_low = old_base.lower()
+        code_re = re.compile(r"(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)")
+        link_or_embed_re = re.compile(r"!?\[\[([^\[\]\n]+)\]\]")
+
+        def replace_in_segment(segment: str) -> tuple[str, bool]:
+            changed = False
+
+            def _sub(match: re.Match[str]) -> str:
+                nonlocal changed
+                inner = match.group(1)
+                prefix = "!" if match.group(0).startswith("![[") else ""
+                parts = inner.split("|", 1)
+                raw_target = parts[0].strip()
+                alias_part = f"|{parts[1]}" if len(parts) > 1 else ""
+                if "#" in raw_target:
+                    target_path, heading = raw_target.split("#", 1)
+                    target_path = target_path.strip()
+                    heading_part = f"#{heading}"
+                else:
+                    target_path = raw_target
+                    heading_part = ""
+                norm_t = normalize_rel(target_path)
+                t_no_ext = norm_t[:-3] if norm_t.lower().endswith(".md") else norm_t
+                t_low = t_no_ext.lower()
+                if t_low == old_base_low:
+                    replacement = new_base
+                elif t_low.startswith(old_prefix_low):
+                    replacement = new_base + t_no_ext[len(old_base):]
+                else:
+                    return match.group(0)
+                changed = True
+                return f"{prefix}[[{replacement}{heading_part}{alias_part}]]"
+
+            updated = link_or_embed_re.sub(_sub, segment)
+            return updated, changed
+
+        def rewrite_content(content: str) -> tuple[str, bool]:
+            parts = code_re.split(content)
+            any_changed = False
+            for i in range(0, len(parts), 2):
+                parts[i], ch = replace_in_segment(parts[i])
+                if ch:
+                    any_changed = True
+            return "".join(parts), any_changed
+
+        changes: list[tuple[str, Path, str]] = []
+        with self._lock:
+            for rel_str, rec in list(self.notes.items()):
+                new_content, changed = rewrite_content(rec.content)
+                if not changed:
+                    continue
+                full = (self.vault_dir / rel_str).resolve()
+                if not full.is_file() or self.vault_dir not in full.parents:
+                    continue
+                changes.append((rel_str, full, new_content))
+
+        updated_count = 0
+        written: list[tuple[str, Path]] = []
+        for rel_str, full, new_content in changes:
+            try:
+                tmp = full.with_suffix(full.suffix + ".rhyolite-tmp")
+                tmp.write_text(new_content, encoding="utf-8")
+                os.replace(tmp, full)
+            except OSError:
+                continue
+            written.append((rel_str, full))
+            updated_count += 1
+
+        if written:
+            with self._lock:
+                for rel_str, full in written:
+                    rec = self._parse_file(full)
+                    if rec is not None:
+                        old = self.notes.get(rel_str)
+                        if old is not None:
+                            self._remove_note_relations(old)
+                        self.notes[rel_str] = rec
+                        self._add_note_relations(rec)
         return updated_count
 
     def list_templates(self) -> list[dict[str, str]]:

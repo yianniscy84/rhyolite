@@ -53,6 +53,27 @@ class VaultIndexTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=f"Should reject {bad!r}"):
                 self.index.safe_path(bad)
 
+    def test_signature_changes_on_external_disk_changes(self) -> None:
+        before = self.index.signature()
+        self.assertEqual(before, self.index.signature())
+
+        # Note created on disk outside the app, then picked up by a reindex.
+        (self.vault / "Projects" / "External.md").write_text(
+            "# External\n\nCreated outside Rhyolite.\n", encoding="utf-8"
+        )
+        self.index.reindex()
+        after_create = self.index.signature()
+        self.assertNotEqual(before, after_create)
+        self.assertEqual(after_create[0], before[0] + 1)
+
+        # Note moved on disk: path changes must also move the signature.
+        (self.vault / "Projects" / "External.md").rename(self.vault / "Daily" / "External.md")
+        self.index.reindex()
+        after_move = self.index.signature()
+        self.assertNotEqual(after_create, after_move)
+        self.assertEqual(after_move[0], after_create[0])
+        self.assertTrue(any(n["path"] == "Daily/External.md" for n in self.index.list_notes()))
+
     def test_find_attachment_rejects_escaping_symlink(self) -> None:
         outside = tempfile.NamedTemporaryFile(suffix=".txt", delete=False)
         try:
@@ -108,6 +129,65 @@ class VaultIndexTests(unittest.TestCase):
         self.assertIn("[[Gamma|My Beta]]", content)
         self.assertIn("[[Gamma#Section]]", content)
         self.assertIn("`[[Beta]]`", content)
+
+    def test_move_path_and_external_changes_without_full_reindex(self) -> None:
+        (self.vault / "Folder").mkdir()
+        (self.vault / "Folder" / "Inner.md").write_text("# Inner\n", encoding="utf-8")
+        (self.vault / "Ref.md").write_text("Link [[Inner]]\n", encoding="utf-8")
+        self.index.reindex()
+
+        (self.vault / "Folder").rename(self.vault / "Moved")
+        self.index.move_path("Folder", "Moved")
+        self.assertIn("Moved/Inner.md", self.index.notes)
+        self.assertNotIn("Folder/Inner.md", self.index.notes)
+        self.assertEqual(self.index.notes["Moved/Inner.md"].folder, "Moved")
+
+        (self.vault / "Note.md").write_text("# Note\n", encoding="utf-8")
+        self.index.upsert_note("Note.md")
+        (self.vault / "Note.md").rename(self.vault / "Moved" / "Note2.md")
+        self.index.move_path("Note.md", "Moved/Note2.md")
+        self.assertNotIn("Note.md", self.index.notes)
+        self.assertEqual(self.index.notes["Moved/Note2.md"].title, "Note2")
+        self.assertEqual(self.index.notes["Moved/Note2.md"].folder, "Moved")
+
+        (self.vault / "New.md").write_text("# New\n", encoding="utf-8")
+        self.index.apply_external_changes({"New.md"}, set())
+        self.assertIn("New.md", self.index.notes)
+        (self.vault / "New.md").unlink()
+        self.index.apply_external_changes(set(), {"New.md"})
+        self.assertNotIn("New.md", self.index.notes)
+
+    def test_folder_move_rewrites_folder_wikilinks_and_tree_without_reindex(self) -> None:
+        old_dir = self.vault / "OldFolder"
+        old_dir.mkdir()
+        (old_dir / "Inner.md").write_text("# Inner\nSee [[OldFolder/Other|Other]].\n", encoding="utf-8")
+        (old_dir / "Other.md").write_text("# Other\n", encoding="utf-8")
+        (self.vault / "Ref.md").write_text(
+            "# Ref\n[[OldFolder/Inner#Head|Alias]] and `[[OldFolder/Inner]]`\n",
+            encoding="utf-8",
+        )
+        self.index.reindex()
+
+        updated = self.index.rewrite_wikilinks_for_folder("OldFolder", "NewFolder")
+        old_dir.rename(self.vault / "NewFolder")
+        self.index.move_path("OldFolder", "NewFolder")
+
+        self.assertEqual(updated, 2)
+        ref = (self.vault / "Ref.md").read_text(encoding="utf-8")
+        self.assertIn("[[NewFolder/Inner#Head|Alias]]", ref)
+        self.assertIn("`[[OldFolder/Inner]]`", ref)
+        inner = (self.vault / "NewFolder" / "Inner.md").read_text(encoding="utf-8")
+        self.assertIn("[[NewFolder/Other|Other]]", inner)
+        self.assertIn("NewFolder/Inner.md", self.index.notes)
+
+        self.index.add_folder("Fresh/Nested")
+        tree = self.index.build_tree()
+        fresh = next(n for n in tree if n["path"] == "Fresh")
+        self.assertEqual(fresh["children"][0]["path"], "Fresh/Nested")
+
+        self.index.remove_path("NewFolder")
+        self.assertFalse(any(p.startswith("NewFolder/") for p in self.index.notes))
+        self.assertNotIn("NewFolder", self.index.by_path_no_ext)
 
     def test_incremental_upsert_and_remove(self) -> None:
         new_file = self.vault / "Daily" / "2026-12-31.md"
@@ -213,6 +293,48 @@ class AuthManagerTests(unittest.TestCase):
         self.auth.register_first_admin("admin", "my-strong-pass")
         self.assertTrue(self.auth.verify_credentials("admin", "my-strong-pass"))
         self.assertFalse(self.auth.verify_credentials("admin", "wrong"))
+
+    def test_corrupt_store_fails_closed_and_backs_up(self) -> None:
+        self.auth_file.write_text("{ broken", encoding="utf-8")
+        auth = AuthManager(auth_file=self.auth_file)
+
+        self.assertTrue(auth.store_corrupt)
+        self.assertTrue(auth.enabled)
+        self.assertFalse(auth.needs_setup)
+        self.assertFalse(auth.has_account)
+        backups = list(self.auth_file.parent.glob("auth.json.corrupt-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(encoding="utf-8"), "{ broken")
+        with self.assertRaises(PermissionError):
+            auth.register_first_admin("admin", "s3cr3t!")
+        self.assertEqual(self.auth_file.read_text(encoding="utf-8"), "{ broken")
+
+    def test_password_change_revokes_other_sessions(self) -> None:
+        self.auth.register_first_admin("admin", "old-admin-pass")
+        self.auth.add_user("bob", "old-bob-pass", role="member")
+        admin_token, _ = self.auth.create_token("admin")
+        bob_token_a, _ = self.auth.create_token("bob")
+        bob_token_b, _ = self.auth.create_token("bob")
+        self.assertEqual(self.auth.verify_token(bob_token_a), "bob")
+
+        # Admin resets bob's password: all of bob's old tokens stop working.
+        self.auth.admin_update_user("bob", new_password="new-bob-pass")
+        self.assertIsNone(self.auth.verify_token(bob_token_a))
+        self.assertIsNone(self.auth.verify_token(bob_token_b))
+        self.assertEqual(self.auth.verify_token(admin_token), "admin")
+        new_bob_token, _ = self.auth.create_token("bob")
+        self.assertEqual(self.auth.verify_token(new_bob_token), "bob")
+
+        # Credential version is persisted across a reload.
+        reloaded = AuthManager(auth_file=self.auth_file)
+        self.assertIsNone(reloaded.verify_token(bob_token_b))
+        self.assertEqual(reloaded.verify_token(new_bob_token), "bob")
+
+        # Changing your own password also revokes your older tokens.
+        self.auth.update_user_credentials("admin", new_password="new-admin-pass")
+        self.assertIsNone(self.auth.verify_token(admin_token))
+        fresh_admin_token, _ = self.auth.create_token("admin")
+        self.assertEqual(self.auth.verify_token(fresh_admin_token), "admin")
 
     def test_login_rate_limiter(self) -> None:
         limiter = LoginRateLimiter(max_attempts=3, window_seconds=60)

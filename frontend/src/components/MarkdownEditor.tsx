@@ -18,14 +18,24 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { openSearchPanel, searchKeymap } from '@codemirror/search';
-import { EditorState } from '@codemirror/state';
+import { Annotation, EditorState, Transaction } from '@codemirror/state';
 import { EditorView, drawSelection, keymap, lineNumbers as cmLineNumbers } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import type { NoteSummary } from '../types';
 import { TREE_DRAG_TYPE, treeDropLink } from '../utils/dropLink';
-import { EditorToolbar, type ActiveFormatState } from './EditorToolbar';
-import { livePreviewPlugin } from './livePreview';
+import { computeTextChanges } from '../utils/textChanges';
+import {
+  addColumn,
+  addRow,
+  clipboardTableToMarkdown,
+  findTableAtLine,
+  serializeTable,
+} from '../utils/markdownTable';
+import { EditorToolbar, type ActiveFormatState, type TableAction } from './EditorToolbar';
+import { createLivePreviewPlugin } from './livePreview';
 
+
+const externalSync = Annotation.define<boolean>();
 
 const rhyoliteHighlight = HighlightStyle.define([
   { tag: t.heading1, fontWeight: '700', fontSize: '1.35em', color: 'var(--text-primary)' },
@@ -94,7 +104,6 @@ export function MarkdownEditor({
   const onOpenLinkRef = useRef(onOpenWikilink);
   const onScrollRef = useRef(onScrollRatio);
   const onCursorRef = useRef(onCursorChange);
-  const ignoreNextUpdateRef = useRef(false);
   const [dropMarker, setDropMarker] = useState<{ left: number; top: number; height: number } | null>(
     null,
   );
@@ -105,6 +114,7 @@ export function MarkdownEditor({
     inTaskList: false,
     inQuote: false,
     inCodeBlock: false,
+    inTable: false,
     canUndo: false,
     canRedo: false,
   });
@@ -125,6 +135,7 @@ export function MarkdownEditor({
         inFence = !inFence;
       }
     }
+    const inTable = !inFence && findTableAtLine(doc.toString().split('\n'), line.number - 1) !== null;
     return {
       headingLevel: headingMatch ? headingMatch[1].length : 0,
       inBulletList,
@@ -132,6 +143,7 @@ export function MarkdownEditor({
       inTaskList,
       inQuote,
       inCodeBlock: inFence,
+      inTable,
       canUndo: undoDepth(view.state) > 0,
       canRedo: redoDepth(view.state) > 0,
     };
@@ -213,6 +225,61 @@ export function MarkdownEditor({
       changes.push({ from: line.from, to: line.from + existingLen, insert: replacement });
     }
     view.dispatch({ changes });
+    view.focus();
+  };
+
+  const columnIndexAt = (lineText: string, offset: number): number => {
+    let pipes = 0;
+    for (let i = 0; i < Math.min(offset, lineText.length); i += 1) {
+      if (lineText[i] === '|' && lineText[i - 1] !== '\\') pipes += 1;
+    }
+    const leadingPipe = lineText.trimStart().startsWith('|');
+    return Math.max(0, leadingPipe ? pipes - 1 : pipes);
+  };
+
+  const applyTableAction = (action: TableAction) => {
+    const view = viewRef.current;
+    if (!view || readOnly) return;
+    const doc = view.state.doc;
+    const pos = view.state.selection.main.head;
+    const line = doc.lineAt(pos);
+    const lines = doc.toString().split('\n');
+    const block = findTableAtLine(lines, line.number - 1);
+    if (!block) return;
+    const lineOffset = line.number - 1 - block.startLine;
+    const col = columnIndexAt(line.text, pos - line.from);
+
+    if (action === 'delete-table') {
+      let from = doc.line(block.startLine + 1).from;
+      let to = doc.line(block.endLine + 1).to;
+      if (block.endLine + 1 < doc.lines) {
+        to += 1;
+      } else if (block.startLine > 0) {
+        from -= 1;
+      }
+      view.dispatch({ changes: { from, to, insert: '' } });
+      view.focus();
+      return;
+    }
+
+    let next = block.table;
+    if (action === 'row-above') {
+      const at = lineOffset >= 2 ? lineOffset - 2 : 0;
+      next = addRow(next, Math.max(0, Math.min(at, next.rows.length)));
+    } else if (action === 'row-below') {
+      const at = lineOffset >= 2 ? lineOffset - 1 : 0;
+      next = addRow(next, Math.max(0, Math.min(at, next.rows.length)));
+    } else if (action === 'col-left') {
+      next = addColumn(next, col);
+    } else if (action === 'col-right') {
+      next = addColumn(next, col + 1);
+    }
+
+    const replacement = serializeTable(next, true);
+    const from = doc.line(block.startLine + 1).from;
+    const to = doc.line(block.endLine + 1).to;
+    if (doc.sliceString(from, to) === replacement) return;
+    view.dispatch({ changes: { from, to, insert: replacement } });
     view.focus();
   };
 
@@ -419,6 +486,13 @@ export function MarkdownEditor({
             return true;
           },
         },
+        ...[0, 1, 2, 3, 4, 5, 6].map((level) => ({
+          key: `Ctrl-Alt-${level}`,
+          run: () => {
+            if (!readOnly) applyHeading(level);
+            return true;
+          },
+        })),
         indentWithTab,
         ...defaultKeymap,
         ...historyKeymap,
@@ -429,14 +503,32 @@ export function MarkdownEditor({
           const target = event.target as HTMLElement | null;
           const linkEl = target?.closest('.cm-lp-wikilink') as HTMLElement | null;
           const wikiTarget = linkEl?.dataset.wikilink;
-          if (wikiTarget && onOpenLinkRef.current && (event.metaKey || event.ctrlKey || readOnly || !event.shiftKey)) {
+          // Plain click places the caret (activating the line); only
+          // Ctrl/Cmd-click (or any click in read-only mode) follows wikilinks.
+          if (wikiTarget && onOpenLinkRef.current && (event.metaKey || event.ctrlKey || readOnly)) {
             onOpenLinkRef.current(wikiTarget);
             return true;
           }
           return false;
         },
         paste(event, view) {
-          if (readOnly || !onUploadRef.current) return false;
+          if (readOnly) return false;
+          const text = event.clipboardData?.getData('text/plain') ?? '';
+          if (text) {
+            const tableMarkdown = clipboardTableToMarkdown(text);
+            if (tableMarkdown) {
+              event.preventDefault();
+              const { from, to } = view.state.selection.main;
+              const insert = `${tableMarkdown}\n`;
+              view.dispatch({
+                changes: { from, to, insert },
+                selection: { anchor: from + insert.length },
+              });
+              view.focus();
+              return true;
+            }
+          }
+          if (!onUploadRef.current) return false;
           const items = Array.from(event.clipboardData?.items ?? []);
           const files = items
             .filter((item) => item.kind === 'file')
@@ -491,11 +583,12 @@ export function MarkdownEditor({
           onCursorRef.current(line.number, head - line.from + 1);
         }
         if (update.docChanged) {
-          if (ignoreNextUpdateRef.current) {
-            ignoreNextUpdateRef.current = false;
-            return;
+          const isExternalSync = update.transactions.some((tr) =>
+            tr.annotation(externalSync),
+          );
+          if (!isExternalSync) {
+            onChangeRef.current(update.state.doc.toString());
           }
-          onChangeRef.current(update.state.doc.toString());
         }
       }),
     ];
@@ -504,7 +597,10 @@ export function MarkdownEditor({
       extensions.push(cmLineNumbers());
     }
     if (livePreview) {
-      extensions.push(livePreviewPlugin);
+      const noteFolder = notePath?.includes('/')
+        ? notePath.slice(0, notePath.lastIndexOf('/'))
+        : '';
+      extensions.push(createLivePreviewPlugin(noteFolder, readOnly));
     }
 
     const state = EditorState.create({
@@ -517,6 +613,7 @@ export function MarkdownEditor({
       parent: container,
     });
     viewRef.current = view;
+    setActiveFormat(computeActiveFormat(view));
 
     const scroller = view.scrollDOM;
     if (scrollContainerRef) {
@@ -548,10 +645,13 @@ export function MarkdownEditor({
     if (!view) return;
     const current = view.state.doc.toString();
     if (current !== value) {
-      ignoreNextUpdateRef.current = true;
-      view.dispatch({
-        changes: { from: 0, to: current.length, insert: value },
-      });
+      const changes = computeTextChanges(current, value);
+      if (changes.length > 0) {
+        view.dispatch({
+          changes,
+          annotations: [externalSync.of(true), Transaction.addToHistory.of(false)],
+        });
+      }
     }
   }, [value]);
 
@@ -582,6 +682,7 @@ export function MarkdownEditor({
           onPrefixLine={prefixLine}
           onInsertSnippet={insertSnippet}
           onUploadFile={onUploadFile ? handleToolbarUpload : undefined}
+          onTableAction={applyTableAction}
           onFind={() => {
             const view = viewRef.current;
             if (view) openSearchPanel(view);

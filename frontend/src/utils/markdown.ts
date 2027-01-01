@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
+import i18n from '../i18n';
 import type { NoteSummary } from '../types';
 
 const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
@@ -21,6 +22,33 @@ function escapeAttr(value: string): string {
     .replace(/"/g, '&quot;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+export function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/** Join a vault-relative folder and a relative path, resolving `.`/`..` segments. */
+export function joinVaultPath(folder: string, rel: string): string {
+  const trimmed = rel.trim();
+  if (trimmed.startsWith('/')) {
+    return trimmed.replace(/^\/+/, '');
+  }
+  const parts: string[] = folder ? folder.split('/').filter(Boolean) : [];
+  for (const seg of trimmed.split('/')) {
+    if (seg === '' || seg === '.') continue;
+    if (seg === '..') parts.pop();
+    else parts.push(seg);
+  }
+  return parts.join('/');
+}
+
+export function isExternalUrl(value: string): boolean {
+  return /^(https?:|data:|\/api\/)/i.test(value.trim());
 }
 
 function escapeHtml(value: string): string {
@@ -58,7 +86,11 @@ function resolveWikilink(target: string, notes: NoteSummary[]): string | null {
 /**
  * Render Obsidian-flavored Markdown to sanitized HTML.
  */
-export function renderMarkdown(rawContent: string, notes: NoteSummary[]): string {
+export function renderMarkdown(
+  rawContent: string,
+  notes: NoteSummary[],
+  noteFolder = '',
+): string {
   let body = stripFrontmatter(rawContent);
 
   // Protect fenced and inline code from wikilink/tag preprocessing
@@ -72,26 +104,56 @@ export function renderMarkdown(rawContent: string, notes: NoteSummary[]): string
   body = body.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, stash);
   body = body.replace(/`[^`\n]+`/g, stash);
 
-  // Obsidian embeds: ![[image.png]] or ![[image.png|400]]
+  // Obsidian embeds: ![[image.png]] or ![[image.png|400]] / ![[image.png|400x300]]
   body = body.replace(/!\[\[([^[\]\n]+)\]\]/g, (_match, inner: string) => {
     const parts = inner.split('|');
     const filePath = parts[0].trim();
-    const widthRaw = parts[1]?.trim();
-    const widthAttr = widthRaw && /^\d+$/.test(widthRaw) ? ` width="${widthRaw}"` : '';
-    const src = `/api/attachment?path=${encodeURIComponent(filePath)}`;
-    return `<img src="${src}" alt="${escapeAttr(filePath)}"${widthAttr} data-attachment="${escapeAttr(filePath)}" loading="lazy" />`;
+    const sizeMatch = parts[1]?.trim().match(/^(\d+)(?:x(\d+))?$/);
+    const widthAttr = sizeMatch ? ` width="${sizeMatch[1]}"` : '';
+    const heightAttr = sizeMatch?.[2] ? ` height="${sizeMatch[2]}"` : '';
+    const resolvedPath = filePath.startsWith('.')
+      ? joinVaultPath(noteFolder, safeDecodeURIComponent(filePath))
+      : filePath;
+    const src = `/api/attachment?path=${encodeURIComponent(resolvedPath)}`;
+    const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
+    if (/\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(filePath)) {
+      return `<img src="${src}" alt="${escapeAttr(filePath)}"${widthAttr}${heightAttr} data-attachment="${escapeAttr(resolvedPath)}" loading="lazy" />`;
+    }
+    if (['mp4', 'webm', 'mov'].includes(ext)) {
+      return `<video controls preload="metadata" src="${src}"${widthAttr}${heightAttr} data-attachment="${escapeAttr(resolvedPath)}"></video>`;
+    }
+    if (['mp3', 'wav', 'ogg', 'm4a'].includes(ext)) {
+      return `<audio controls preload="metadata" src="${src}" data-attachment="${escapeAttr(resolvedPath)}"></audio>`;
+    }
+    if (ext === 'pdf') {
+      return `<a href="${src}" data-attachment="${escapeAttr(resolvedPath)}">${escapeHtml(filePath)}</a>`;
+    }
+    // Note embeds and anything else: render as a normal wikilink so it stays clickable.
+    const target = filePath.replace(/\.md$/i, '');
+    const resolved = resolveWikilink(target, notes);
+    const cls = resolved ? 'wikilink' : 'wikilink wikilink-missing';
+    const dataPath = resolved ? ` data-resolved="${escapeAttr(resolved)}"` : '';
+    return `<a href="#" class="${cls}" data-wikilink="${escapeAttr(target)}"${dataPath}>${escapeHtml(filePath)}</a>`;
   });
 
   // Standard Markdown relative images: ![alt](Attachments/photo.jpg)
+  // Relative paths resolve against the containing note's folder.
   body = body.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (match, alt: string, rawUrl: string) => {
     const trimmed = rawUrl.trim();
-    if (/^(https?:|data:|\/api\/)/i.test(trimmed)) {
+    if (isExternalUrl(trimmed)) {
       return match;
     }
-    const cleaned = trimmed.replace(/^\.\//, '');
-    const src = `/api/attachment?path=${encodeURIComponent(decodeURIComponent(cleaned))}`;
-    return `<img src="${src}" alt="${escapeAttr(alt)}" data-attachment="${escapeAttr(cleaned)}" loading="lazy" />`;
+    const resolvedPath = joinVaultPath(noteFolder, safeDecodeURIComponent(trimmed));
+    const src = `/api/attachment?path=${encodeURIComponent(resolvedPath)}`;
+    return `<img src="${src}" alt="${escapeAttr(alt)}" data-attachment="${escapeAttr(resolvedPath)}" loading="lazy" />`;
   });
+
+  // Protect standard Markdown links/autolinks so wikilink/tag preprocessing
+  // cannot rewrite their destinations (e.g. the `#tag` in `[x](#section)`).
+  body = body.replace(
+    /\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|<((?:https?|ftp):\/\/[^>\s]+)>/g,
+    stash,
+  );
 
   // Prevent standalone <img> HTML tags from swallowing the next non-blank line
   // as a CommonMark HTML block (e.g. a Markdown link caption right below an embed).
@@ -178,15 +240,20 @@ export function renderMarkdown(rawContent: string, notes: NoteSummary[]): string
     cb.setAttribute('data-task-index', String(index));
   });
 
-  // Wrap tables in a horizontally scrollable container
-  for (const table of Array.from(doc.querySelectorAll('table'))) {
+  // Wrap tables in a horizontally scrollable container and mark them for sorting
+  Array.from(doc.querySelectorAll('table')).forEach((table, tableIndex) => {
+    table.setAttribute('data-table-index', String(tableIndex));
+    Array.from(table.querySelectorAll('thead th')).forEach((th, colIndex) => {
+      th.setAttribute('data-col-index', String(colIndex));
+      th.setAttribute('title', i18n.t('tableEditor.sortColumnTooltip'));
+    });
     const parent = table.parentElement;
-    if (parent && parent.classList.contains('table-wrap')) continue;
+    if (parent && parent.classList.contains('table-wrap')) return;
     const wrap = doc.createElement('div');
     wrap.className = 'table-wrap';
     table.replaceWith(wrap);
     wrap.appendChild(table);
-  }
+  });
 
   // Open external links in new tab
   for (const a of Array.from(doc.querySelectorAll('a'))) {
@@ -206,6 +273,9 @@ export function renderMarkdown(rawContent: string, notes: NoteSummary[]): string
       'data-heading',
       'data-tag',
       'data-task-index',
+      'data-table-index',
+      'data-col-index',
+      'title',
       'checked',
     ],
     ADD_TAGS: ['button'],
@@ -218,15 +288,27 @@ export function renderMarkdown(rawContent: string, notes: NoteSummary[]): string
 export function toggleTaskCheckbox(content: string, targetIndex: number): string {
   let idx = 0;
   let inFence = false;
+  let inFrontmatter = false;
+  let frontmatterDone = false;
   const lines = content.split(/\r?\n/);
 
-  const updated = lines.map((line) => {
+  const updated = lines.map((line, lineIdx) => {
+    // YAML frontmatter at the very top never contains rendered tasks.
+    if (lineIdx === 0 && line.trim() === '---') {
+      inFrontmatter = true;
+      return line;
+    }
+    if (inFrontmatter && !frontmatterDone) {
+      if (line.trim() === '---' || line.trim() === '...') frontmatterDone = true;
+      return line;
+    }
     if (/^\s*(```|~~~)/.test(line)) {
       inFence = !inFence;
       return line;
     }
     if (inFence) return line;
-    const m = line.match(/^(\s*[-*+]\s+\[)([ xX])(\].*)$/);
+    // Tasks may live in blockquotes/callouts: `> - [ ] ...`
+    const m = line.match(/^(\s*(?:>\s*)?[-*+]\s+\[)([ xX])(\].*)$/);
     if (!m) return line;
     if (idx === targetIndex) {
       idx += 1;
