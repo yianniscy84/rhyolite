@@ -2,12 +2,23 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
-## [Unreleased]
+## [0.4.3] - 2027-01-01
 
 ### New Features
 - **Interactive Table Editor:** Markdown tables in Live Preview are now editable in place: click a cell to edit, use `Tab` and `Shift+Tab` to move between cells, press `Enter` to add a row, and press `Escape` to leave the table. Hover controls add, delete, or move rows and columns, set column alignment, format the table, or delete it. Click a column header in Live Preview or Preview to sort its rows (numeric-aware, toggling ascending and descending).
 - **Paste Spreadsheets & Tabular Data:** Paste CSV or TSV text directly into the editor to create a formatted Markdown table. The first row becomes the header, and pipe characters in cells are escaped.
 - **Table Toolbar & Auto-Format:** A table toolbar appears when the cursor is inside a table in source mode, with add row above/below, add column left/right, format table, and delete table actions. Tables are padded and aligned on save by default, and the open editor updates to show the same formatted table while keeping your cursor position and undo history; turn this off with the new **Auto-format tables on save** setting under **Settings > Editor**.
+- **Heading Shortcuts & Menu:** Press `Ctrl+Alt+1` through `Ctrl+Alt+6` for headings and `Ctrl+Alt+0` for normal text. The heading menu now includes H5 and H6, shows shortcut hints, and stays visible outside the toolbar.
+
+### Improvements
+- **Faster File Moves & Indexing:** Moving notes and folders in the sidebar is faster, and background index refreshes do less repeated work.
+
+### Fixes
+- **Editor Rendering Fixes:** Relative images now resolve from the note they are in, PDF/audio/video embeds and note embeds render properly instead of as broken images, standard links and callouts are formatted in Live Preview, clicking a wikilink no longer jumps away when you meant to edit it, and checkboxes inside quotes toggle the right task.
+- **Safer Autosave:** Edits are always saved to the note and vault they were typed in, even if you switch notes quickly, and a failed save now retries instead of dropping your latest changes. Notes with unusual image file names (such as `100%.jpg`) no longer break the preview.
+- **Live Disk Updates:** Notes created, edited, renamed, moved, or deleted outside Rhyolite (for example in your file manager, Obsidian, or Git) now appear in the app within a few seconds, with no manual reindex or page reload needed.
+- **Safer Vault Access:** Per-user vault folders are isolated and validated as a single vault folder under the vaults directory.
+- **UI Polish:** The rename dialog now starts with only the item name, and graph connections are easier to see with stronger contrast and thicker lines.
 
 ## [0.4.2] - 2027-01-01
 
@@ -20,9 +31,6 @@ All notable updates and improvements to Rhyolite are listed here.
 - **Maintenance & Trash Improvements:** Create missing notes directly from broken links in the consistency scan, and clean up old trash items by age with a preview and one-step confirmation under **Settings > Trash**.
 
 ### Fixes
-- **Editor Rendering Fixes:** Relative images now resolve from the note they are in, PDF/audio/video embeds and note embeds render properly instead of as broken images, standard links and callouts are formatted in Live Preview, clicking a wikilink no longer jumps away when you meant to edit it, and checkboxes inside quotes toggle the right task.
-- **Safer Autosave:** Edits are always saved to the note and vault they were typed in, even if you switch notes quickly, and a failed save now retries instead of dropping your latest changes. Notes with unusual image file names (such as `100%.jpg`) no longer break the preview.
-- **Live Disk Updates:** Notes created, edited, renamed, moved, or deleted outside Rhyolite (for example in your file manager, Obsidian, or Git) now appear in the app within a few seconds, with no manual reindex or page reload needed.
 - **Template Orphans:** Notes inside the configured templates folder are no longer counted as orphans in the consistency scan.
 - **Correct Trash Deletion Date:** Items moved to the trash now record the day they were deleted rather than the file's last edit time.
 - **Complete Translations:** Moved remaining hardcoded UI messages into English and Greek translations.
