@@ -62,6 +62,14 @@ describe('EditorToolbar', () => {
     const item = screen.getByRole('button', { name: /Heading 2/ });
     const menu = item.closest('div');
     expect(menu).toHaveClass('fixed');
+    expect(item).toHaveTextContent('Ctrl+Alt+2');
+    expect(item).toHaveAttribute('aria-keyshortcuts', 'Control+Alt+2');
+    expect(screen.getByRole('button', { name: /Heading 1/ })).toHaveTextContent('Ctrl+Alt+1');
+    expect(screen.getByRole('button', { name: /Heading 3/ })).toHaveTextContent('Ctrl+Alt+3');
+    expect(screen.getByRole('button', { name: /Heading 4/ })).toHaveTextContent('Ctrl+Alt+4');
+    const normal = screen.getByRole('button', { name: /Normal text/ });
+    expect(normal).toHaveTextContent('Ctrl+Alt+0');
+    expect(normal).toHaveAttribute('aria-keyshortcuts', 'Control+Alt+0');
     fireEvent.click(item);
     expect(onHeading).toHaveBeenCalledWith(2);
   });

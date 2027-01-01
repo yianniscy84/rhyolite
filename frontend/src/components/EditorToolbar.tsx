@@ -171,7 +171,7 @@ export function EditorToolbar({
             aria-label={t('toolbar.heading')}
             aria-expanded={openMenu === 'heading'}
             className={`${btnClass(active.headingLevel > 0)} gap-0.5 px-1.5`}
-            onClick={(e) => toggleMenu('heading', e.currentTarget, 150)}
+            onClick={(e) => toggleMenu('heading', e.currentTarget, 232)}
           >
             {active.headingLevel > 0 ? (
               <span className="text-[11px] font-bold">H{active.headingLevel}</span>
@@ -182,7 +182,7 @@ export function EditorToolbar({
           </button>
           {openMenu === 'heading' && (
             <div
-              className="fixed z-40 w-36 rounded-lg border p-1 shadow-xl"
+              className="fixed z-40 w-56 rounded-lg border p-1 shadow-xl"
               style={{
                 left: menuPos.left,
                 top: menuPos.top,
@@ -195,6 +195,7 @@ export function EditorToolbar({
                 <button
                   key={lvl}
                   type="button"
+                  aria-keyshortcuts={`Control+Alt+${lvl}`}
                   className={menuItemClass}
                   style={{
                     color: active.headingLevel === lvl ? 'var(--accent)' : undefined,
@@ -206,10 +207,18 @@ export function EditorToolbar({
                 >
                   <span className="w-5 font-mono text-[11px] font-bold">H{lvl}</span>
                   <span>{t('toolbar.headingLevel', { level: lvl })}</span>
+                  <kbd
+                    aria-hidden="true"
+                    className="ml-auto shrink-0 font-mono text-[10px] whitespace-nowrap"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Ctrl+Alt+{lvl}
+                  </kbd>
                 </button>
               ))}
               <button
                 type="button"
+                aria-keyshortcuts="Control+Alt+0"
                 className={menuItemClass}
                 onClick={() => {
                   onHeading(0);
@@ -218,6 +227,13 @@ export function EditorToolbar({
               >
                 <span className="w-5 font-mono text-[11px]">P</span>
                 <span>{t('toolbar.normalText')}</span>
+                <kbd
+                  aria-hidden="true"
+                  className="ml-auto shrink-0 font-mono text-[10px] whitespace-nowrap"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Ctrl+Alt+0
+                </kbd>
               </button>
             </div>
           )}
