@@ -245,8 +245,8 @@ export function GraphView({ activePath, onSelectNote, theme }: GraphViewProps) {
     const resolvedEdges = linkForce.links() as SimEdge[];
     const isDark = theme === 'dark';
     const colors = {
-      edge: isDark ? 'rgba(148, 163, 184, 0.11)' : 'rgba(71, 85, 105, 0.11)',
-      edgeHover: isDark ? 'rgba(165, 180, 252, 0.85)' : 'rgba(79, 70, 229, 0.82)',
+      edge: isDark ? 'rgba(148, 163, 184, 0.42)' : 'rgba(71, 85, 105, 0.4)',
+      edgeHover: isDark ? 'rgba(165, 180, 252, 0.95)' : 'rgba(79, 70, 229, 0.9)',
       ring: isDark ? '#0C0D12' : '#F8F9FB',
       label: isDark ? '#E8EAF2' : '#0F172A',
       labelBg: isDark ? 'rgba(12, 13, 18, 0.72)' : 'rgba(248, 249, 251, 0.82)',
@@ -271,7 +271,7 @@ export function GraphView({ activePath, onSelectNote, theme }: GraphViewProps) {
 
       const activeGroup = selectedGroup;
 
-      // Edges: ultra-quiet at rest, sharp on hover
+      // Edges: clearly visible at rest, stronger on hover
       for (const e of resolvedEdges) {
         const isHoveredEdge =
           hovered !== null && (e.source.id === hovered.id || e.target.id === hovered.id);
@@ -285,7 +285,7 @@ export function GraphView({ activePath, onSelectNote, theme }: GraphViewProps) {
         ctx.moveTo(e.source.x, e.source.y);
         ctx.lineTo(e.target.x, e.target.y);
         ctx.strokeStyle = isHoveredEdge ? colors.edgeHover : colors.edge;
-        ctx.lineWidth = isHoveredEdge ? 1.5 / zoom : 0.7 / zoom;
+        ctx.lineWidth = (isHoveredEdge ? 2.1 : 1.15) / zoom;
         ctx.stroke();
       }
 
