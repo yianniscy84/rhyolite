@@ -11,8 +11,9 @@ This document consolidates the audit findings from the read-only code review acr
 **Last checked:** 2027-01-01 against `feat/v0.4.2`.
 
 **Status summary:**
-- Fixed: all items 1 through 14 and the disk update lag mitigation.
+- Fixed: all items 1 through 14, the disk update lag mitigation, the move/rename lag fixes, and the follow-up indexer, watcher, and refresh fixes.
 - Still open: CI gates so release tags cannot bypass tests/build (follow-up 7).
+- Known limits: the watcher still polls every 2 seconds, external folder and attachment changes still trigger one background full reindex, and the move fixes have no timing benchmark.
 
 ---
 
@@ -112,8 +113,30 @@ This document consolidates the audit findings from the read-only code review acr
 - UI doesn't poll for external changes.
 
 ### Mitigation implemented
-- Backend: `PollingObserver` in `backend/app/main.py:339-374` + `/api/vault-version` at `backend/app/main.py:661`.
-- Frontend: polls the fingerprint (`frontend/src/App.tsx:522-549`) and refreshes tree/notes/tags/tasks when the signature changes.
+- Backend: `PollingObserver` was added first, then replaced by the custom `_ScandirPoller` in `backend/app/main.py` (`_start_watcher`). It reads vault progress with `os.scandir` every 2 seconds, skips hidden and ignored folders, and sends changed notes to `VaultIndex.apply_external_changes()`. Full reindex runs only for folder or attachment events.
+- Backend: `/api/vault-version` returns `VaultIndex.signature()`. The signature uses note and attachment counts, total size, total mtime, and a path fingerprint (`_paths_signature`), not the reindex timestamp.
+- Frontend: polls the signature in `frontend/src/App.tsx` and refreshes tree, notes, tags, and tasks when it changes. `refreshVault()` stores the signature it reads, so an app change does not cause a second refresh on the next poll.
+
+---
+
+## Move and rename lag: root causes and fixes
+
+Branch `audit/move-performance` (commit `2139928`, merged in `348fb2f`):
+- Backend `rename_item` called full `VaultIndex.reindex()` after every move or rename. It now calls `VaultIndex.move_path()`, which updates note, attachment, and folder paths in memory and rebuilds relations once.
+- `VaultIndex.rewrite_wikilinks()` held the index lock during disk writes. It now finds changed notes under the lock, writes files outside the lock, then refreshes those records.
+- The file watcher called full `reindex()` for every changed Markdown file, including the app's own writes. It now sends Markdown file changes to `apply_external_changes()`.
+- `FileTree` rerendered the whole tree on every `dragover` event because the drag pill position was React state. It now updates the pill position through refs and changes state only when the target folder changes.
+
+Branch `perf/indexer-watcher-followups` (commit `c82c908`, merged in `9678be4`):
+- Folder moves now rewrite folder-qualified wikilinks (`[[OldFolder/Note]]` to `[[NewFolder/Note]]`) through `VaultIndex.rewrite_wikilinks_for_folder()`. The rewrite runs before the disk rename so moved notes can still be read.
+- `create_folder` and `delete_folder` no longer call full `reindex()`. They use `VaultIndex.add_folder()` and `VaultIndex.remove_path()`.
+- Note create, save, and delete now update only that note's relations through `_remove_note_relations()`, `_add_note_relations()`, and `_refresh_unresolved_links()`. Autosave no longer rebuilds all relations across the vault.
+- The watcher now uses the custom `_ScandirPoller` instead of watchdog `PollingObserver`, so it skips ignored folders and avoids a separate stat call per file on Docker Desktop bind mounts.
+- Duplicate refresh after a move is removed: the vault signature no longer includes the reindex timestamp, and `refreshVault()` syncs the stored signature.
+
+Tests added:
+- `backend/tests/test_rhyolite.py`: `test_move_path_and_external_changes_without_full_reindex` and `test_folder_move_rewrites_folder_wikilinks_and_tree_without_reindex`.
+- Existing API and frontend tests cover note moves, folder actions, watcher-visible index updates through the API, and file tree drag behavior.
 
 ---
 
@@ -126,6 +149,8 @@ This document consolidates the audit findings from the read-only code review acr
 - **Commit `6bde793`:** graph edge contrast and line width raised for dark and light themes.
 - **Branch `fix/editor-rendering-audit`:** Live Preview decoration drop reporting and tests.
 - **Branch `fix/backend-auth-vault-hardening`:** audit items 4, 5, 7, 8, and 9 (corrupt auth store fail-closed backup, token epoch revocation, single-vault access enforcement, admin-only vault creation/import-as-new, atomic zip import).
+- **Branch `audit/move-performance` (commit `2139928`, merge `348fb2f`):** incremental move index, unlocked wikilink writes, incremental watcher file handling, and drag pill ref updates.
+- **Branch `perf/indexer-watcher-followups` (commit `c82c908`, merge `9678be4`):** folder wikilink rewrites, incremental folder create/delete, incremental note relations, custom scandir watcher, path-sensitive signature, and refresh signature sync.
 
 ---
 
@@ -138,3 +163,8 @@ This document consolidates the audit findings from the read-only code review acr
 5. **Done:** Enforce access checks in single-vault mode (item 7).
 6. **Done:** Editor regression tests. `frontend/src/utils/markdown.test.ts` covers Preview rendering; `frontend/src/components/livePreview.test.ts` covers Live Preview decorations, nested Markdown, and task checkboxes (item 11).
 7. **Open:** Add CI gates so release tags cannot bypass tests/build.
+8. **Done:** Fix move and rename lag (`audit/move-performance`, commit `2139928`).
+9. **Done:** Fix folder wikilink rewrites on folder moves, incremental folder create/delete, incremental note saves, watcher polling cost, and duplicate refresh (`perf/indexer-watcher-followups`, commit `c82c908`).
+10. **Open:** Measure move and save time on a large vault with a repeatable benchmark.
+11. **Open:** Add automated tests for the watcher loop (`_ScandirPoller`) and a browser-level test for file drag feedback. Current tests cover the indexer methods and file tree component, not the live watcher thread.
+12. **Open:** External folder and attachment changes still trigger one background full reindex. Link rewrite on a folder move scans every note, and the watcher still polls every 2 seconds. These costs are lower than before but grow with vault size.
