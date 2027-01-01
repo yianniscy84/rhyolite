@@ -24,7 +24,7 @@ import { tags as t } from '@lezer/highlight';
 import type { NoteSummary } from '../types';
 import { TREE_DRAG_TYPE, treeDropLink } from '../utils/dropLink';
 import { EditorToolbar, type ActiveFormatState } from './EditorToolbar';
-import { livePreviewPlugin } from './livePreview';
+import { createLivePreviewPlugin } from './livePreview';
 
 
 const rhyoliteHighlight = HighlightStyle.define([
@@ -429,7 +429,9 @@ export function MarkdownEditor({
           const target = event.target as HTMLElement | null;
           const linkEl = target?.closest('.cm-lp-wikilink') as HTMLElement | null;
           const wikiTarget = linkEl?.dataset.wikilink;
-          if (wikiTarget && onOpenLinkRef.current && (event.metaKey || event.ctrlKey || readOnly || !event.shiftKey)) {
+          // Plain click places the caret (activating the line); only
+          // Ctrl/Cmd-click (or any click in read-only mode) follows wikilinks.
+          if (wikiTarget && onOpenLinkRef.current && (event.metaKey || event.ctrlKey || readOnly)) {
             onOpenLinkRef.current(wikiTarget);
             return true;
           }
@@ -504,7 +506,10 @@ export function MarkdownEditor({
       extensions.push(cmLineNumbers());
     }
     if (livePreview) {
-      extensions.push(livePreviewPlugin);
+      const noteFolder = notePath?.includes('/')
+        ? notePath.slice(0, notePath.lastIndexOf('/'))
+        : '';
+      extensions.push(createLivePreviewPlugin(noteFolder));
     }
 
     const state = EditorState.create({

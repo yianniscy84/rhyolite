@@ -36,6 +36,7 @@ interface MarkdownPreviewProps {
   content: string;
   frontmatter: Record<string, unknown>;
   notes: NoteSummary[];
+  notePath?: string;
   theme?: 'dark' | 'light';
   readOnly?: boolean;
   onOpenWikilink: (target: string, resolvedPath?: string, heading?: string) => void;
@@ -119,6 +120,7 @@ export function MarkdownPreview({
   content,
   frontmatter,
   notes,
+  notePath,
   theme = 'dark',
   readOnly = false,
   onOpenWikilink,
@@ -133,9 +135,12 @@ export function MarkdownPreview({
   const diagramMapRef = useRef<Map<string, DiagramLightboxData>>(new Map());
   const [propsOpen, setPropsOpen] = useState(false);
   const deferredContent = useDeferredValue(content);
+  const noteFolder = notePath?.includes('/')
+    ? notePath.slice(0, notePath.lastIndexOf('/'))
+    : '';
   const html = useMemo(() => {
     try {
-      return renderMarkdown(deferredContent, notes);
+      return renderMarkdown(deferredContent, notes, noteFolder);
     } catch {
       const escaped = deferredContent
         .replace(/&/g, '&amp;')
@@ -143,7 +148,7 @@ export function MarkdownPreview({
         .replace(/>/g, '&gt;');
       return `<pre>${escaped}</pre>`;
     }
-  }, [deferredContent, notes]);
+  }, [deferredContent, notes, noteFolder]);
   const fmEntries = Object.entries(frontmatter ?? {});
 
   // Lazy-load Mermaid and KaTeX only when the note contains diagrams or math

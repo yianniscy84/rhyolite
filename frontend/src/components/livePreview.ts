@@ -7,6 +7,7 @@ import {
   type ViewUpdate,
   WidgetType,
 } from '@codemirror/view';
+import { isExternalUrl, joinVaultPath, safeDecodeURIComponent } from '../utils/markdown';
 
 class CheckboxWidget extends WidgetType {
   constructor(
@@ -170,6 +171,7 @@ const italicMark = Decoration.mark({ class: 'cm-lp-italic' });
 const strikeMark = Decoration.mark({ class: 'cm-lp-strike' });
 const codeMark = Decoration.mark({ class: 'cm-lp-code' });
 const tagMark = Decoration.mark({ class: 'cm-lp-tag' });
+const calloutMark = Decoration.mark({ class: 'cm-lp-callout' });
 
 const codeBlockLineDeco = Decoration.line({ class: 'cm-lp-codeblock' });
 const codeBlockStartDeco = Decoration.line({ class: 'cm-lp-codeblock cm-lp-codeblock-start' });
@@ -191,7 +193,7 @@ function getActiveLines(view: EditorView): Set<number> {
   return active;
 }
 
-function buildDecorations(view: EditorView): DecorationSet {
+function buildDecorations(view: EditorView, noteFolder = ''): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const doc = view.state.doc;
   const activeLines = getActiveLines(view);
@@ -199,7 +201,7 @@ function buildDecorations(view: EditorView): DecorationSet {
   // Detect YAML frontmatter range at top of document
   let frontmatterEndLine = 0;
   if (doc.lines >= 2 && doc.line(1).text.trim() === '---') {
-    for (let ln = 2; ln <= Math.min(doc.lines, 80); ln += 1) {
+    for (let ln = 2; ln <= Math.min(doc.lines, 500); ln += 1) {
       if (doc.line(ln).text.trim() === '---') {
         frontmatterEndLine = ln;
         break;
@@ -212,7 +214,7 @@ function buildDecorations(view: EditorView): DecorationSet {
     collected.push({ from, to, deco });
   };
 
-  let inFence = false;
+  let fenceMarker: string | null = null;
 
   for (let ln = 1; ln <= doc.lines; ln += 1) {
     const line = doc.line(ln);
@@ -220,17 +222,27 @@ function buildDecorations(view: EditorView): DecorationSet {
 
     if (ln <= frontmatterEndLine) continue;
 
-    if (/^\s*(```|~~~)/.test(text)) {
-      if (!inFence) {
-        inFence = true;
+    // Fences close only on the same marker character with at least the
+    // opening length, so a ```` fence may contain ``` lines (and vice versa).
+    const fenceMatch = text.match(/^\s*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      if (!fenceMarker) {
+        fenceMarker = marker;
         push(line.from, line.from, codeBlockStartDeco);
-      } else {
-        inFence = false;
+      } else if (
+        marker[0] === fenceMarker[0] &&
+        marker.length >= fenceMarker.length &&
+        text.trim() === marker
+      ) {
+        fenceMarker = null;
         push(line.from, line.from, codeBlockEndDeco);
+      } else if (fenceMarker) {
+        push(line.from, line.from, codeBlockLineDeco);
       }
       continue;
     }
-    if (inFence) {
+    if (fenceMarker) {
       push(line.from, line.from, codeBlockLineDeco);
       continue;
     }
@@ -294,10 +306,13 @@ function buildDecorations(view: EditorView): DecorationSet {
       const end = start + em[0].length;
       const parts = em[1].split('|');
       const filePath = parts[0].trim();
-      const widthRaw = parts[1]?.trim();
-      const width = widthRaw && /^\d+$/.test(widthRaw) ? widthRaw : undefined;
+      const sizeMatch = parts[1]?.trim().match(/^(\d+)(?:x(\d+))?$/);
+      const width = sizeMatch ? sizeMatch[1] : undefined;
       if (/\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(filePath)) {
-        const src = `/api/attachment?path=${encodeURIComponent(filePath)}`;
+        const resolvedPath = filePath.startsWith('.')
+          ? joinVaultPath(noteFolder, safeDecodeURIComponent(filePath))
+          : filePath;
+        const src = `/api/attachment?path=${encodeURIComponent(resolvedPath)}`;
         push(
           start,
           end,
@@ -315,9 +330,11 @@ function buildDecorations(view: EditorView): DecorationSet {
       const end = start + mm[0].length;
       const alt = mm[1];
       const rawUrl = mm[2].trim();
-      const src = /^(https?:|data:|\/api\/)/i.test(rawUrl)
+      const src = isExternalUrl(rawUrl)
         ? rawUrl
-        : `/api/attachment?path=${encodeURIComponent(rawUrl.replace(/^\.\//, ''))}`;
+        : `/api/attachment?path=${encodeURIComponent(
+            joinVaultPath(noteFolder, safeDecodeURIComponent(rawUrl)),
+          )}`;
       push(start, end, Decoration.replace({ widget: new ImageWidget(src, alt, start, end) }));
     }
 
@@ -345,6 +362,32 @@ function buildDecorations(view: EditorView): DecorationSet {
         }),
       );
       push(labelEnd, end, hideDecoration);
+    }
+
+    // Standard Markdown links: [label](url) — show the label, hide the syntax.
+    const mdLinkRe = /(?<!!)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+    let lm: RegExpExecArray | null;
+    while ((lm = mdLinkRe.exec(text)) !== null) {
+      const start = line.from + lm.index;
+      if (insideCode(start)) continue;
+      const end = start + lm[0].length;
+      const labelStart = start + 1;
+      const labelEnd = labelStart + lm[1].length;
+      push(start, labelStart, hideDecoration);
+      push(
+        labelStart,
+        labelEnd,
+        Decoration.mark({
+          class: 'cm-lp-link',
+          attributes: { title: lm[2] },
+        }),
+      );
+      push(labelEnd, end, hideDecoration);
+    }
+
+    // Obsidian callout marker line: > [!note] Title
+    if (/^\s*>\s*\[![A-Za-z][A-Za-z0-9_-]*\]/.test(text)) {
+      push(line.from, line.to, calloutMark);
     }
 
     // Bold: **text**
@@ -378,6 +421,29 @@ function buildDecorations(view: EditorView): DecorationSet {
       const start = line.from + im.index;
       if (insideCode(start)) continue;
       const end = start + im[0].length;
+      push(start, start + 1, hideDecoration);
+      push(start + 1, end - 1, italicMark);
+      push(end - 1, end, hideDecoration);
+    }
+
+    // Bold/italic with underscores: __text__ / _text_ (not inside words like snake_case)
+    const boldUnderscoreRe = /__([^_\n]+?)__/g;
+    let bum: RegExpExecArray | null;
+    while ((bum = boldUnderscoreRe.exec(text)) !== null) {
+      const start = line.from + bum.index;
+      if (insideCode(start)) continue;
+      const end = start + bum[0].length;
+      push(start, start + 2, hideDecoration);
+      push(start + 2, end - 2, boldMark);
+      push(end - 2, end, hideDecoration);
+    }
+
+    const italicUnderscoreRe = /(?<![A-Za-z0-9_])_([^_\n]+?)_(?![A-Za-z0-9_])/g;
+    let ium: RegExpExecArray | null;
+    while ((ium = italicUnderscoreRe.exec(text)) !== null) {
+      const start = line.from + ium.index;
+      if (insideCode(start)) continue;
+      const end = start + ium[0].length;
       push(start, start + 1, hideDecoration);
       push(start + 1, end - 1, italicMark);
       push(end - 1, end, hideDecoration);
@@ -421,21 +487,25 @@ function buildDecorations(view: EditorView): DecorationSet {
   return builder.finish();
 }
 
-export const livePreviewPlugin = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
+export function createLivePreviewPlugin(noteFolder = '') {
+  return ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
 
-    constructor(view: EditorView) {
-      this.decorations = buildDecorations(view);
-    }
-
-    update(update: ViewUpdate) {
-      if (update.docChanged || update.selectionSet || update.viewportChanged) {
-        this.decorations = buildDecorations(update.view);
+      constructor(view: EditorView) {
+        this.decorations = buildDecorations(view, noteFolder);
       }
-    }
-  },
-  {
-    decorations: (v) => v.decorations,
-  },
-);
+
+      update(update: ViewUpdate) {
+        if (update.docChanged || update.selectionSet || update.viewportChanged) {
+          this.decorations = buildDecorations(update.view, noteFolder);
+        }
+      }
+    },
+    {
+      decorations: (v) => v.decorations,
+    },
+  );
+}
+
+export const livePreviewPlugin = createLivePreviewPlugin();
