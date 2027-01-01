@@ -262,11 +262,34 @@ export default function App() {
   const latestPathRef = useRef<string | null>(null);
   const latestMtimeRef = useRef<number | undefined>(undefined);
   const saveInFlightRef = useRef(false);
-  const pendingSaveRef = useRef<{ path: string; content: string; force: boolean } | null>(null);
+  // A queued save carries its own path/vault/mtime so it can never be
+  // retargeted at whatever note or vault happens to be open when it fires.
+  const pendingSaveRef = useRef<{
+    path: string;
+    content: string;
+    force: boolean;
+    mtime?: number;
+    vault: string;
+  } | null>(null);
+  const flushSaveRef =
+    useRef<
+      (
+        pathOverride?: string,
+        contentOverride?: string,
+        force?: boolean,
+        mtimeOverride?: number,
+        vaultOverride?: string,
+      ) => Promise<void>
+    | null>(null);
+  const mtimesRef = useRef(new Map<string, number | undefined>());
+  const mtimeKey = (vault: string, path: string) => `${vault}\u0000${path}`;
 
   latestDraftRef.current = draft;
   latestPathRef.current = activeNote?.path ?? null;
   latestMtimeRef.current = activeNote?.mtime;
+  if (activeNote?.path) {
+    mtimesRef.current.set(mtimeKey(activeVaultRef.current, activeNote.path), activeNote.mtime);
+  }
 
   // Apply language preference and sync <html lang>
   useEffect(() => {
@@ -559,6 +582,24 @@ export default function App() {
 
   const openNote = useCallback(
     async (path: string, pushHistory = true) => {
+      // Flush any scheduled autosave for the note being left, addressed to
+      // that note's own path/vault/mtime, before switching context.
+      const prevPath = latestPathRef.current;
+      if (
+        prevPath &&
+        prevPath !== path &&
+        (pendingSaveRef.current || saveTimerRef.current !== null)
+      ) {
+        const pending = pendingSaveRef.current;
+        const prevContent =
+          pending?.path === prevPath ? pending.content : latestDraftRef.current;
+        await flushSaveRef.current?.(
+          prevPath,
+          prevContent,
+          false,
+          pending?.path === prevPath ? pending.mtime : undefined,
+        );
+      }
       try {
         setStatusError(null);
         setConflict(null);
@@ -599,10 +640,35 @@ export default function App() {
   }, [openNote]);
 
   const flushSave = useCallback(
-    async (pathOverride?: string, contentOverride?: string, force = false) => {
+    async (
+      pathOverride?: string,
+      contentOverride?: string,
+      force = false,
+      mtimeOverride?: number,
+      vaultOverride?: string,
+    ) => {
       const targetPath = pathOverride ?? latestPathRef.current;
       const content = contentOverride ?? latestDraftRef.current;
       if (!targetPath) return;
+      const targetVault = vaultOverride ?? activeVaultRef.current;
+      const capturedMtime = force
+        ? undefined
+        : (mtimeOverride ??
+          mtimesRef.current.get(mtimeKey(targetVault, targetPath)) ??
+          (targetPath === latestPathRef.current ? latestMtimeRef.current : undefined));
+
+      // The API saves into the server's active vault only. Never retarget a
+      // queued save at a different vault than the one it was captured in.
+      if (activeVaultRef.current && targetVault && targetVault !== activeVaultRef.current) {
+        pendingSaveRef.current = {
+          path: targetPath,
+          content,
+          force,
+          mtime: capturedMtime,
+          vault: targetVault,
+        };
+        return;
+      }
 
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
@@ -610,25 +676,34 @@ export default function App() {
       }
 
       if (saveInFlightRef.current) {
-        pendingSaveRef.current = { path: targetPath, content, force };
+        pendingSaveRef.current = {
+          path: targetPath,
+          content,
+          force,
+          mtime: capturedMtime,
+          vault: targetVault,
+        };
         return;
       }
 
       saveInFlightRef.current = true;
       setSaveState('saving');
+      let nextPath = targetPath;
+      let nextContent = content;
+      let nextForce = force;
+      let nextMtime = capturedMtime;
+      let nextVault = targetVault;
       try {
-        let nextPath = targetPath;
-        let nextContent = content;
-        let nextForce = force;
         let anySaved = false;
 
         while (true) {
           const saved = await api.saveNote(
             nextPath,
             nextContent,
-            nextForce ? undefined : latestMtimeRef.current,
+            nextForce ? undefined : nextMtime,
           );
           anySaved = true;
+          mtimesRef.current.set(mtimeKey(nextVault, nextPath), saved.mtime);
           if (latestPathRef.current === nextPath) {
             latestMtimeRef.current = saved.mtime;
             setActiveNote((prev) =>
@@ -649,9 +724,15 @@ export default function App() {
             }
             break;
           }
+          // A just-saved file's fresh mtime supersedes the queued snapshot's.
+          nextMtime =
+            queued.path === nextPath && queued.vault === nextVault
+              ? saved.mtime
+              : queued.mtime;
           nextPath = queued.path;
           nextContent = queued.content;
           nextForce = queued.force;
+          nextVault = queued.vault;
         }
 
         if (anySaved) {
@@ -659,11 +740,22 @@ export default function App() {
           if (sidebarTab === 'tasks') void refreshTasks();
         }
       } catch (err) {
-        pendingSaveRef.current = null;
+        // Preserve the newest unsaved content instead of discarding it: keep
+        // whatever was queued during the failed attempt, or re-queue the
+        // failed save itself, and retry shortly (conflicts need the user).
+        const queued = pendingSaveRef.current;
+        pendingSaveRef.current =
+          queued ?? {
+            path: nextPath,
+            content: nextContent,
+            force: nextForce,
+            mtime: nextMtime,
+            vault: nextVault,
+          };
         if (err instanceof ConflictError) {
           setSaveState('error');
           setConflict({
-            path: targetPath,
+            path: nextPath,
             currentMtime: err.currentMtime,
             currentContent: err.currentContent,
           });
@@ -671,12 +763,22 @@ export default function App() {
         }
         setSaveState('error');
         setStatusError(err instanceof Error ? err.message : t('errors.saveNote'));
+        if (saveTimerRef.current !== null) {
+          window.clearTimeout(saveTimerRef.current);
+        }
+        saveTimerRef.current = window.setTimeout(() => {
+          const pending = pendingSaveRef.current;
+          if (pending) {
+            void flushSave(pending.path, pending.content, pending.force, pending.mtime, pending.vault);
+          }
+        }, 3000);
       } finally {
         saveInFlightRef.current = false;
       }
     },
     [refreshTasks, refreshVault, sidebarTab],
   );
+  flushSaveRef.current = flushSave;
 
   // Check auth status on mount and register 401 handler
   useEffect(() => {
@@ -905,8 +1007,13 @@ export default function App() {
         window.clearTimeout(saveTimerRef.current);
       }
       if (settings.autoSaveMs > 0) {
+        // Capture the destination identity now; by fire time the user may
+        // have opened a different note or vault.
+        const scheduledPath = latestPathRef.current ?? undefined;
+        const scheduledVault = activeVaultRef.current;
+        const scheduledMtime = latestMtimeRef.current;
         saveTimerRef.current = window.setTimeout(() => {
-          void flushSave(undefined, next);
+          void flushSave(scheduledPath, next, false, scheduledMtime, scheduledVault);
         }, settings.autoSaveMs);
       }
     },
@@ -1538,6 +1645,18 @@ export default function App() {
 
   const handleSelectVault = useCallback(
     async (name: string) => {
+      // Save pending edits into the vault being left before switching the
+      // server-side active vault; a queued save cannot cross vaults.
+      const prevPath = latestPathRef.current;
+      if (prevPath && (pendingSaveRef.current || saveTimerRef.current !== null)) {
+        const pending = pendingSaveRef.current;
+        await flushSave(
+          prevPath,
+          pending?.path === prevPath ? pending.content : latestDraftRef.current,
+          false,
+          pending?.path === prevPath ? pending.mtime : undefined,
+        );
+      }
       try {
         await api.selectVault(name);
         setActiveNote(null);
@@ -1574,7 +1693,7 @@ export default function App() {
         setStatusError(err instanceof Error ? err.message : t('errors.switchVault'));
       }
     },
-    [notify, openNote, refreshTasks, refreshVault, showCompletedTasks, sidebarTab, syncUrl],
+    [flushSave, notify, openNote, refreshTasks, refreshVault, showCompletedTasks, sidebarTab, syncUrl],
   );
 
   const handleCreateVault = useCallback(() => {

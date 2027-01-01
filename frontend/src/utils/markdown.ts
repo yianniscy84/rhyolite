@@ -23,6 +23,14 @@ function escapeAttr(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
+export function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -89,7 +97,7 @@ export function renderMarkdown(rawContent: string, notes: NoteSummary[]): string
       return match;
     }
     const cleaned = trimmed.replace(/^\.\//, '');
-    const src = `/api/attachment?path=${encodeURIComponent(decodeURIComponent(cleaned))}`;
+    const src = `/api/attachment?path=${encodeURIComponent(safeDecodeURIComponent(cleaned))}`;
     return `<img src="${src}" alt="${escapeAttr(alt)}" data-attachment="${escapeAttr(cleaned)}" loading="lazy" />`;
   });
 

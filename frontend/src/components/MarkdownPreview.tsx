@@ -133,7 +133,17 @@ export function MarkdownPreview({
   const diagramMapRef = useRef<Map<string, DiagramLightboxData>>(new Map());
   const [propsOpen, setPropsOpen] = useState(false);
   const deferredContent = useDeferredValue(content);
-  const html = useMemo(() => renderMarkdown(deferredContent, notes), [deferredContent, notes]);
+  const html = useMemo(() => {
+    try {
+      return renderMarkdown(deferredContent, notes);
+    } catch {
+      const escaped = deferredContent
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      return `<pre>${escaped}</pre>`;
+    }
+  }, [deferredContent, notes]);
   const fmEntries = Object.entries(frontmatter ?? {});
 
   // Lazy-load Mermaid and KaTeX only when the note contains diagrams or math

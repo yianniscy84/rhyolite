@@ -34,6 +34,12 @@ describe('renderMarkdown', () => {
     expect(html).toContain('alt="Sample"');
   });
 
+  it('does not crash on malformed percent-encoding in image paths', () => {
+    expect(() => renderMarkdown('![x](100%.jpg)', NOTES)).not.toThrow();
+    const html = renderMarkdown('![x](100%.jpg)', NOTES);
+    expect(html).toContain('src="/api/attachment?path=100%25.jpg"');
+  });
+
   it('keeps external image URLs untouched', () => {
     const html = renderMarkdown('![Remote](https://example.com/a.jpg)', NOTES);
     expect(html).toContain('src="https://example.com/a.jpg"');
