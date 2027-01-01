@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { SUPPORTED_LANGUAGES } from '../i18n';
-import type { AuthRole, AuthStatus, TemplateItem } from '../types';
+import type { AuthRole, AuthStatus, TemplateItem, VaultItem } from '../types';
 import {
   THEME_PALETTES,
   resolveTheme,
@@ -65,6 +65,9 @@ interface SettingsModalProps {
   settings: RhyoliteSettings;
   noteCount: number;
   templates: TemplateItem[];
+  activeVault: string;
+  vaults: VaultItem[];
+  multiVault: boolean;
   authUser: string | null;
   authRole: AuthRole | null;
   authEnabled: boolean;
@@ -73,8 +76,14 @@ interface SettingsModalProps {
   reindexing: boolean;
   onClose: () => void;
   onUpdate: (patch: Partial<RhyoliteSettings>) => void;
-  onReset: () => void;
+  onReset: (scope?: 'device' | 'vault') => void;
   onReindex: () => void;
+  onSelectVault: (name: string) => void;
+  onCreateVault: () => void;
+  onRenameVault: (name: string) => void;
+  onCloseVault: (name: string) => void;
+  onOpenVaultFolder: () => void;
+  onDeleteVault: (name: string) => void;
   onAuthChange: (status: AuthStatus) => void;
   onOpenNote?: (path: string) => void;
   initialTab?: SettingsTab;
@@ -93,12 +102,15 @@ const SHORTCUTS: Array<{ keys: string; descKey: string }> = [
 ];
 
 const DEVICE_TABS = new Set<SettingsTab>(['appearance', 'shortcuts']);
+const VAULT_RESET_TABS = new Set<SettingsTab>(['vault', 'editor', 'notesFiles', 'fileTree']);
 
 export function SettingsModal({
   open,
   settings,
-  noteCount,
   templates,
+  activeVault,
+  vaults,
+  multiVault,
   authUser,
   authRole,
   authEnabled,
@@ -109,16 +121,30 @@ export function SettingsModal({
   onUpdate,
   onReset,
   onReindex,
+  onSelectVault,
+  onCreateVault,
+  onRenameVault,
+  onCloseVault,
+  onOpenVaultFolder,
+  onDeleteVault,
   onAuthChange,
   onOpenNote,
   initialTab,
 }: SettingsModalProps) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'appearance');
+  const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
-    if (open) setTab(initialTab ?? 'appearance');
+    if (open) {
+      setTab(initialTab ?? 'appearance');
+      setConfirmReset(false);
+    }
   }, [open, initialTab]);
+
+  useEffect(() => {
+    setConfirmReset(false);
+  }, [tab]);
   const [query, setQuery] = useState('');
   const [trashCount, setTrashCount] = useState<number | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -152,23 +178,22 @@ export function SettingsModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
+  const activeVaultItem = vaults.find((v) => v.active || v.name === activeVault);
+  const activeVaultLabel =
+    settings.vaultNickname.trim() || activeVaultItem?.nickname?.trim() || activeVault || '';
+
   const groups = useMemo(
     () => [
       {
-        id: 'workspace',
-        label: t('settings.groups.workspace'),
+        id: 'device',
+        label: t('settings.groups.device'),
+        subtitle: undefined as string | undefined,
         items: [
           {
             id: 'appearance' as SettingsTab,
             label: t('settings.tabs.appearance'),
             Icon: Palette,
-            keywords: 'theme dark light system palette color language font size column width status bar appearance',
-          },
-          {
-            id: 'editor' as SettingsTab,
-            label: t('settings.tabs.editor'),
-            Icon: PenLine,
-            keywords: 'editor view mode split preview auto save live preview spellcheck font family serif mono line height line numbers tab size',
+            keywords: 'theme dark light system palette color language font size column width status bar appearance view mode split preview default',
           },
           {
             id: 'shortcuts' as SettingsTab,
@@ -181,12 +206,19 @@ export function SettingsModal({
       {
         id: 'vault',
         label: t('settings.groups.vault'),
+        subtitle: activeVaultLabel || undefined,
         items: [
           {
             id: 'vault' as SettingsTab,
             label: t('settings.tabs.vault'),
             Icon: FolderCog,
-            keywords: 'vault general nickname identity sample starter',
+            keywords: 'vault info location path size disk reindex index identity nickname rename delete close open folder switch create sample external',
+          },
+          {
+            id: 'editor' as SettingsTab,
+            label: t('settings.tabs.editor'),
+            Icon: PenLine,
+            keywords: 'editor auto save live preview spellcheck font family serif mono line height line numbers tab size table format',
           },
           {
             id: 'notesFiles' as SettingsTab,
@@ -217,13 +249,14 @@ export function SettingsModal({
             id: 'maintenance' as SettingsTab,
             label: t('settings.tabs.maintenance'),
             Icon: Wrench,
-            keywords: 'maintenance vault info size disk analyze space cleanup consistency broken links integrity reindex index',
+            keywords: 'maintenance analyze space cleanup consistency broken links integrity',
           },
         ],
       },
       {
         id: 'access',
         label: t('settings.groups.access'),
+        subtitle: undefined as string | undefined,
         items: [
           {
             id: 'security' as SettingsTab,
@@ -234,7 +267,7 @@ export function SettingsModal({
         ],
       },
     ],
-    [t, trashCount],
+    [t, trashCount, activeVaultLabel],
   );
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -269,6 +302,8 @@ export function SettingsModal({
   ];
 
   const isDeviceTab = DEVICE_TABS.has(tab);
+  const resetScope: 'device' | 'vault' | null =
+    tab === 'appearance' ? 'device' : VAULT_RESET_TABS.has(tab) ? 'vault' : null;
 
   return (
     <div
@@ -352,11 +387,25 @@ export function SettingsModal({
               <div className="flex gap-3 sm:flex-col sm:gap-4">
                 {filteredGroups.map((group) => (
                   <div key={group.id} className="flex gap-1 sm:flex-col">
-                    <div
-                      className="hidden px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider sm:block"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {group.label}
+                    <div className="hidden items-center justify-between gap-2 px-2.5 pb-1 sm:flex">
+                      <span
+                        className="text-[10px] font-semibold uppercase tracking-wider"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {group.label}
+                      </span>
+                      {group.subtitle && (
+                        <span
+                          className="max-w-[110px] truncate rounded px-1.5 py-0.5 text-[10px] font-medium"
+                          style={{
+                            background: 'var(--bg-sidebar)',
+                            color: 'var(--text-secondary)',
+                          }}
+                          title={group.subtitle}
+                        >
+                          {group.subtitle}
+                        </span>
+                      )}
                     </div>
                     {group.items.map(({ id, label, Icon, badge }) => {
                       const active = tab === id;
@@ -592,35 +641,10 @@ export function SettingsModal({
                       </div>
                     </div>
 
-                    <SwitchRow
-                      label={t('settings.appearance.showStatusBar')}
-                      description={t('settings.appearance.showStatusBarHint')}
-                      checked={settings.showStatusBar}
-                      onCheckedChange={(checked) => onUpdate({ showStatusBar: checked })}
-                    />
-                  </SettingsSection>
-                </div>
-              )}
-
-              {tab === 'editor' && (
-                <div className="min-w-0 space-y-4">
-                  <SettingsSection title={t('settings.sections.viewSaving')} Icon={Save}>
                     <div className="flex items-center justify-between gap-4">
                       <div>
-                        <div
-                          className="flex items-center gap-1.5 font-medium"
-                          style={{ color: 'var(--text-primary)' }}
-                        >
-                          <span>{t('settings.editor.defaultViewMode')}</span>
-                          <span
-                            className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                            style={{
-                              background: 'var(--bg-sidebar)',
-                              color: 'var(--text-muted)',
-                            }}
-                          >
-                            {t('settings.sections.thisDevice')}
-                          </span>
+                        <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                          {t('settings.editor.defaultViewMode')}
                         </div>
                         <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                           {t('settings.editor.defaultViewModeHint')}
@@ -643,6 +667,19 @@ export function SettingsModal({
                       </Select>
                     </div>
 
+                    <SwitchRow
+                      label={t('settings.appearance.showStatusBar')}
+                      description={t('settings.appearance.showStatusBarHint')}
+                      checked={settings.showStatusBar}
+                      onCheckedChange={(checked) => onUpdate({ showStatusBar: checked })}
+                    />
+                  </SettingsSection>
+                </div>
+              )}
+
+              {tab === 'editor' && (
+                <div className="min-w-0 space-y-4">
+                  <SettingsSection title={t('settings.sections.viewSaving')} Icon={Save}>
                     <fieldset disabled={readOnly} className="min-w-0 space-y-3 disabled:opacity-60">
                       <div className="flex items-center justify-between gap-4">
                         <div>
@@ -786,9 +823,20 @@ export function SettingsModal({
               {tab === 'vault' && (
                 <VaultTab
                   settings={settings}
+                  activeVault={activeVault}
+                  vaults={vaults}
+                  multiVault={multiVault}
                   readOnly={readOnly}
+                  reindexing={reindexing}
                   onUpdate={onUpdate}
                   onReindex={onReindex}
+                  onOpenBackup={() => setTab('backup')}
+                  onSelectVault={onSelectVault}
+                  onCreateVault={onCreateVault}
+                  onRenameVault={onRenameVault}
+                  onCloseVault={onCloseVault}
+                  onOpenVaultFolder={onOpenVaultFolder}
+                  onDeleteVault={onDeleteVault}
                 />
               )}
 
@@ -817,12 +865,8 @@ export function SettingsModal({
 
               {tab === 'maintenance' && (
                 <MaintenanceTab
-                  noteCount={noteCount}
-                  authUser={authUser}
-                  reindexing={reindexing}
                   readOnly={readOnly}
                   onReindex={onReindex}
-                  onOpenBackup={() => setTab('backup')}
                   onOpenNote={
                     onOpenNote
                       ? (path) => {
@@ -882,10 +926,43 @@ export function SettingsModal({
           className="flex shrink-0 items-center justify-between border-t px-5 py-3"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-base)' }}
         >
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" disabled={readOnly} onClick={onReset}>
-              <RotateCcw size={12} /> {t('common.resetDefaults')}
-            </Button>
+          <div className="flex items-center gap-2">
+            {resetScope && (
+              confirmReset ? (
+                <>
+                  <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    {resetScope === 'device'
+                      ? t('settings.reset.confirmDevice')
+                      : t('settings.reset.confirmVault')}
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmReset(false)}>
+                    {t('common.cancel')}
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={resetScope === 'vault' && readOnly}
+                    onClick={() => {
+                      onReset(resetScope);
+                      setConfirmReset(false);
+                    }}
+                  >
+                    {t('settings.reset.confirmAction')}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="ghost"
+                  disabled={resetScope === 'vault' && readOnly}
+                  onClick={() => setConfirmReset(true)}
+                >
+                  <RotateCcw size={12} />{' '}
+                  {resetScope === 'device'
+                    ? t('settings.reset.device')
+                    : t('settings.reset.vault')}
+                </Button>
+              )
+            )}
           </div>
           <Button variant="primary" onClick={onClose}>
             {t('common.done')}

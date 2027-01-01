@@ -41,14 +41,21 @@
     "searchPlaceholder": "Αναζήτηση ρυθμίσεων...",
     "noSearchMatches": "Δεν βρέθηκαν αντίστοιχες ρυθμίσεις.",
     "groups": {
-      "workspace": "Χώρος εργασίας",
-      "vault": "Vault & Δεδομένα",
+      "device": "Αυτή η συσκευή",
+      "vault": "Vault",
       "access": "Πρόσβαση"
+    },
+    "reset": {
+      "device": "Επαναφορά προτιμήσεων συσκευής",
+      "vault": "Επαναφορά ρυθμίσεων vault",
+      "confirmDevice": "Επαναφορά όλων των προτιμήσεων συσκευής στις προεπιλογές;",
+      "confirmVault": "Επαναφορά όλων των ρυθμίσεων αυτού του vault στις προεπιλογές;",
+      "confirmAction": "Επαναφορά"
     },
     "tabs": {
       "appearance": "Εμφάνιση",
       "editor": "Επεξεργαστής",
-      "vault": "Γενικά",
+      "vault": "Vault",
       "notesFiles": "Σημειώσεις & Αρχεία",
       "fileTree": "Δέντρο αρχείων",
       "trash": "Κάδος",
@@ -135,6 +142,20 @@
       "lineNumbersHint": "Εμφάνιση αριθμών γραμμών στον επεξεργαστή"
     },
     "vault": {
+      "externalBadge": "Εξωτερικός φάκελος",
+      "managedBadge": "Διαχειριζόμενο vault",
+      "switchVault": "Εναλλαγή vault",
+      "copyPath": "Αντιγραφή διαδρομής",
+      "pathCopied": "Αντιγράφηκε",
+      "lastIndexed": "Τελευταία δεικτοδότηση",
+      "contentSummaryFolders": "{{notes}} σημειώσεις, {{attachments}} συνημμένα, {{folders}} φάκελοι",
+      "actionsTitle": "Διαχείριση Vault",
+      "actionsHint": "Μετονομασία, κλείσιμο, διαγραφή, δημιουργία νέου vault ή άνοιγμα εξωτερικού φακέλου.",
+      "renameVault": "Μετονομασία vault",
+      "closeVault": "Κλείσιμο vault",
+      "deleteVault": "Διαγραφή vault",
+      "newVault": "Νέο vault",
+      "openFolder": "Άνοιγμα φακέλου",
       "nickname": "Ψευδώνυμο vault",
       "nicknamePlaceholder": "Αφήστε κενό για το όνομα φακέλου",
       "nicknameHint": "Εμφανιζόμενο όνομα στην εναλλαγή vault χωρίς μετονομασία του φακέλου στο δίσκο.",

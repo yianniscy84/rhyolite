@@ -41,14 +41,21 @@
     "searchPlaceholder": "Search settings...",
     "noSearchMatches": "No matching settings.",
     "groups": {
-      "workspace": "Workspace",
-      "vault": "Vault & Data",
+      "device": "This Device",
+      "vault": "Vault",
       "access": "Access"
+    },
+    "reset": {
+      "device": "Reset device defaults",
+      "vault": "Reset vault defaults",
+      "confirmDevice": "Reset all device preferences to defaults?",
+      "confirmVault": "Reset all settings for this vault to defaults?",
+      "confirmAction": "Reset"
     },
     "tabs": {
       "appearance": "Appearance",
       "editor": "Editor",
-      "vault": "General",
+      "vault": "Vault",
       "notesFiles": "Notes & Files",
       "fileTree": "File Tree",
       "trash": "Trash",
@@ -135,6 +142,20 @@
       "lineNumbersHint": "Show line numbers in the editor gutter"
     },
     "vault": {
+      "externalBadge": "External folder",
+      "managedBadge": "Managed vault",
+      "switchVault": "Switch vault",
+      "copyPath": "Copy path",
+      "pathCopied": "Copied",
+      "lastIndexed": "Last indexed",
+      "contentSummaryFolders": "{{notes}} notes, {{attachments}} attachments, {{folders}} folders",
+      "actionsTitle": "Vault Management",
+      "actionsHint": "Rename, close, delete, create a new vault, or open an external folder.",
+      "renameVault": "Rename vault",
+      "closeVault": "Close vault",
+      "deleteVault": "Delete vault",
+      "newVault": "New vault",
+      "openFolder": "Open folder",
       "nickname": "Vault nickname",
       "nicknamePlaceholder": "Leave blank to use folder name",
       "nicknameHint": "Display name shown in the vault switcher without renaming the folder on disk.",

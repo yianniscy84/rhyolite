@@ -95,6 +95,8 @@ import { folderNotePath } from './utils/folderNotes';
 import {
   APP_VERSION,
   DEFAULT_SETTINGS,
+  DEVICE_SETTING_KEYS,
+  VAULT_SETTING_KEYS,
   cacheSettings,
   loadCachedSettings,
   mergeVaultSettings,
@@ -452,10 +454,30 @@ export default function App() {
     [settings.ignoredFolders, t, updateSettings],
   );
 
-  const resetSettings = useCallback(() => {
-    updateSettings({ ...DEFAULT_SETTINGS });
-    setViewMode(DEFAULT_SETTINGS.defaultViewMode);
-  }, [updateSettings]);
+  const resetSettings = useCallback(
+    (scope?: 'device' | 'vault') => {
+      if (scope === 'device') {
+        const patch: Partial<RhyoliteSettings> = {};
+        for (const key of DEVICE_SETTING_KEYS) {
+          (patch as Record<string, unknown>)[key] = DEFAULT_SETTINGS[key];
+        }
+        updateSettings(patch);
+        setViewMode(DEFAULT_SETTINGS.defaultViewMode);
+        return;
+      }
+      if (scope === 'vault') {
+        const patch: Partial<RhyoliteSettings> = {};
+        for (const key of VAULT_SETTING_KEYS) {
+          (patch as Record<string, unknown>)[key] = DEFAULT_SETTINGS[key];
+        }
+        updateSettings(patch);
+        return;
+      }
+      updateSettings({ ...DEFAULT_SETTINGS });
+      setViewMode(DEFAULT_SETTINGS.defaultViewMode);
+    },
+    [updateSettings],
+  );
 
   const notify = useCallback((msg: string) => {
     setStatusNotice(msg);
@@ -3460,6 +3482,9 @@ export default function App() {
             settings={settings}
             noteCount={notes.length}
             templates={templates}
+            activeVault={activeVault}
+            vaults={vaults}
+            multiVault={multiVault}
             authUser={authUser}
             authRole={authRole}
             authEnabled={authEnabled}
@@ -3473,6 +3498,32 @@ export default function App() {
             onUpdate={updateSettings}
             onReset={resetSettings}
             onReindex={() => void handleReindex()}
+            onSelectVault={(name) => void handleSelectVault(name)}
+            onCreateVault={() => {
+              setSettingsOpen(false);
+              setSettingsInitialTab(undefined);
+              handleCreateVault();
+            }}
+            onRenameVault={(name) => {
+              setSettingsOpen(false);
+              setSettingsInitialTab(undefined);
+              handleRenameVault(name);
+            }}
+            onCloseVault={(name) => {
+              setSettingsOpen(false);
+              setSettingsInitialTab(undefined);
+              handleCloseVault(name);
+            }}
+            onOpenVaultFolder={() => {
+              setSettingsOpen(false);
+              setSettingsInitialTab(undefined);
+              setOpenFolderModal(true);
+            }}
+            onDeleteVault={(name) => {
+              setSettingsOpen(false);
+              setSettingsInitialTab(undefined);
+              handleDeleteVault(name);
+            }}
             onOpenNote={(path) => void openNote(path)}
             onAuthChange={(status) => {
               setAuthEnabled(status.enabled);

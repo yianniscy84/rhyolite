@@ -2,6 +2,12 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [0.4.5] - 2027-01-01
+
+### New Features
+- **Vault Management Tab:** Upgraded Settings > **Vault** into a dedicated management view for the opened vault, featuring an active vault header card (managed/external badge, quick vault switcher when multiple vaults exist, and Reindex), **Vault Info** moved from Maintenance (with copyable path, folder count, last indexed timestamp, and backup link), **Vault nickname**, and multi-vault lifecycle actions (Rename, Close, Delete, New vault, Open folder).
+- **Clearer Settings Scope Split:** Reorganized Settings sidebar groups into **This Device** (`Appearance`, `Shortcuts`), **Vault** with the active vault name pill (`Vault`, `Editor`, `Notes & Files`, `File Tree`, `Trash`, `Backup`, `Maintenance`), and **Access** (`Account & Security`). Moved **Default view mode** into **Appearance** so **Editor** is purely vault-synced, kept **Display name** under **Account & Security**, and made the footer reset button scope-aware (**Reset device defaults** / **Reset vault defaults**) with inline confirmation.
+
 ## [0.4.4] - 2027-01-01
 
 ### New Features
