@@ -736,6 +736,36 @@ def test_trash_restore_empty_and_vault_export(make_client):
             assert not any(n.startswith(".trash/") for n in names)
 
 
+def test_trash_purge_older_than_days(make_client, tmp_path):
+    import os
+    import time
+
+    with make_client() as client:
+        for name in ("Old", "New"):
+            client.post("/api/note", json={"path": f"{name}.md", "content": f"# {name}\n"})
+            client.delete("/api/note", params={"path": f"{name}.md"})
+        items = {i["display_path"]: i for i in client.get("/api/trash").json()["items"]}
+        assert set(items) == {"Old.md", "New.md"}
+        # Deletion time is stamped at trash time, not the file's old mtime
+        assert time.time() - items["New.md"]["deleted_at"] < 60
+
+        # Backdate Old.md by 40 days through the vault trash folder
+        old_path = tmp_path / "vaults" / "Alpha" / ".trash" / "Old.md"
+        assert old_path.exists()
+        past = time.time() - 40 * 86400
+        os.utime(old_path, (past, past))
+
+        assert client.post("/api/trash/purge", json={"older_than_days": 0}).status_code == 422
+        preview = client.post("/api/trash/purge", json={"older_than_days": 30}).json()
+        assert preview["count"] == 1 and preview["dry_run"] is True
+        assert len(client.get("/api/trash").json()["items"]) == 2
+
+        done = client.post("/api/trash/purge", json={"older_than_days": 30, "dry_run": False}).json()
+        assert done["count"] == 1
+        left = [i["display_path"] for i in client.get("/api/trash").json()["items"]]
+        assert left == ["New.md"]
+
+
 def test_admin_edit_user_role_vault_dir_and_password_reset(make_client):
     with make_client(auth_username="admin", auth_password="admin-password") as client:
         assert client.post("/api/auth/login", json={"username": "admin", "password": "admin-password"}).status_code == 200

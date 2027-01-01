@@ -166,7 +166,7 @@ npm run build
 | **Auth** | `GET /api/auth/status`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `PUT /api/auth/settings`, `GET\|POST /api/auth/users`, `PUT\|DELETE /api/auth/users/{username}`, `GET\|PUT /api/auth/vault-permissions` | In-app registration, cookie sessions, auth toggles, user management, and per-vault permissions |
 | **Vaults** | `GET /api/vaults`, `POST /api/vaults`, `POST /api/vaults/sample`, `POST /api/vaults/select`, `POST /api/vaults/rename`, `POST /api/vaults/close`, `POST /api/vaults/reopen`, `GET /api/vaults/export`, `POST /api/vaults/import`, `DELETE /api/vaults/{name}` | Multi-vault management, sample vault creation, and `.zip` backup/import |
 | **Maintenance** | `GET /api/vault/maintenance/info`, `GET /api/vault/maintenance/analyze`, `POST /api/vault/maintenance/cleanup`, `GET /api/vault/maintenance/consistency`, `POST /api/vault/maintenance/consistency/fix`, `GET /api/vault/maintenance/integrity` | Vault metadata, space analyzer, safe cleanup, consistency scan/fix, and integrity checks |
-| **Trash** | `GET /api/trash`, `POST /api/trash/restore`, `DELETE /api/trash` | List, restore, and empty `.trash/` |
+| **Trash** | `GET /api/trash`, `POST /api/trash/restore`, `POST /api/trash/purge`, `DELETE /api/trash` | List, restore, purge items older than N days (`dry_run` previews), and empty `.trash/` |
 | **Tree** | `GET /api/tree`, `GET /api/notes` | Nested folder, note, and attachment tree + flat note list |
 | **Notes** | `GET\|POST\|PUT\|DELETE /api/note` | Read, create, save atomically (`expected_mtime`), and delete notes |
 | **Folders & Move** | `POST\|DELETE /api/folder`, `POST /api/rename` | Create/delete folders and rename/move notes (refactors wikilinks) |

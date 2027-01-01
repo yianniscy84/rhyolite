@@ -2,6 +2,14 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [Unreleased]
+
+### New Features
+- **Clean Up Old Trash:** In **Settings > Trash**, choose a number of days, preview how many deleted items (and how much space) are older than that, and delete them permanently with one confirmation.
+
+### Fixes
+- **Correct Deletion Date:** Items moved to the trash now record the day they were deleted, not the day the file was last edited.
+
 ## [0.4.0] - 2026-12-31
 
 ### New Features
