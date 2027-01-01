@@ -398,6 +398,8 @@
     "saveNote": "Save current note immediately",
     "bold": "Wrap selection in bold (**text**)",
     "italic": "Wrap selection in italic (*text*)",
+    "headingShortcuts": "Set heading level 1 to 6",
+    "normalText": "Return line to normal text",
     "settings": "Open Settings",
     "focusMode": "Toggle Focus Mode (hide/show sidebars)",
     "slashCommands": "Open slash commands on a blank line",
