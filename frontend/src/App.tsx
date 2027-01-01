@@ -408,6 +408,9 @@ export default function App() {
           prev.map((v) => (v.active ? { ...v, nickname: nextNickname } : v)),
         );
       }
+      if (patch.defaultViewMode && !readOnly) {
+        setViewMode(patch.defaultViewMode);
+      }
       setSettings((prev) => {
         const next = { ...prev, ...patch };
         cacheSettings(next);
