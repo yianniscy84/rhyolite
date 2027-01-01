@@ -193,7 +193,15 @@ function getActiveLines(view: EditorView): Set<number> {
   return active;
 }
 
-function buildDecorations(view: EditorView, noteFolder = ''): DecorationSet {
+let droppedDecorations = 0;
+
+/** Count of decorations skipped in the most recent buildDecorations() pass. */
+export function getDroppedDecorationCount(): number {
+  return droppedDecorations;
+}
+
+export function buildDecorations(view: EditorView, noteFolder = ''): DecorationSet {
+  droppedDecorations = 0;
   const builder = new RangeSetBuilder<Decoration>();
   const doc = view.state.doc;
   const activeLines = getActiveLines(view);
@@ -479,8 +487,13 @@ function buildDecorations(view: EditorView, noteFolder = ''): DecorationSet {
     }
     try {
       builder.add(item.from, item.to, item.deco);
-    } catch {
-      // Ignore rare overlapping decorations from nested markdown
+    } catch (error) {
+      // Nested markdown can produce overlapping decorations. Skip the unsafe
+      // range, but keep a count and report it in development builds.
+      droppedDecorations += 1;
+      if (import.meta.env.DEV) {
+        console.warn('Live Preview skipped a decoration', item.from, item.to, error);
+      }
     }
   }
 
