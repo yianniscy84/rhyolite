@@ -405,7 +405,8 @@
     "closeModal": "Close active modal or menu",
     "focusModeDistraction": "Distraction-free writing: hide or show the sidebar and inspector",
     "reopenClosedTab": "Reopen last closed tab",
-    "moveCursorInTable": "Move between table cells in Live Preview"
+    "moveCursorInTable": "Move between table cells in Live Preview",
+    "moveTo": "Move the selected notes or the open note to a folder"
   },
   "toolbar": {
     "ariaLabel": "Editor formatting toolbar",
@@ -472,7 +473,12 @@
     "deleteFolder": "Delete folder",
     "renameNote": "Rename note",
     "deleteNote": "Delete note",
-    "empty": "No notes yet. Create your first note to get started."
+    "empty": "No notes yet. Create your first note to get started.",
+    "selectedCount_one": "{{count}} selected",
+    "selectedCount_other": "{{count}} selected",
+    "moveSelected": "Move",
+    "trashSelected": "Trash",
+    "clearSelection": "Clear selection (Esc)"
   },
   "app": {
     "loading": "Loading Rhyolite...",
@@ -550,7 +556,11 @@
     "reindexVault": "Failed to reindex vault",
     "renameNote": "Failed to rename note",
     "missingNoteReadOnly": "Note \"{{target}}\" does not exist (read-only mode).",
-    "copyFailed": "Could not copy to clipboard."
+    "copyFailed": "Could not copy to clipboard.",
+    "moveSomeFailed_one": "{{count}} item could not be moved.",
+    "moveSomeFailed_other": "{{count}} items could not be moved.",
+    "deleteSomeFailed_one": "{{count}} item could not be moved to Trash.",
+    "deleteSomeFailed_other": "{{count}} items could not be moved to Trash."
   },
   "notices": {
     "ignoredFolder": "Ignored \"{{folder}}\" (manage in Settings > Vault)",
@@ -570,7 +580,11 @@
     "copiedPath": "Copied path: {{path}}",
     "movedItem": "Moved to {{path}}",
     "moveUndone": "Move undone.",
-    "undo": "Undo"
+    "undo": "Undo",
+    "movedMany_one": "Moved {{count}} item.",
+    "movedMany_other": "Moved {{count}} items.",
+    "trashedMany_one": "Moved {{count}} item to Trash.",
+    "trashedMany_other": "Moved {{count}} items to Trash."
   },
   "modals": {
     "newNoteTitle": "New note",
@@ -615,7 +629,16 @@
     "collisionRename": "Rename",
     "collisionRenameDetail": "Choose a new name",
     "collisionRenameTitle": "Move with a new name",
-    "collisionRenamePlaceholder": "New name (without .md)"
+    "collisionRenamePlaceholder": "New name (without .md)",
+    "moveManyCollisionTitle_one": "{{count}} item already exists in that folder",
+    "moveManyCollisionTitle_other": "{{count}} items already exist in that folder",
+    "moveManyCollisionDesc": "Choose what to do with all of them.",
+    "moveManySkip": "Skip",
+    "moveManySkipDetail": "Leave them where they are.",
+    "trashManyTitle_one": "Move {{count}} item to Trash?",
+    "trashManyTitle_other": "Move {{count}} items to Trash?",
+    "trashManyDesc_one": "{{count}} selected item will be moved to Trash. You can restore it from Settings > Trash.",
+    "trashManyDesc_other": "{{count}} selected items will be moved to Trash. You can restore them from Settings > Trash."
   },
   "palette": {
     "openDailyNote": "Open Daily Note",
@@ -648,5 +671,16 @@
     "skipped": "Skipped: unsupported file type",
     "failed": "Failed",
     "dismiss": "Dismiss import results"
+  },
+  "movePicker": {
+    "title_one": "Move {{count}} item to...",
+    "title_other": "Move {{count}} items to...",
+    "close": "Close",
+    "searchPlaceholder": "Search folders",
+    "folders": "Folders",
+    "noFolders": "No matching folders.",
+    "newFolderPlaceholder": "New folder (inside the highlighted folder)",
+    "createFolder": "Create",
+    "createFailed": "Could not create the folder."
   }
 }

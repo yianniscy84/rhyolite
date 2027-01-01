@@ -10,9 +10,11 @@ import {
   FolderOpen,
   FolderPlus,
   Image as ImageIcon,
+  FolderInput,
   Paperclip,
   Pencil,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { TreeNode } from '../types';
 import { TREE_DRAG_TYPE } from '../utils/dropLink';
@@ -32,6 +34,10 @@ interface FileTreeProps {
   onIgnoreFolder?: (path: string) => void;
   onMove: (sourcePath: string, targetFolder: string) => void;
   onImportFiles?: (files: File[], targetFolder: string) => void;
+  selectedPaths?: string[];
+  onSelectionChange?: (paths: string[]) => void;
+  onMoveSelected?: () => void;
+  onTrashSelected?: () => void;
 }
 
 export function FileTree({
@@ -49,6 +55,10 @@ export function FileTree({
   onIgnoreFolder,
   onMove,
   onImportFiles,
+  selectedPaths = [],
+  onSelectionChange,
+  onMoveSelected,
+  onTrashSelected,
 }: FileTreeProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -62,6 +72,21 @@ export function FileTree({
   nodesRef.current = nodes;
   const expandTimerRef = useRef<number | null>(null);
   const expandTargetRef = useRef<string | null>(null);
+  const anchorRef = useRef<string | null>(null);
+  const selectedSet = new Set(selectedPaths);
+  const hasSelection = selectedPaths.length > 0;
+
+  useEffect(() => {
+    if (!hasSelection || !onSelectionChange) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (document.querySelector('[role="dialog"]')) return;
+      onSelectionChange([]);
+      anchorRef.current = null;
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hasSelection, onSelectionChange]);
 
   useEffect(() => {
     if (!revealFolder || !revealFolder.path) return;
@@ -130,6 +155,50 @@ export function FileTree({
       expandTargetRef.current = null;
       setExpanded((prev) => (prev[folder] === false ? { ...prev, [folder]: true } : prev));
     }, 600);
+  };
+
+  const visiblePaths = (): string[] => {
+    const out: string[] = [];
+    const walk = (items: TreeNode[]) => {
+      for (const n of items) {
+        if (n.type === 'attachment') continue;
+        out.push(n.path);
+        if (n.type === 'folder' && n.children && isExpanded(n.path)) walk(n.children);
+      }
+    };
+    walk(nodes);
+    return out;
+  };
+
+  /** Returns true when the click was a selection gesture (so the default action is skipped). */
+  const handleSelectionClick = (e: React.MouseEvent, node: TreeNode): boolean => {
+    if (readOnly || !onSelectionChange || node.type === 'attachment') return false;
+    if (e.ctrlKey || e.metaKey) {
+      const next = selectedSet.has(node.path)
+        ? selectedPaths.filter((p) => p !== node.path)
+        : [...selectedPaths, node.path];
+      onSelectionChange(next);
+      anchorRef.current = node.path;
+      return true;
+    }
+    if (e.shiftKey) {
+      const order = visiblePaths();
+      const anchor = anchorRef.current && order.includes(anchorRef.current) ? anchorRef.current : null;
+      if (!anchor) {
+        onSelectionChange([node.path]);
+        anchorRef.current = node.path;
+        return true;
+      }
+      const a = order.indexOf(anchor);
+      const b = order.indexOf(node.path);
+      onSelectionChange(order.slice(Math.min(a, b), Math.max(a, b) + 1));
+      return true;
+    }
+    if (hasSelection) {
+      onSelectionChange([]);
+      anchorRef.current = null;
+    }
+    return false;
   };
 
   const parentFolder = (path: string) => {
@@ -207,10 +276,12 @@ export function FileTree({
       if (node.type === 'folder') {
         const open = isExpanded(node.path);
         const isDropTarget = dragOverFolder === node.path;
+        const isSelected = selectedSet.has(node.path);
         return (
           <div key={node.path}>
             <div
               data-node-path={node.path}
+              data-selected={isSelected || undefined}
               draggable={!readOnly}
               onDragStart={(e) => handleDragStart(e, node.path)}
               onDragEnd={clearDragState}
@@ -221,10 +292,12 @@ export function FileTree({
               style={{
                 paddingLeft,
                 color: 'var(--text-secondary)',
-                background: isDropTarget ? 'var(--bg-active)' : undefined,
+                background: isDropTarget || isSelected ? 'var(--bg-active)' : undefined,
                 outline: isDropTarget ? '1px dashed var(--accent)' : undefined,
               }}
-              onClick={() => toggleFolder(node.path)}
+              onClick={(e) => {
+                if (!handleSelectionClick(e, node)) toggleFolder(node.path);
+              }}
             >
               <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-70">
                 {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
@@ -343,10 +416,13 @@ export function FileTree({
       }
 
       const active = node.path === activePath;
+      const isSelected = selectedSet.has(node.path);
       const targetFolder = parentFolder(node.path);
       return (
         <div
           key={node.path}
+          data-node-path={node.path}
+          data-selected={isSelected || undefined}
           draggable={!readOnly}
           onDragStart={(e) => handleDragStart(e, node.path)}
           onDragEnd={clearDragState}
@@ -356,16 +432,22 @@ export function FileTree({
           className="group flex cursor-pointer items-center gap-2 rounded-lg py-1.5 pr-1.5 text-[13px] transition-colors"
           style={{
             paddingLeft: paddingLeft + 16,
-            background: active ? 'var(--accent-surface)' : undefined,
+            background: active
+              ? 'var(--accent-surface)'
+              : isSelected
+                ? 'var(--bg-active)'
+                : undefined,
             color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
           }}
           onMouseEnter={(e) => {
-            if (!active) e.currentTarget.style.background = 'var(--bg-hover)';
+            if (!active && !isSelected) e.currentTarget.style.background = 'var(--bg-hover)';
           }}
           onMouseLeave={(e) => {
-            if (!active) e.currentTarget.style.background = '';
+            if (!active && !isSelected) e.currentTarget.style.background = '';
           }}
-          onClick={() => onSelectNote(node.path)}
+          onClick={(e) => {
+            if (!handleSelectionClick(e, node)) onSelectNote(node.path);
+          }}
         >
           <FileText
             size={14}
@@ -415,8 +497,52 @@ export function FileTree({
 
   return (
     <>
+      {hasSelection && !readOnly && (
+        <div
+          className="sticky top-0 z-10 flex items-center gap-1.5 border-b px-2 py-1.5 text-[11px]"
+          style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-subtle)' }}
+        >
+          <span
+            role="status"
+            aria-live="polite"
+            className="mr-auto font-medium"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            {t('fileTree.selectedCount', { count: selectedPaths.length })}
+          </span>
+          <button
+            type="button"
+            onClick={onMoveSelected}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-1 hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <FolderInput size={12} /> {t('fileTree.moveSelected')}
+          </button>
+          <button
+            type="button"
+            onClick={onTrashSelected}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-1 hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <Trash2 size={12} /> {t('fileTree.trashSelected')}
+          </button>
+          <button
+            type="button"
+            aria-label={t('fileTree.clearSelection')}
+            title={t('fileTree.clearSelection')}
+            onClick={() => {
+              onSelectionChange?.([]);
+              anchorRef.current = null;
+            }}
+            className="rounded p-1 hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
       <div
-        className="min-h-full space-y-0.5 px-1.5 py-1"
+        className="min-h-full select-none space-y-0.5 px-1.5 py-1"
         onDragOver={(e) => handleDragOverTarget(e, '')}
         onDragLeave={(e) => {
           if (e.currentTarget === e.target && dragOverFolder === '') clearDragState();
