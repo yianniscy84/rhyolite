@@ -121,6 +121,9 @@ SETTINGS_ALLOWED_KEYS = {
     "templatesFolder",
     "attachmentsFolder",
     "hideAttachmentsFolder",
+    "folderNotesEnabled",
+    "folderNotesHideInTree",
+    "folderNotesAutoCreate",
     "ignoredFolders",
     "vaultNickname",
 }

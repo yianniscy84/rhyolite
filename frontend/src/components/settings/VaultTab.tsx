@@ -164,6 +164,39 @@ export function VaultTab({
         style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
       >
         <div className="space-y-1">
+          <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+            {t('settings.vault.folderNotes')}
+          </div>
+          <p style={{ color: 'var(--text-muted)' }}>{t('settings.vault.folderNotesHint')}</p>
+        </div>
+        <SwitchRow
+          label={t('settings.vault.folderNotesEnabled')}
+          description={t('settings.vault.folderNotesEnabledHint')}
+          checked={settings.folderNotesEnabled}
+          disabled={readOnly}
+          onCheckedChange={(checked) => onUpdate({ folderNotesEnabled: checked })}
+        />
+        <SwitchRow
+          label={t('settings.vault.folderNotesHideInTree')}
+          description={t('settings.vault.folderNotesHideInTreeHint')}
+          checked={settings.folderNotesHideInTree}
+          disabled={readOnly || !settings.folderNotesEnabled}
+          onCheckedChange={(checked) => onUpdate({ folderNotesHideInTree: checked })}
+        />
+        <SwitchRow
+          label={t('settings.vault.folderNotesAutoCreate')}
+          description={t('settings.vault.folderNotesAutoCreateHint')}
+          checked={settings.folderNotesAutoCreate}
+          disabled={readOnly || !settings.folderNotesEnabled}
+          onCheckedChange={(checked) => onUpdate({ folderNotesAutoCreate: checked })}
+        />
+      </div>
+
+      <div
+        className="space-y-2.5 rounded-lg border p-3.5"
+        style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+      >
+        <div className="space-y-1">
           <div className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
             <EyeOff size={13} style={{ color: 'var(--text-muted)' }} />
             <span>{t('settings.vault.ignoredFolders')}</span>
