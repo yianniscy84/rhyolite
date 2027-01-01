@@ -188,26 +188,49 @@ def _save_hidden_vaults(scope_dir: Path | None, hidden: set[str]) -> None:
 
 def _user_vaults_root(request: Request) -> Path | None:
     """Return the multi-vault root directory, or None in single-vault mode."""
-    # In multi-vault mode VAULTS_DIR points at the parent folder containing
-    # individual vault directories. If per-user vault isolation is enabled
-    # via auth's stored vault_dir, we map that into a concrete subfolder
-    # and return it as the user's scoped vault root.
-    scope_dir = VAULTS_DIR
-    if scope_dir is None:
+    return VAULTS_DIR
+
+
+def _scoped_vault_dir(request: Request) -> Path | None:
+    """Return the single vault folder assigned to the current user, if any.
+
+    A user's `vault_dir` names one vault folder directly under VAULTS_DIR, not
+    a parent of vaults. Returns None when auth is off, the user is unknown, or
+    the user has no vault_dir (meaning the shared root). Raises 403 when the
+    stored value escapes VAULTS_DIR or cannot be used as a directory.
+    """
+    root = VAULTS_DIR
+    if root is None or not auth.enabled:
         return None
-
-    if not auth.enabled:
-        return scope_dir
-
     user = auth.current_user(request)
     if not user:
         return None
-
     user_vd = auth.get_vault_dir(user)
     if not user_vd:
-        return scope_dir
+        return None
+    root_resolved = root.resolve()
+    candidate = (root_resolved / user_vd).resolve()
+    if candidate == root_resolved or root_resolved not in candidate.parents:
+        raise HTTPException(
+            status_code=403, detail="Invalid vault directory for your account"
+        )
+    try:
+        candidate.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=403, detail="Vault directory is not accessible"
+        ) from exc
+    if not candidate.is_dir():
+        raise HTTPException(status_code=403, detail="Vault directory is not accessible")
+    return candidate
 
-    return (scope_dir / user_vd).resolve()
+
+def _deny_scoped_vault_management(request: Request) -> None:
+    if _scoped_vault_dir(request) is not None:
+        raise HTTPException(
+            status_code=403,
+            detail="Vault management is not available for accounts limited to a vault folder",
+        )
 
 
 def _accessible_vaults(scope_dir: Path | None, user: str | None, include_hidden: bool = False) -> list[Path]:
@@ -399,6 +422,9 @@ def _drop_index(target_dir: Path) -> None:
 
 
 def _active_vault_dir_for_user(request: Request) -> Path | None:
+    scoped = _scoped_vault_dir(request)
+    if scoped is not None:
+        return scoped
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         VAULT_DIR.mkdir(parents=True, exist_ok=True)
@@ -425,6 +451,17 @@ def _active_vault_dir_for_user(request: Request) -> Path | None:
 
 
 def _set_active_vault_for_user(request: Request, target_dir: Path) -> VaultIndex:
+    scoped = _scoped_vault_dir(request)
+    if scoped is not None:
+        if target_dir.resolve() != scoped:
+            raise HTTPException(
+                status_code=403, detail="You do not have access to this vault"
+            )
+        user = auth.current_user(request)
+        if user:
+            with _user_active_vaults_lock:
+                _user_active_vaults[user.lower()] = scoped.name
+        return _get_or_create_index(scoped)
     scope_dir = _user_vaults_root(request)
     if not auth.enabled:
         return _set_active_vault(scope_dir, target_dir)
@@ -529,13 +566,17 @@ async def security_and_auth_middleware(request: Request, call_next):
     ):
         user = auth.current_user(request)
         if user and auth.get_role(user) != "admin":
+            scoped = _scoped_vault_dir(request)
             active_dir = _active_vault_dir_for_user(request)
             if active_dir is None:
                 resp = JSONResponse({"detail": "No accessible vault for your account"}, status_code=403)
                 resp.headers["X-Content-Type-Options"] = "nosniff"
                 resp.headers["Referrer-Policy"] = "same-origin"
                 return resp
-            access = auth.effective_vault_access(user, active_dir.name)
+            if scoped is not None:
+                access = "write" if active_dir.resolve() == scoped else "none"
+            else:
+                access = auth.effective_vault_access(user, active_dir.name)
             if access != "write":
                 detail = (
                     "This vault is read-only for your account"
@@ -1030,6 +1071,24 @@ def _load_vault_nickname(vault_dir: Path) -> str:
 def _vaults_payload(scope_dir: Path | None, request: Request | None = None) -> dict[str, Any]:
     user = auth.current_user(request) if (request is not None and auth.enabled) else None
     is_admin = (not auth.enabled) or (auth.get_role(user) == "admin")
+    scoped = _scoped_vault_dir(request) if request is not None else None
+    if scoped is not None:
+        idx = _get_or_create_index(scoped)
+        return {
+            "multi_vault": True,
+            "active": scoped.name,
+            "active_access": "write",
+            "vaults": [
+                {
+                    "name": scoped.name,
+                    "nickname": _load_vault_nickname(scoped),
+                    "active": True,
+                    "note_count": len(idx.notes),
+                    "access": "write",
+                }
+            ],
+            "hidden_vaults": [],
+        }
     all_dirs = _discover_vaults(scope_dir, include_hidden=True)
     hidden = _load_hidden_vaults(scope_dir)
     visible_dirs = [d for d in all_dirs if d.name not in hidden]
@@ -1100,6 +1159,7 @@ def list_vaults(request: Request) -> dict[str, Any]:
 @app.post("/api/vaults")
 def create_vault(body: VaultCreateRequest, request: Request) -> dict[str, Any]:
     _require_admin_request(request)
+    _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(
@@ -1138,6 +1198,7 @@ def create_sample_vault(
     request: Request,
     body: SampleVaultCreateRequest | None = None,
 ) -> dict[str, Any]:
+    _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(
@@ -1179,6 +1240,12 @@ def create_sample_vault(
 @app.post("/api/vaults/select")
 def select_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
     scope_dir = _user_vaults_root(request)
+    scoped = _scoped_vault_dir(request)
+    if scoped is not None:
+        if body.name != scoped.name:
+            raise HTTPException(status_code=404, detail="Vault not found")
+        _set_active_vault_for_user(request, scoped)
+        return _vaults_payload(scope_dir, request)
     dirs = _discover_vaults(scope_dir, include_hidden=True)
     match = next((d for d in dirs if d.name == body.name), None)
     if match is None:
@@ -1199,6 +1266,7 @@ def select_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
 @app.post("/api/vaults/rename")
 def rename_vault(body: VaultRenameRequest, request: Request) -> dict[str, Any]:
     _require_admin_request(request)
+    _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(
@@ -1257,6 +1325,7 @@ def rename_vault(body: VaultRenameRequest, request: Request) -> dict[str, Any]:
 @app.post("/api/vaults/close")
 def close_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
     _require_admin_request(request)
+    _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(
@@ -1283,6 +1352,7 @@ def close_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
 @app.post("/api/vaults/reopen")
 def reopen_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
     _require_admin_request(request)
+    _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(
@@ -1302,6 +1372,7 @@ def reopen_vault(body: VaultSelectRequest, request: Request) -> dict[str, Any]:
 @app.delete("/api/vaults/{name}")
 def delete_vault(name: str, request: Request) -> dict[str, Any]:
     _require_admin_request(request)
+    _deny_scoped_vault_management(request)
     scope_dir = _user_vaults_root(request)
     if scope_dir is None:
         raise HTTPException(

@@ -144,6 +144,7 @@ async def import_vault_zip(
             stripped_root = _detect_shared_root(infos) if strip_root else None
 
             if target_mode == "new":
+                state._deny_scoped_vault_management(request)
                 scope_dir = state._user_vaults_root(request)
                 if scope_dir is None:
                     raise HTTPException(
@@ -166,7 +167,7 @@ async def import_vault_zip(
                 if sanitized in hidden:
                     hidden.discard(sanitized)
                     state._save_hidden_vaults(scope_dir, hidden)
-                state._set_active_vault(scope_dir, target_dir)
+                state._set_active_vault_for_user(request, target_dir)
                 idx = state._get_or_create_index(target_dir)
                 created_vault = True
             else:
