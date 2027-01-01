@@ -48,12 +48,26 @@
     "tabs": {
       "appearance": "Εμφάνιση",
       "editor": "Επεξεργαστής",
-      "vault": "Vault",
+      "vault": "Γενικά",
+      "notesFiles": "Σημειώσεις & Αρχεία",
+      "fileTree": "Δέντρο αρχείων",
       "trash": "Κάδος",
       "backup": "Αντίγραφα",
       "maintenance": "Συντήρηση",
       "security": "Λογαριασμός & Ασφάλεια",
       "shortcuts": "Συντομεύσεις"
+    },
+    "sections": {
+      "language": "Γλώσσα",
+      "layoutReading": "Διάταξη & Ανάγνωση",
+      "viewSaving": "Προβολή & Αποθήκευση",
+      "typography": "Τυπογραφία",
+      "formattingInput": "Μορφοποίηση & Εισαγωγή",
+      "identity": "Ταυτότητα",
+      "dailyNotes": "Ημερήσιες σημειώσεις",
+      "templates": "Πρότυπα",
+      "attachments": "Συνημμένα",
+      "thisDevice": "Αυτή η συσκευή"
     },
     "appearance": {
       "displayName": "Εμφανιζόμενο όνομα",

@@ -48,12 +48,26 @@
     "tabs": {
       "appearance": "Appearance",
       "editor": "Editor",
-      "vault": "Vault",
+      "vault": "General",
+      "notesFiles": "Notes & Files",
+      "fileTree": "File Tree",
       "trash": "Trash",
       "backup": "Backup",
       "maintenance": "Maintenance",
       "security": "Account & Security",
       "shortcuts": "Shortcuts"
+    },
+    "sections": {
+      "language": "Language",
+      "layoutReading": "Layout & Reading",
+      "viewSaving": "View & Saving",
+      "typography": "Typography",
+      "formattingInput": "Formatting & Input",
+      "identity": "Identity",
+      "dailyNotes": "Daily Notes",
+      "templates": "Templates",
+      "attachments": "Attachments",
+      "thisDevice": "This device"
     },
     "appearance": {
       "displayName": "Display name",

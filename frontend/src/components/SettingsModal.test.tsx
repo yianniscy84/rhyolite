@@ -248,7 +248,7 @@ describe('SettingsModal', () => {
     expect(onReindex).toHaveBeenCalledTimes(2);
   });
 
-  it('adds and removes ignored folders in the Vault tab', async () => {
+  it('adds and removes ignored folders in the File Tree tab', async () => {
     const onUpdate = vi.fn();
     const { rerender } = render(
       <SettingsModal
@@ -270,7 +270,7 @@ describe('SettingsModal', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Vault' }));
+    fireEvent.click(screen.getByRole('button', { name: 'File Tree' }));
     const input = await screen.findByLabelText('Ignored folders');
     fireEvent.change(input, { target: { value: '/_gsdata_/' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));

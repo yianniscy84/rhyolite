@@ -1,0 +1,115 @@
+import { useTranslation } from 'react-i18next';
+import { Calendar, FileText, Paperclip } from 'lucide-react';
+import type { TemplateItem } from '../../types';
+import {
+  DEFAULT_SETTINGS,
+  type DailyDateFormat,
+  type RhyoliteSettings,
+} from '../../utils/settings';
+import { Field, SwitchRow } from '../ui/field';
+import { Input } from '../ui/input';
+import { Select } from '../ui/select';
+import { SettingsSection } from './SettingsSection';
+
+interface NotesFilesTabProps {
+  settings: RhyoliteSettings;
+  templates: TemplateItem[];
+  readOnly: boolean;
+  onUpdate: (patch: Partial<RhyoliteSettings>) => void;
+}
+
+export function NotesFilesTab({
+  settings,
+  templates,
+  readOnly,
+  onUpdate,
+}: NotesFilesTabProps) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="space-y-4">
+      <SettingsSection title={t('settings.sections.dailyNotes')} Icon={Calendar}>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field htmlFor="settings-daily-folder" label={t('settings.vault.dailyFolder')}>
+            <Input
+              id="settings-daily-folder"
+              type="text"
+              disabled={readOnly}
+              value={settings.dailyFolder}
+              onChange={(e) => onUpdate({ dailyFolder: e.target.value })}
+              placeholder={DEFAULT_SETTINGS.dailyFolder}
+              style={{ background: 'var(--bg-sidebar)' }}
+            />
+          </Field>
+
+          <Field htmlFor="settings-daily-date-format" label={t('settings.vault.dailyDateFormat')}>
+            <Select
+              id="settings-daily-date-format"
+              disabled={readOnly}
+              value={settings.dailyDateFormat}
+              onChange={(e) => onUpdate({ dailyDateFormat: e.target.value as DailyDateFormat })}
+              style={{ background: 'var(--bg-sidebar)' }}
+            >
+              <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+              <option value="YYYY/MM/YYYY-MM-DD">YYYY/MM/YYYY-MM-DD</option>
+            </Select>
+          </Field>
+        </div>
+
+        <Field htmlFor="settings-daily-template" label={t('settings.vault.dailyTemplate')}>
+          <Select
+            id="settings-daily-template"
+            disabled={readOnly}
+            value={settings.dailyTemplate}
+            onChange={(e) => onUpdate({ dailyTemplate: e.target.value })}
+            style={{ background: 'var(--bg-sidebar)' }}
+          >
+            <option value="">{t('settings.vault.dailyTemplateNone')}</option>
+            {templates.map((tpl) => (
+              <option key={tpl.path} value={tpl.path}>
+                {tpl.title}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.sections.templates')} Icon={FileText}>
+        <Field htmlFor="settings-templates-folder" label={t('settings.vault.templatesFolder')}>
+          <Input
+            id="settings-templates-folder"
+            type="text"
+            disabled={readOnly}
+            value={settings.templatesFolder}
+            onChange={(e) => onUpdate({ templatesFolder: e.target.value })}
+            placeholder={DEFAULT_SETTINGS.templatesFolder}
+            style={{ background: 'var(--bg-sidebar)' }}
+          />
+        </Field>
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.sections.attachments')} Icon={Paperclip}>
+        <Field htmlFor="settings-attachments-folder" label={t('settings.vault.attachmentsFolder')}>
+          <Input
+            id="settings-attachments-folder"
+            type="text"
+            disabled={readOnly}
+            value={settings.attachmentsFolder}
+            onChange={(e) => onUpdate({ attachmentsFolder: e.target.value })}
+            placeholder={DEFAULT_SETTINGS.attachmentsFolder}
+            style={{ background: 'var(--bg-sidebar)' }}
+          />
+        </Field>
+        <SwitchRow
+          label={t('settings.vault.hideAttachmentsFolder')}
+          description={t('settings.vault.hideAttachmentsFolderHint', {
+            folder: settings.attachmentsFolder || DEFAULT_SETTINGS.attachmentsFolder,
+          })}
+          checked={settings.hideAttachmentsFolder}
+          disabled={readOnly}
+          onCheckedChange={(checked) => onUpdate({ hideAttachmentsFolder: checked })}
+        />
+      </SettingsSection>
+    </div>
+  );
+}
