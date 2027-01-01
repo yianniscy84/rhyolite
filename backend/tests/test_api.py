@@ -165,22 +165,104 @@ def test_vault_lifecycle(make_client):
         assert renamed.status_code == 200
         assert renamed.json()["active"] == "Office"
 
-        # Close hides without deleting
+        # Close removes it from the list entirely without deleting files
         closed = client.post("/api/vaults/close", json={"name": "Office"})
         assert closed.status_code == 200
         assert closed.json()["active"] == "Alpha"
-        assert "Office" in closed.json()["hidden_vaults"]
+        assert closed.json()["hidden_vaults"] == []
+        assert [v["name"] for v in closed.json()["vaults"]] == ["Alpha"]
+        assert client.post("/api/vaults/reopen", json={"name": "Office"}).status_code in (404, 405)
 
-        # Reopen restores it
-        reopened = client.post("/api/vaults/reopen", json={"name": "Office"})
+        # Re-add it by opening its folder
+        office_path = str(Path(client.get("/api/fs/browse").json()["path"]) / "Office")
+        reopened = client.post("/api/vaults/open", json={"path": office_path})
         assert reopened.status_code == 200
-        assert "Office" not in reopened.json()["hidden_vaults"]
+        assert "Office" in [v["name"] for v in reopened.json()["vaults"]]
 
         # Delete removes it permanently
         deleted = client.delete("/api/vaults/Office")
         assert deleted.status_code == 200
         names = [v["name"] for v in deleted.json()["vaults"]]
         assert names == ["Alpha"]
+
+
+def test_open_external_folder_and_close(make_client, tmp_path, monkeypatch):
+    external = tmp_path / "elsewhere" / "Notes"
+    external.mkdir(parents=True)
+    (external / "Hello.md").write_text("# Hello\n", encoding="utf-8")
+    with make_client() as client:
+        opened = client.post("/api/vaults/open", json={"path": str(external)})
+        assert opened.status_code == 200
+        body = opened.json()
+        assert body["active"] == "Notes"
+        item = next(v for v in body["vaults"] if v["name"] == "Notes")
+        assert item["external"] is True
+        assert item["path"] == str(external.resolve())
+
+        # Opening it again is a conflict
+        assert client.post("/api/vaults/open", json={"path": str(external)}).status_code == 409
+
+        # Persists in the registry
+        registry = tmp_path / "vaults" / ".rhyolite-vaults.json"
+        assert "Notes" in registry.read_text(encoding="utf-8")
+
+        # Close unregisters it, files stay on disk
+        closed = client.post("/api/vaults/close", json={"name": "Notes"})
+        assert closed.status_code == 200
+        assert [v["name"] for v in closed.json()["vaults"]] == ["Alpha"]
+        assert (external / "Hello.md").is_file()
+
+        # Deleting an external vault only unregisters it
+        assert client.post("/api/vaults/open", json={"path": str(external)}).status_code == 200
+        deleted = client.delete("/api/vaults/Notes")
+        assert deleted.status_code == 200
+        assert (external / "Hello.md").is_file()
+
+
+def test_open_folder_rejections(make_client, tmp_path):
+    plain_file = tmp_path / "file.txt"
+    plain_file.write_text("x", encoding="utf-8")
+    clash = tmp_path / "elsewhere" / "Alpha"
+    clash.mkdir(parents=True)
+    with make_client() as client:
+        vaults_root = client.get("/api/fs/browse").json()["path"]
+        for bad in ("", str(tmp_path / "missing"), str(plain_file), vaults_root, str(tmp_path)):
+            assert client.post("/api/vaults/open", json={"path": bad}).status_code == 400
+        # Name collision with an existing vault
+        assert client.post("/api/vaults/open", json={"path": str(clash)}).status_code == 409
+
+
+def test_browse_folders_and_open_roots(make_client, tmp_path, monkeypatch):
+    base = tmp_path / "elsewhere"
+    (base / "One").mkdir(parents=True)
+    (base / "Two").mkdir()
+    (base / ".hidden").mkdir()
+    (base / "One" / "a.md").write_text("# a", encoding="utf-8")
+    monkeypatch.setenv("VAULT_OPEN_ROOTS", str(base))
+    with make_client() as client:
+        roots = client.get("/api/fs/browse").json()
+        assert [e["path"] for e in roots["entries"]] == [str(base.resolve())]
+        listing = client.get("/api/fs/browse", params={"path": str(base)}).json()
+        assert [e["name"] for e in listing["entries"]] == ["One", "Two"]
+        assert listing["parent"] is None
+        one = client.get("/api/fs/browse", params={"path": str(base / "One")}).json()
+        assert one["looks_like_vault"] is True
+        assert client.get("/api/fs/browse", params={"path": str(tmp_path)}).status_code == 403
+        assert (
+            client.post("/api/vaults/open", json={"path": str(tmp_path / "vaults")}).status_code
+            == 403
+        )
+
+
+def test_hidden_vaults_file_migrates_to_registry(make_client, tmp_path):
+    work = tmp_path / "vaults" / "Work"
+    work.mkdir(parents=True)
+    (tmp_path / "vaults" / ".rhyolite-hidden-vaults").write_text('["Work"]', encoding="utf-8")
+    with make_client() as client:
+        names = [v["name"] for v in client.get("/api/vaults").json()["vaults"]]
+        assert names == ["Alpha"]
+    assert not (tmp_path / "vaults" / ".rhyolite-hidden-vaults").exists()
+    assert "Work" in (tmp_path / "vaults" / ".rhyolite-vaults.json").read_text(encoding="utf-8")
 
 
 def test_auth_middleware(make_client):
@@ -447,7 +529,6 @@ def test_vault_error_cases_and_single_vault_mode(make_client):
             == 200
         )
         assert client.post("/api/vaults/close", json={"name": "Nope"}).status_code == 404
-        assert client.post("/api/vaults/reopen", json={"name": "Nope"}).status_code == 404
         assert client.delete("/api/vaults/Nope").status_code == 404
 
     # Single-vault mode blocks multi-vault mutations
@@ -459,7 +540,6 @@ def test_vault_error_cases_and_single_vault_mode(make_client):
             == 400
         )
         assert client.post("/api/vaults/close", json={"name": "Alpha"}).status_code == 400
-        assert client.post("/api/vaults/reopen", json={"name": "Alpha"}).status_code == 400
         assert client.delete("/api/vaults/Alpha").status_code == 400
 
 

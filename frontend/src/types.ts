@@ -13,6 +13,7 @@ export interface NoteSummary {
   title: string;
   folder: string;
   tags: string[];
+  aliases?: string[];
   mtime: number;
 }
 
@@ -49,6 +50,7 @@ export interface NoteDetail {
   content: string;
   frontmatter: Record<string, unknown>;
   tags: string[];
+  aliases?: string[];
   backlinks: BacklinkItem[];
   outgoing: OutgoingLinkItem[];
   unlinked_mentions?: UnlinkedMention[];
@@ -141,6 +143,15 @@ export interface VaultItem {
   active: boolean;
   note_count: number;
   access?: VaultAccessLevel;
+  external?: boolean;
+  path?: string;
+}
+
+export interface FolderBrowseResponse {
+  path: string;
+  parent: string | null;
+  looks_like_vault: boolean;
+  entries: { name: string; path: string }[];
 }
 
 export interface VaultsResponse {

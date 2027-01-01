@@ -53,6 +53,7 @@ Obsidian shines on the desktop, yet accessing your vault from another machine us
 - **Automatic link refactoring:** Renaming or moving a note updates `[[references]]` across your vault while preserving aliases, headings, and code blocks.
 - **Table editor:** Edit Markdown tables in place in Live Preview with `Tab` / `Shift+Tab` cell navigation, `Enter` to add a row, hover row and column controls, alignment toggles, click-to-sort headers in Live Preview and Preview, CSV/TSV paste, and a contextual table toolbar. Padded column alignment on save can be turned off under **Settings > Editor**.
 - **Heading shortcuts:** Press `Ctrl+Alt+1` through `Ctrl+Alt+6` for headings and `Ctrl+Alt+0` for normal text. The heading menu includes H5 and H6 and shows shortcut hints.
+- **Properties & aliases:** Edit YAML frontmatter properties in the Inspector with typed fields for tags and aliases (lists), dates (date picker), true/false values (checkbox), status (select), and text. Add or remove custom keys while keeping unknown keys untouched. Aliases resolve in `[[wikilinks]]` and appear in link autocomplete and Quick Switcher.
 
 ### Discovery, Visuals & Daily Workflow
 - **Sidebar & Inspector:** Files (with **Pinned** & **Recent**), full-text Search (`tag:#`, `path:`, `has:task`), Tags, vault-wide Tasks aggregator, `Ctrl+K` Command Palette, multi-select in the file tree (`Ctrl`/`Shift`-click, then Move or Trash together), a **Move to...** folder picker (`Ctrl+Shift+M`), a right-click context menu on tree rows and empty areas, an empty-vault create panel, large Inspector-style navigation tabs, and an Inspector with **Backlinks**, **Unlinked Mentions** (one-click linkification), **Outgoing Links**, **Outline**, and **Info**.
@@ -60,7 +61,7 @@ Obsidian shines on the desktop, yet accessing your vault from another machine us
 - **Rich media:** Paste or drag-and-drop uploads (25 MB limit) with a zoomable image lightbox. Mermaid diagrams and KaTeX math load lazily on demand, with a full-screen diagram viewer (zoom, pan, fit, SVG download, source copy).
 
 ### Multi-Vault, Maintenance & Security
-- **Multi-vault management:** Switch, create, rename, nickname, hide/reopen, spin up a sample vault, export/import `.zip` archives, ignore sync folders (like `_gsdata_`) per vault, and restore deleted files from the dedicated **Settings > Trash** tab.
+- **Multi-vault management:** Switch, create, rename, nickname, open an existing server folder as a vault, close vaults (files stay on disk), spin up a sample vault, export/import `.zip` archives, ignore sync folders (like `_gsdata_`) per vault, and restore deleted files from the dedicated **Settings > Trash** tab.
 - **Vault Info & Maintenance:** Live vault metadata (location, counts, oldest file, size), **Space Usage Analyzer**, previewed **Cleanup** (trash, empty folders, reindex), **Consistency Scanner** (broken wikilinks, missing embeds, invalid frontmatter, duplicate titles, orphans, index drift) with clickable note links and safe auto-fix, and filesystem **Integrity Checks**.
 - **Searchable Settings & Themes:** Grouped Settings modal with live search and 6 palettes (Indigo, Emerald, Sky, Violet, Rose, Amber). Device-local UI prefs stay in `localStorage`; vault prefs sync to `.rhyolite/settings.json`.
 - **Auth & Access Control:** First-run admin setup with `scrypt` hashes in `/data/auth.json`, **Admin** / **Member** roles, per-vault permissions (**Hidden**, **Read only**, **Read & write**), registration/login toggles, `HttpOnly` signed cookies with rate limiting, and fail-closed `READ_ONLY` mode.
@@ -97,6 +98,7 @@ Obsidian shines on the desktop, yet accessing your vault from another machine us
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `VAULTS_DIR` | *(unset)* | Parent directory for multi-vault mode (recommended; overrides `VAULT_DIR`) |
+| `VAULT_OPEN_ROOTS` | *(unset)* | Comma-separated folders that **Open existing folder** may browse and open. Unset means any folder the server can read |
 | `VAULT_DIR` | `./sample_vault` (`/data/vault` in Docker) | Path to a single Markdown vault directory |
 | `AUTH_FILE` | `/data/auth.json` (when `/data` exists) | Path to the persisted multi-user auth store (`scrypt` password hashes, roles, vault folders) |
 | `AUTH_SECRET` | *(auto-persisted in `/data/auth_secret`)* | Optional fixed signing secret string |

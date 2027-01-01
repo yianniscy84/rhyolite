@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import type { TemplateItem, TreeNode } from '../types';
 import { TREE_DRAG_TYPE } from '../utils/dropLink';
+import { findFolderNote } from '../utils/folderNotes';
 import { TreeContextMenu, type ContextMenuItem } from './TreeContextMenu';
 
 interface FileTreeProps {
@@ -53,6 +54,8 @@ interface FileTreeProps {
   onTrashSelected?: () => void;
   onMoveTo?: (paths: string[]) => void;
   onCopyPath?: (path: string) => void;
+  folderNotes?: { enabled: boolean; hideInTree: boolean };
+  onCreateFolderNote?: (folderPath: string) => void;
 }
 
 export function FileTree({
@@ -81,6 +84,8 @@ export function FileTree({
   onMoveSelected,
   onTrashSelected,
   onMoveTo,
+  folderNotes,
+  onCreateFolderNote,
   onCopyPath,
 }: FileTreeProps) {
   const { t } = useTranslation();
@@ -189,13 +194,21 @@ export function FileTree({
     }, 600);
   };
 
+  const folderNotesOn = Boolean(folderNotes?.enabled);
+  const childrenOf = (node: TreeNode): TreeNode[] => {
+    const children = node.children ?? [];
+    if (!folderNotesOn || !folderNotes?.hideInTree) return children;
+    const fn = findFolderNote(node);
+    return fn ? children.filter((c) => c.path !== fn.path) : children;
+  };
+
   const visiblePaths = (): string[] => {
     const out: string[] = [];
     const walk = (items: TreeNode[]) => {
       for (const n of items) {
         if (n.type === 'attachment') continue;
         out.push(n.path);
-        if (n.type === 'folder' && n.children && isExpanded(n.path)) walk(n.children);
+        if (n.type === 'folder' && n.children && isExpanded(n.path)) walk(childrenOf(n));
       }
     };
     walk(nodes);
@@ -346,6 +359,24 @@ export function FileTree({
         icon: <FolderOpen size={13} />,
         onSelect: () => toggleFolder(node.path),
       });
+      if (folderNotesOn) {
+        const fn = findFolderNote(node);
+        if (fn) {
+          items.push({
+            key: 'openFolderNote',
+            label: t('fileTree.menu.openFolderNote'),
+            icon: <ExternalLink size={13} />,
+            onSelect: () => onSelectNote(fn.path),
+          });
+        } else if (!readOnly && onCreateFolderNote) {
+          items.push({
+            key: 'createFolderNote',
+            label: t('fileTree.menu.createFolderNote'),
+            icon: <FilePlus size={13} />,
+            onSelect: () => onCreateFolderNote(node.path),
+          });
+        }
+      }
       if (!readOnly) {
         items.push({
           key: 'newNote',
@@ -530,6 +561,9 @@ export function FileTree({
         const open = isExpanded(node.path);
         const isDropTarget = dragOverFolder === node.path;
         const isSelected = selectedSet.has(node.path);
+        const folderNote = folderNotesOn ? findFolderNote(node) : undefined;
+        const children = childrenOf(node);
+        const isActiveFolderNote = Boolean(folderNote && folderNote.path === activePath);
         return (
           <div key={node.path}>
             <div
@@ -546,14 +580,30 @@ export function FileTree({
               style={{
                 paddingLeft,
                 color: 'var(--text-secondary)',
-                background: isDropTarget || isSelected ? 'var(--bg-active)' : undefined,
+                background:
+                  isDropTarget || isSelected || isActiveFolderNote ? 'var(--bg-active)' : undefined,
                 outline: isDropTarget ? '1px dashed var(--accent)' : undefined,
               }}
               onClick={(e) => {
-                if (!handleSelectionClick(e, node)) toggleFolder(node.path);
+                if (handleSelectionClick(e, node)) return;
+                if (folderNote) onSelectNote(folderNote.path);
+                else toggleFolder(node.path);
               }}
             >
-              <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-70">
+              <span
+                role={folderNote ? 'button' : undefined}
+                aria-label={folderNote ? t('fileTree.menu.toggleFolder') : undefined}
+                aria-expanded={folderNote ? open : undefined}
+                className="flex h-4 w-4 shrink-0 items-center justify-center opacity-70"
+                onClick={
+                  folderNote
+                    ? (e) => {
+                        e.stopPropagation();
+                        toggleFolder(node.path);
+                      }
+                    : undefined
+                }
+              >
                 {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
               </span>
               {open ? (
@@ -562,10 +612,9 @@ export function FileTree({
                 <Folder size={14} className="shrink-0 opacity-80" />
               )}
               <span className="min-w-0 flex-1 truncate font-medium">{node.name}</span>
+              {folderNote && <FileText size={11} className="shrink-0 opacity-50" />}
             </div>
-            {open && node.children && node.children.length > 0 && (
-              <div>{renderNodes(node.children, depth + 1)}</div>
-            )}
+            {open && children.length > 0 && <div>{renderNodes(children, depth + 1)}</div>}
           </div>
         );
       }

@@ -22,6 +22,16 @@ describe('renderMarkdown', () => {
     expect(html).toContain('>Setup Guide<');
   });
 
+  it('resolves wikilinks through note aliases', () => {
+    const notes: NoteSummary[] = [
+      ...NOTES,
+      { path: 'Projects/Alpha.md', title: 'Alpha', folder: 'Projects', tags: [], aliases: ['Home Page'], mtime: 1 },
+    ];
+    const html = renderMarkdown('Open [[Home Page]].', notes);
+    expect(html).toContain('data-wikilink="Home Page"');
+    expect(html).toContain('data-resolved="Projects/Alpha.md"');
+  });
+
   it('renders Obsidian image embeds with optional width', () => {
     const html = renderMarkdown('![[Attachments/photo.jpg|320]]', NOTES);
     expect(html).toContain('src="/api/attachment?path=Attachments%2Fphoto.jpg"');

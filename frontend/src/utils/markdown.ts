@@ -80,6 +80,11 @@ function resolveWikilink(target: string, notes: NoteSummary[]): string | null {
       return n.path;
     }
   }
+  for (const n of notes) {
+    if ((n.aliases ?? []).some((alias) => alias.trim().toLowerCase() === lower || alias.trim().toLowerCase() === stem)) {
+      return n.path;
+    }
+  }
   return null;
 }
 
