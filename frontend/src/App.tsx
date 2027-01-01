@@ -5,14 +5,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  ChevronsDownUp,
-  ChevronsUpDown,
   Columns2,
   Eye,
-  FileCode2,
-  FilePlus,
   FolderOpen,
-  FolderPlus,
   Hash,
   Copy,
   LogOut,
@@ -52,6 +47,7 @@ const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
 );
 import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
+import { SidebarCreateTiles } from './components/SidebarCreateTiles';
 import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { MoveToModal } from './components/MoveToModal';
 import { TreeContextMenu, type ContextMenuItem } from './components/TreeContextMenu';
@@ -201,7 +197,6 @@ export default function App() {
   const [multiVault, setMultiVault] = useState(false);
   const [tags, setTags] = useState<TagItem[]>([]);
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
-  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const [foldersCollapsed, setFoldersCollapsed] = useState(false);
   const [expandSignal, setExpandSignal] = useState<{ mode: 'expand' | 'collapse'; seq: number } | null>(null);
   const [revealFolder, setRevealFolder] = useState<{ path: string; seq: number } | null>(null);
@@ -268,7 +263,6 @@ export default function App() {
   useFocusTrap(samplePromptOpen, sampleDialogRef);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const noteMenuRef = useRef<HTMLDivElement | null>(null);
-  const templateMenuRef = useRef<HTMLDivElement | null>(null);
   const latestDraftRef = useRef('');
   const latestPathRef = useRef<string | null>(null);
   const latestMtimeRef = useRef<number | undefined>(undefined);
@@ -400,25 +394,6 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [noteMenuOpen]);
-
-  // Close templates popup on click outside or Escape
-  useEffect(() => {
-    if (!templateMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (templateMenuRef.current && !templateMenuRef.current.contains(e.target as Node)) {
-        setTemplateMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setTemplateMenuOpen(false);
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [templateMenuOpen]);
 
   const updateSettings = useCallback(
     (patch: Partial<RhyoliteSettings>) => {
@@ -1406,17 +1381,20 @@ export default function App() {
   ]);
 
   const handleCreateFromTemplate = useCallback(
-    (tpl: TemplateItem) => {
-      setTemplateMenuOpen(false);
+    (tpl: TemplateItem, folder?: string) => {
       setModal({
         kind: 'prompt',
         title: t('modals.fromTemplateTitle', { title: tpl.title }),
+        description: folder
+          ? t('modals.insideFolder', { folder })
+          : t('modals.atVaultRoot'),
         placeholder: t('modals.noteNamePlaceholder'),
         defaultValue: '',
         confirmLabel: t('modals.create'),
         onConfirm: (cleanName) => {
           void (async () => {
             const title = cleanName.split('/').pop()?.replace(/\.md$/i, '') ?? cleanName;
+            const targetPath = folder ? `${folder}/${cleanName}` : cleanName;
             const now = new Date();
             const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
             try {
@@ -1424,7 +1402,7 @@ export default function App() {
               const body = tplDetail.content
                 .replace(/\{\{date\}\}/g, dateStr)
                 .replace(/\{\{title\}\}/g, title);
-              const created = await api.createNote(cleanName, body);
+              const created = await api.createNote(targetPath, body);
               await refreshVault();
               setActiveNote(created);
               setDraft(created.content);
@@ -1445,8 +1423,17 @@ export default function App() {
         },
       });
     },
-    [refreshVault, rememberRecentNote],
+    [refreshVault, rememberRecentNote, t],
   );
+
+  const toggleAllFolders = useCallback(() => {
+    const nextCollapsed = !foldersCollapsed;
+    setFoldersCollapsed(nextCollapsed);
+    setExpandSignal((prev) => ({
+      mode: nextCollapsed ? 'collapse' : 'expand',
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }, [foldersCollapsed]);
 
   const handleUploadFile = useCallback(
     async (file: File): Promise<string | null> => {
@@ -2333,12 +2320,15 @@ export default function App() {
             </div>
           </div>
 
-          {/* Single compact icon navigation row */}
+          {/* Large Inspector-style navigation tabs */}
           <div
-            className="flex h-9 shrink-0 items-center justify-between gap-0.5 border-b px-2"
+            className="flex shrink-0 items-stretch gap-1.5 border-b px-2 py-1.5"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
-            <div className="flex items-center gap-0.5">
+            <div
+              className="grid flex-1 grid-cols-4 gap-0.5 rounded-lg border p-0.5"
+              style={{ background: 'var(--bg-base)', borderColor: 'var(--border-subtle)' }}
+            >
               {(
                 [
                   ['explorer', FolderOpen, t('sidebar.files')],
@@ -2356,19 +2346,21 @@ export default function App() {
                     aria-label={label}
                     aria-pressed={active}
                     onClick={() => setSidebarTab(tab)}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    className="inline-flex h-9 items-center justify-center rounded-md transition-all hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     style={{
                       background: active ? 'var(--bg-active)' : undefined,
                       color: active ? 'var(--accent)' : 'var(--text-muted)',
                     }}
                   >
-                    <Icon size={14} />
+                    <Icon size={18} />
                   </button>
                 );
               })}
             </div>
-            <div className="mx-1 h-4 w-px shrink-0" style={{ background: 'var(--border-subtle)' }} />
-            <div className="flex items-center gap-0.5">
+            <div
+              className="grid grid-cols-2 gap-0.5 rounded-lg border p-0.5"
+              style={{ background: 'var(--bg-base)', borderColor: 'var(--border-subtle)' }}
+            >
               <IconToggle
                 pressed={showCalendar}
                 onPressedChange={() => {
@@ -2377,9 +2369,9 @@ export default function App() {
                   if (window.innerWidth < 768) setLeftOpen(false);
                 }}
                 label={t('sidebar.calendar')}
-                className="h-7 w-7 p-0"
+                className="h-9 w-9 p-0"
               >
-                <CalendarDays size={14} />
+                <CalendarDays size={17} />
               </IconToggle>
               <IconToggle
                 pressed={showGraph}
@@ -2389,9 +2381,9 @@ export default function App() {
                   if (window.innerWidth < 768) setLeftOpen(false);
                 }}
                 label={t('sidebar.graph')}
-                className="h-7 w-7 p-0"
+                className="h-9 w-9 p-0"
               >
-                <Network size={14} />
+                <Network size={17} />
               </IconToggle>
             </div>
           </div>
@@ -2400,128 +2392,6 @@ export default function App() {
           <div className="min-h-0 flex-1 overflow-y-auto">
             {sidebarTab === 'explorer' && (
               <>
-                {/* Contextual Files action bar */}
-                <div
-                  ref={templateMenuRef}
-                  className="sticky top-0 z-10 flex items-center justify-between gap-1 border-b px-2.5 py-1.5"
-                  style={{
-                    background: 'var(--bg-sidebar)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  <div className="flex items-center gap-1">
-                    {!readOnly && (
-                      <button
-                        type="button"
-                        title={t('app.newNote')}
-                        aria-label={t('app.newNote')}
-                        onClick={() => void handleCreateNote()}
-                        className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        <FilePlus size={13} />
-                      </button>
-                    )}
-                    <div className="flex items-center gap-0.5">
-                      <button
-                        type="button"
-                        title={t('app.todaysDailyNote')}
-                        onClick={() => void handleOpenDailyNote()}
-                        className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        <CalendarDays size={13} />
-                      </button>
-                      {!readOnly && (
-                        <>
-                          <button
-                            type="button"
-                            title={t('app.newNoteFromTemplate')}
-                            onClick={() => setTemplateMenuOpen((v) => !v)}
-                            className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            <FileCode2 size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            title={t('app.newFolder')}
-                            onClick={() => void handleCreateFolder()}
-                            className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            <FolderPlus size={13} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      title={
-                        foldersCollapsed ? t('app.expandAllFolders') : t('app.collapseAllFolders')
-                      }
-                      onClick={() => {
-                        const nextCollapsed = !foldersCollapsed;
-                        setFoldersCollapsed(nextCollapsed);
-                        setExpandSignal((prev) => ({
-                          mode: nextCollapsed ? 'collapse' : 'expand',
-                          seq: (prev?.seq ?? 0) + 1,
-                        }));
-                      }}
-                      className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {foldersCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
-                    </button>
-                    <button
-                      type="button"
-                      title={t('app.reindexVault')}
-                      onClick={() => void handleReindex()}
-                      className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <RefreshCw size={12} className={reindexing ? 'animate-spin' : ''} />
-                    </button>
-                  </div>
-
-                  {templateMenuOpen && (
-                    <div
-                      className="absolute left-2.5 top-10 z-40 w-52 overflow-hidden rounded-[10px] border p-1 text-xs"
-                      style={{
-                        background: 'var(--bg-sidebar)',
-                        borderColor: 'var(--border)',
-                        boxShadow: 'var(--shadow-modal)',
-                      }}
-                    >
-                      <div
-                        className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        {t('app.templates')}
-                      </div>
-                      {templates.length === 0 ? (
-                        <div className="px-2 py-2" style={{ color: 'var(--text-muted)' }}>
-                          {t('app.templatesEmpty')}
-                        </div>
-                      ) : (
-                        templates.map((tpl) => (
-                          <button
-                            key={tpl.path}
-                            type="button"
-                            onClick={() => void handleCreateFromTemplate(tpl)}
-                            className="flex w-full items-center rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                            style={{ color: 'var(--text-primary)' }}
-                          >
-                            <span className="truncate">{tpl.title}</span>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </div>
-
                 {pinnedNotes.length > 0 && (
                   <div
                     className="mx-2 mb-1.5 border-b pb-2"
@@ -2587,6 +2457,28 @@ export default function App() {
                   }}
                   onCreateNote={(folder) => void handleCreateNote(folder)}
                   onCreateFolder={(parent) => void handleCreateFolder(parent)}
+                  templates={templates}
+                  onCreateFromTemplate={(tpl, folder) =>
+                    void handleCreateFromTemplate(tpl, folder)
+                  }
+                  onOpenDailyNote={() => void handleOpenDailyNote()}
+                  onCollapseAllFolders={toggleAllFolders}
+                  allFoldersCollapsed={foldersCollapsed}
+                  emptyState={
+                    <div className="space-y-3">
+                      <p>{t('fileTree.empty')}</p>
+                      <div className="mx-auto max-w-[220px] text-left">
+                        <SidebarCreateTiles
+                          readOnly={readOnly}
+                          templates={templates}
+                          onCreateNote={() => void handleCreateNote()}
+                          onCreateFolder={() => void handleCreateFolder()}
+                          onCreateFromTemplate={(tpl) => void handleCreateFromTemplate(tpl)}
+                          onOpenDailyNote={() => void handleOpenDailyNote()}
+                        />
+                      </div>
+                    </div>
+                  }
                   onRename={(n) => void handleRename(n)}
                   onDelete={(n) => void handleDelete(n)}
                   onIgnoreFolder={handleIgnoreFolder}

@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  CalendarDays,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   EyeOff,
+  FileCode2,
   FilePlus,
   FileText,
   Folder,
@@ -18,7 +22,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { TreeNode } from '../types';
+import type { TemplateItem, TreeNode } from '../types';
 import { TREE_DRAG_TYPE } from '../utils/dropLink';
 import { TreeContextMenu, type ContextMenuItem } from './TreeContextMenu';
 
@@ -32,6 +36,12 @@ interface FileTreeProps {
   onOpenAttachment?: (node: TreeNode) => void;
   onCreateNote: (folder?: string) => void;
   onCreateFolder: (parent?: string) => void;
+  templates?: TemplateItem[];
+  onCreateFromTemplate?: (template: TemplateItem, folder?: string) => void;
+  onOpenDailyNote?: () => void;
+  onCollapseAllFolders?: () => void;
+  allFoldersCollapsed?: boolean;
+  emptyState?: ReactNode;
   onRename: (node: TreeNode) => void;
   onDelete: (node: TreeNode) => void;
   onIgnoreFolder?: (path: string) => void;
@@ -55,6 +65,12 @@ export function FileTree({
   onOpenAttachment,
   onCreateNote,
   onCreateFolder,
+  templates = [],
+  onCreateFromTemplate,
+  onOpenDailyNote,
+  onCollapseAllFolders,
+  allFoldersCollapsed = false,
+  emptyState,
   onRename,
   onDelete,
   onIgnoreFolder,
@@ -82,7 +98,12 @@ export function FileTree({
   const expandTimerRef = useRef<number | null>(null);
   const expandTargetRef = useRef<string | null>(null);
   const anchorRef = useRef<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; node: TreeNode } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; node: TreeNode | null } | null>(null);
+  const [templatePicker, setTemplatePicker] = useState<{
+    x: number;
+    y: number;
+    folder?: string;
+  } | null>(null);
   const selectedSet = new Set(selectedPaths);
   const hasSelection = selectedPaths.length > 0;
 
@@ -233,6 +254,54 @@ export function FileTree({
     },
   });
 
+  const buildEmptyMenuItems = (): ContextMenuItem[] => {
+    const items: ContextMenuItem[] = [];
+    if (!readOnly) {
+      items.push({
+        key: 'newNote',
+        label: t('app.newNote'),
+        icon: <FilePlus size={13} />,
+        onSelect: () => onCreateNote(),
+      });
+      items.push({
+        key: 'newFolder',
+        label: t('app.newFolder'),
+        icon: <FolderPlus size={13} />,
+        onSelect: () => onCreateFolder(),
+      });
+      if (onCreateFromTemplate) {
+        items.push({
+          key: 'newFromTemplate',
+          label: t('app.newNoteFromTemplate'),
+          icon: <FileCode2 size={13} />,
+          onSelect: () => {
+            const coords = menu ? { x: menu.x, y: menu.y } : { x: 0, y: 0 };
+            setTemplatePicker({ ...coords });
+          },
+        });
+      }
+    }
+    if (onOpenDailyNote) {
+      items.push({
+        key: 'daily',
+        label: t('app.todaysDailyNote'),
+        icon: <CalendarDays size={13} />,
+        separatorBefore: !readOnly,
+        onSelect: onOpenDailyNote,
+      });
+    }
+    if (onCollapseAllFolders) {
+      items.push({
+        key: 'collapseAll',
+        label: allFoldersCollapsed ? t('app.expandAllFolders') : t('app.collapseAllFolders'),
+        icon: allFoldersCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />,
+        separatorBefore: !readOnly || Boolean(onOpenDailyNote),
+        onSelect: onCollapseAllFolders,
+      });
+    }
+    return items;
+  };
+
   const buildMenuItems = (node: TreeNode): ContextMenuItem[] => {
     const multi = !readOnly && selectedSet.has(node.path) && selectedPaths.length > 1;
     if (multi) {
@@ -296,6 +365,17 @@ export function FileTree({
             onCreateFolder(node.path);
           },
         });
+        if (onCreateFromTemplate) {
+          items.push({
+            key: 'newFromTemplate',
+            label: t('fileTree.menu.newFromTemplate'),
+            icon: <FileCode2 size={13} />,
+            onSelect: () => {
+              const coords = menu ? { x: menu.x, y: menu.y } : { x: 0, y: 0 };
+              setTemplatePicker({ ...coords, folder: node.path });
+            },
+          });
+        }
       }
     }
     if (!readOnly && node.type !== 'attachment') {
@@ -573,11 +653,65 @@ export function FileTree({
       );
     });
 
+  const openEmptyMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY, node: null });
+  };
+
+  const renderTemplatePicker = () => {
+    if (!templatePicker) return null;
+    const items: ContextMenuItem[] =
+      templates.length === 0
+        ? [
+            {
+              key: 'empty',
+              label: t('app.templatesEmpty'),
+              onSelect: () => setTemplatePicker(null),
+            },
+          ]
+        : templates.map((tpl) => ({
+            key: tpl.path,
+            label: tpl.title,
+            icon: <FileCode2 size={13} />,
+            onSelect: () => {
+              const folder = templatePicker.folder;
+              setTemplatePicker(null);
+              onCreateFromTemplate?.(tpl, folder);
+            },
+          }));
+    return (
+      <TreeContextMenu
+        x={templatePicker.x}
+        y={templatePicker.y}
+        label={t('app.templates')}
+        items={items}
+        onClose={() => setTemplatePicker(null)}
+      />
+    );
+  };
+
   if (nodes.length === 0) {
     return (
-      <div className="px-3 py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-        {t('fileTree.empty')}
-      </div>
+      <>
+        <div
+          data-testid="file-tree-empty"
+          className="px-3 py-6 text-center text-xs"
+          style={{ color: 'var(--text-muted)' }}
+          onContextMenu={openEmptyMenu}
+        >
+          {emptyState ?? t('fileTree.empty')}
+        </div>
+        {menu && (
+          <TreeContextMenu
+            x={menu.x}
+            y={menu.y}
+            label={t('fileTree.menu.emptyLabel')}
+            items={buildEmptyMenuItems()}
+            onClose={closeMenu}
+          />
+        )}
+        {renderTemplatePicker()}
+      </>
     );
   }
 
@@ -628,7 +762,9 @@ export function FileTree({
         </div>
       )}
       <div
+        data-testid="file-tree"
         className="min-h-full select-none space-y-0.5 px-1.5 py-1"
+        onContextMenu={openEmptyMenu}
         onDragOver={(e) => handleDragOverTarget(e, '')}
         onDragLeave={(e) => {
           if (e.currentTarget === e.target && dragOverFolder === '') clearDragState();
@@ -645,11 +781,16 @@ export function FileTree({
         <TreeContextMenu
           x={menu.x}
           y={menu.y}
-          label={t('fileTree.menu.label', { name: menu.node.name })}
-          items={buildMenuItems(menu.node)}
+          label={
+            menu.node
+              ? t('fileTree.menu.label', { name: menu.node.name })
+              : t('fileTree.menu.emptyLabel')
+          }
+          items={menu.node ? buildMenuItems(menu.node) : buildEmptyMenuItems()}
           onClose={closeMenu}
         />
       )}
+      {renderTemplatePicker()}
       {dragPill && (
         <div
           ref={dragPillRef}
