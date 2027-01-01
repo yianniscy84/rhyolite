@@ -186,15 +186,37 @@ def _save_hidden_vaults(scope_dir: Path | None, hidden: set[str]) -> None:
         pass
 
 
-def _user_vaults_root(_request: Request) -> Path | None:
+def _user_vaults_root(request: Request) -> Path | None:
     """Return the multi-vault root directory, or None in single-vault mode."""
-    return VAULTS_DIR
+    # In multi-vault mode VAULTS_DIR points at the parent folder containing
+    # individual vault directories. If per-user vault isolation is enabled
+    # via auth's stored vault_dir, we map that into a concrete subfolder
+    # and return it as the user's scoped vault root.
+    scope_dir = VAULTS_DIR
+    if scope_dir is None:
+        return None
+
+    if not auth.enabled:
+        return scope_dir
+
+    user = auth.current_user(request)
+    if not user:
+        return None
+
+    user_vd = auth.get_vault_dir(user)
+    if not user_vd:
+        return scope_dir
+
+    return (scope_dir / user_vd).resolve()
 
 
 def _accessible_vaults(scope_dir: Path | None, user: str | None, include_hidden: bool = False) -> list[Path]:
     dirs = _discover_vaults(scope_dir, include_hidden=include_hidden)
     if scope_dir is None or not auth.enabled:
         return dirs
+    # `scope_dir` already incorporates per-user vault_dir scoping in
+    # multi-vault mode. Here we only apply per-vault access levels (admin
+    # overrides, read vs write).
     return [d for d in dirs if auth.effective_vault_access(user, d.name) != "none"]
 
 
