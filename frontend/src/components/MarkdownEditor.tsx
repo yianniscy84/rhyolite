@@ -419,6 +419,13 @@ export function MarkdownEditor({
             return true;
           },
         },
+        ...[0, 1, 2, 3, 4, 5, 6].map((level) => ({
+          key: `Ctrl-Alt-${level}`,
+          run: () => {
+            if (!readOnly) applyHeading(level);
+            return true;
+          },
+        })),
         indentWithTab,
         ...defaultKeymap,
         ...historyKeymap,
