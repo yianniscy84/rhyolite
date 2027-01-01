@@ -2,17 +2,38 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
-## [Unreleased]
+## [0.4.2] - 2027-01-01
 
 ### New Features
-- **Select Several Notes at Once:** Ctrl-click (or Cmd-click) notes and folders in the sidebar to select them, or Shift-click to select a range. A bar at the top of the list lets you move or trash everything together, and Esc clears the selection. If some items already exist in the destination, you choose once to replace, keep both, or skip.
-- **Right-Click Menu on Tabs:** Right-click any open note tab to Close, Close others, Close to the right, Close all, Reopen closed tab, Pin or Unpin the note, Reveal it in the sidebar, or Copy its path.
-- **Right-Click Menu in the Sidebar:** Right-click a note, folder or attachment (or press the Menu key / Shift+F10 for the open note) for quick actions: Open, New note here, New subfolder, Rename, Move to..., Copy path, Hide folder and Move to Trash. Inline hover icons were removed from sidebar rows for a cleaner tree. With several items selected, the menu moves or trashes them all. Read-only vaults only show Open and Copy path.
-- **Move to...:** Press Ctrl+Shift+M (or use the **Move** button on the selection bar) to pick a destination folder from a searchable list, and create a new folder on the spot. Works for the open note too, with the keyboard only, and on touch screens.
-- **Clean Up Old Trash:** In **Settings > Trash**, choose a number of days, preview how many deleted items (and how much space) are older than that, and delete them permanently with one confirmation.
+- **Multi-Select & Move to...:** Ctrl-click (or Cmd-click) notes and folders in the sidebar to select them, or Shift-click for a range. Use the selection bar to move or trash everything together, or press `Ctrl+Shift+M` to open a searchable **Move to...** folder picker with on-the-spot folder creation.
+- **Right-Click Menus:** Right-click sidebar rows (or press the Menu key / `Shift+F10` for the open note) for Open, New note here, New subfolder, Rename, Move to..., Copy path, Hide folder, and Move to Trash. Inline hover icons were removed for a cleaner tree. Right-click open note tabs for Close, Close others, Close to the right, Close all, Reopen closed tab, Pin/Unpin, Reveal in sidebar, and Copy path.
+- **Smarter Drag & Drop:** Drop sidebar items into the editor to insert `[[links]]` or `![[embeds]]`, drag external `.md` files and images onto sidebar folders to import them, hover over any row inside a folder to highlight the parent target, hover over a collapsed folder briefly to expand it, and use the one-click **Undo** toast or collision choices (**Replace**, **Keep both**, **Rename**) after moves.
+- **Tab & Navigation Polish:** Drag tabs to reorder them, press `Ctrl+Shift+T` to reopen the last closed tab, click breadcrumb folder segments to reveal them in the sidebar, see your **Recent notes** first when opening Quick Switcher (`Ctrl+K`), copy note contents or path from the note menu, and use `Ctrl+Shift+F` for distraction-free focus mode.
+- **Status Bar & Shortcuts Help:** See an unsaved indicator on the active tab and browser title, last saved time, and vault health counts (broken links and orphans) in the status bar, with a setting to hide the bar. Press `?` or `Ctrl+/` to open the keyboard shortcut help modal.
+- **Maintenance & Trash Improvements:** Create missing notes directly from broken links in the consistency scan, and clean up old trash items by age with a preview and one-step confirmation under **Settings > Trash**.
 
 ### Fixes
-- **Correct Deletion Date:** Items moved to the trash now record the day they were deleted, not the day the file was last edited.
+- **Template Orphans:** Notes inside the configured templates folder are no longer counted as orphans in the consistency scan.
+- **Correct Trash Deletion Date:** Items moved to the trash now record the day they were deleted rather than the file's last edit time.
+- **Complete Translations:** Moved remaining hardcoded UI messages into English and Greek translations.
+
+### Tests
+- Added guardrail tests for drag-and-drop moves, rename path checks, zip import overwrite handling, multi-select, Move to picker, context menus, tab actions, and trash retention.
+
+## [0.4.1] - 2026-12-31
+
+### New Features
+- **Visual Theme Gallery:** Added a segmented Light / Dark / System switcher and visual preview cards for the six color palettes in Settings.
+- **Enhanced Editor Toolbar & Split Scroll Sync:** Added an image picker and hover resize presets (`S` / `M` / `Full`) in Live Preview, plus smooth two-way scroll sync between editor and preview in Split mode.
+- **Orphan Attachments Cleanup:** The consistency scan now detects unused attachments and lets you move them to Trash individually or in bulk without waiting for a full reindex.
+- **Per-Vault Last Note & Version Badge:** Rhyolite now remembers the last opened note per vault and displays the running version badge on the main screen.
+
+### Improvements & Fixes
+- **Visible Editing Cursor & Code Blocks:** Enabled a high-visibility editor cursor and improved code block styling.
+- **Reliable Saves:** Serialized background saves to eliminate false conflict banners during rapid editing.
+- **Non-Blocking Indexing:** Vault reindexing now runs disk scans outside the lock and coalesces overlapping requests for faster responsiveness.
+- **Accessibility & Translations:** Applied WCAG 2.2 AA accessibility fixes (focus trapping, focus rings, skip link, live regions) and completed English/Greek translations including theme palette names.
+- **Embeds & Live Preview Polish:** Fixed embed link parsing and added a remove button for embedded images in Live Preview.
 
 ## [0.4.0] - 2026-12-31
 
