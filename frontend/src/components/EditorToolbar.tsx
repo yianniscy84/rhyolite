@@ -191,7 +191,7 @@ export function EditorToolbar({
                 color: 'var(--text-primary)',
               }}
             >
-              {[1, 2, 3, 4].map((lvl) => (
+              {[1, 2, 3, 4, 5, 6].map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
