@@ -180,7 +180,15 @@
       "trashRestoreFailed": "Αποτυχία επαναφοράς στοιχείου.",
       "trashEmptied": "Ο κάδος αδειάστηκε.",
       "trashEmptyFailed": "Αποτυχία αδειάσματος κάδου.",
-      "trashRestoreAria": "Επαναφορά {{path}}"
+      "trashRestoreAria": "Επαναφορά {{path}}",
+      "trashRetentionLabel": "Διαγραφή στοιχείων παλαιότερων από",
+      "trashRetentionDays": "ημέρες",
+      "trashRetentionPreview": "Προεπισκόπηση",
+      "trashRetentionNone": "Δεν υπάρχουν στον κάδο στοιχεία παλαιότερα από {{days}} ημέρες.",
+      "trashRetentionFound": "{{count}} στοιχείο(α) παλαιότερα από {{days}} ημέρες ({{size}}) θα διαγραφούν οριστικά.",
+      "trashRetentionConfirm": "Οριστική διαγραφή",
+      "trashRetentionDone": "Διαγράφηκαν {{count}} παλιά στοιχεία από τον κάδο.",
+      "trashRetentionFailed": "Αδυναμία καθαρισμού του κάδου."
     },
     "maintenance": {
       "infoTitle": "Πληροφορίες Vault",

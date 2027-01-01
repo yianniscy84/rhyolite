@@ -137,6 +137,11 @@ export const api = {
       body: JSON.stringify({ name }),
     }),
   emptyTrash: () => request<{ emptied: boolean }>('/api/trash', { method: 'DELETE' }),
+  purgeTrash: (olderThanDays: number, dryRun: boolean) =>
+    request<{ count: number; size: number; dry_run: boolean }>('/api/trash/purge', {
+      method: 'POST',
+      body: JSON.stringify({ older_than_days: olderThanDays, dry_run: dryRun }),
+    }),
   health: () => request<HealthInfo>('/api/health'),
   tree: () => request<{ tree: TreeNode[]; note_count: number }>('/api/tree'),
   notes: () => request<{ notes: NoteSummary[] }>('/api/notes'),

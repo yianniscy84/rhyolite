@@ -180,7 +180,15 @@
       "trashRestoreFailed": "Failed to restore item.",
       "trashEmptied": "Trash emptied.",
       "trashEmptyFailed": "Failed to empty trash.",
-      "trashRestoreAria": "Restore {{path}}"
+      "trashRestoreAria": "Restore {{path}}",
+      "trashRetentionLabel": "Delete items older than",
+      "trashRetentionDays": "days",
+      "trashRetentionPreview": "Preview",
+      "trashRetentionNone": "Nothing in the trash is older than {{days}} days.",
+      "trashRetentionFound": "{{count}} item(s) older than {{days}} days ({{size}}) will be permanently deleted.",
+      "trashRetentionConfirm": "Delete permanently",
+      "trashRetentionDone": "Deleted {{count}} old item(s) from the trash.",
+      "trashRetentionFailed": "Could not clean up the trash."
     },
     "maintenance": {
       "infoTitle": "Vault Info",
