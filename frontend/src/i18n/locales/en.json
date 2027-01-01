@@ -465,20 +465,27 @@
     "allNotes": "All notes"
   },
   "fileTree": {
-    "newNoteInFolder": "New note in folder",
-    "newSubfolder": "New subfolder",
-    "renameFolder": "Rename folder",
-    "hideFolder": "Hide folder (add to ignored folders)",
-    "hideFolderAria": "Hide folder {{name}}",
-    "deleteFolder": "Delete folder",
-    "renameNote": "Rename note",
-    "deleteNote": "Delete note",
     "empty": "No notes yet. Create your first note to get started.",
     "selectedCount_one": "{{count}} selected",
     "selectedCount_other": "{{count}} selected",
     "moveSelected": "Move",
     "trashSelected": "Trash",
-    "clearSelection": "Clear selection (Esc)"
+    "clearSelection": "Clear selection (Esc)",
+    "menu": {
+      "label": "Actions for {{name}}",
+      "open": "Open",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "rename": "Rename",
+      "moveTo": "Move to...",
+      "moveMany": "Move {{count}} items to...",
+      "copyPath": "Copy path",
+      "hideFolder": "Hide folder",
+      "trash": "Move to Trash",
+      "trashMany": "Move {{count}} items to Trash",
+      "newNote": "New note here",
+      "newSubfolder": "New subfolder"
+    }
   },
   "app": {
     "loading": "Loading Rhyolite...",

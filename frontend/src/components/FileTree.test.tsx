@@ -93,16 +93,23 @@ describe('FileTree', () => {
       onMove: vi.fn(),
     };
     const { rerender } = render(<FileTree {...props} />);
-    expect(screen.getByTitle('Rename folder')).toBeInTheDocument();
-    expect(screen.getByTitle('Rename note')).toBeInTheDocument();
+    expect(screen.queryByTitle('Rename folder')).toBeNull();
+    expect(screen.queryByTitle('Rename note')).toBeNull();
+    fireEvent.contextMenu(screen.getByText('Welcome'));
+    expect(screen.getByRole('menuitem', { name: 'Rename' })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
 
     await act(async () => {
       setAppLanguage('el');
       await i18n.changeLanguage('el');
     });
     rerender(<FileTree {...props} />);
-    expect(screen.getByTitle('Μετονομασία φακέλου')).toBeInTheDocument();
-    expect(screen.getByTitle('Μετονομασία σημείωσης')).toBeInTheDocument();
+    fireEvent.contextMenu(screen.getByText('Welcome'));
+    expect(screen.getByRole('menuitem', { name: 'Μετονομασία' })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    fireEvent.contextMenu(screen.getByText('Attachments'));
+    expect(screen.getByRole('menuitem', { name: 'Νέα σημείωση εδώ' })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
 
     await act(async () => {
       setAppLanguage('en');

@@ -10,6 +10,8 @@ import {
   FolderOpen,
   FolderPlus,
   Image as ImageIcon,
+  Copy,
+  ExternalLink,
   FolderInput,
   Paperclip,
   Pencil,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { TreeNode } from '../types';
 import { TREE_DRAG_TYPE } from '../utils/dropLink';
+import { TreeContextMenu, type ContextMenuItem } from './TreeContextMenu';
 
 interface FileTreeProps {
   nodes: TreeNode[];
@@ -38,6 +41,8 @@ interface FileTreeProps {
   onSelectionChange?: (paths: string[]) => void;
   onMoveSelected?: () => void;
   onTrashSelected?: () => void;
+  onMoveTo?: (paths: string[]) => void;
+  onCopyPath?: (path: string) => void;
 }
 
 export function FileTree({
@@ -59,6 +64,8 @@ export function FileTree({
   onSelectionChange,
   onMoveSelected,
   onTrashSelected,
+  onMoveTo,
+  onCopyPath,
 }: FileTreeProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -73,6 +80,7 @@ export function FileTree({
   const expandTimerRef = useRef<number | null>(null);
   const expandTargetRef = useRef<string | null>(null);
   const anchorRef = useRef<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; node: TreeNode } | null>(null);
   const selectedSet = new Set(selectedPaths);
   const hasSelection = selectedPaths.length > 0;
 
@@ -201,6 +209,157 @@ export function FileTree({
     return false;
   };
 
+  const findNode = (path: string, items: TreeNode[] = nodes): TreeNode | null => {
+    for (const n of items) {
+      if (n.path === path) return n;
+      if (n.children) {
+        const hit = findNode(path, n.children);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  };
+
+  const closeMenu = () => setMenu(null);
+
+  const menuHandlers = (node: TreeNode) => ({
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setMenu({ x: e.clientX, y: e.clientY, node });
+    },
+  });
+
+  const buildMenuItems = (node: TreeNode): ContextMenuItem[] => {
+    const multi = !readOnly && selectedSet.has(node.path) && selectedPaths.length > 1;
+    if (multi) {
+      return [
+        {
+          key: 'move',
+          label: t('fileTree.menu.moveMany', { count: selectedPaths.length }),
+          icon: <FolderInput size={13} />,
+          onSelect: () => onMoveTo?.(selectedPaths),
+        },
+        {
+          key: 'trash',
+          label: t('fileTree.menu.trashMany', { count: selectedPaths.length }),
+          icon: <Trash2 size={13} />,
+          danger: true,
+          separatorBefore: true,
+          onSelect: () => onTrashSelected?.(),
+        },
+      ];
+    }
+    const items: ContextMenuItem[] = [];
+    if (node.type !== 'folder') {
+      items.push({
+        key: 'open',
+        label: t('fileTree.menu.open'),
+        icon: <ExternalLink size={13} />,
+        onSelect: () => {
+          if (node.type === 'note') onSelectNote(node.path);
+          else if (onOpenAttachment) onOpenAttachment(node);
+          else
+            window.open(
+              `/api/attachment?path=${encodeURIComponent(node.path)}`,
+              '_blank',
+              'noreferrer',
+            );
+        },
+      });
+    } else {
+      items.push({
+        key: 'open',
+        label: isExpanded(node.path) ? t('fileTree.menu.collapse') : t('fileTree.menu.expand'),
+        icon: <FolderOpen size={13} />,
+        onSelect: () => toggleFolder(node.path),
+      });
+      if (!readOnly) {
+        items.push({
+          key: 'newNote',
+          label: t('fileTree.menu.newNote'),
+          icon: <FilePlus size={13} />,
+          onSelect: () => {
+            setExpanded((prev) => ({ ...prev, [node.path]: true }));
+            onCreateNote(node.path);
+          },
+        });
+        items.push({
+          key: 'newFolder',
+          label: t('fileTree.menu.newSubfolder'),
+          icon: <FolderPlus size={13} />,
+          onSelect: () => {
+            setExpanded((prev) => ({ ...prev, [node.path]: true }));
+            onCreateFolder(node.path);
+          },
+        });
+      }
+    }
+    if (!readOnly && node.type !== 'attachment') {
+      items.push({
+        key: 'rename',
+        label: t('fileTree.menu.rename'),
+        icon: <Pencil size={13} />,
+        onSelect: () => onRename(node),
+      });
+      items.push({
+        key: 'move',
+        label: t('fileTree.menu.moveTo'),
+        icon: <FolderInput size={13} />,
+        onSelect: () => onMoveTo?.([node.path]),
+      });
+    }
+    items.push({
+      key: 'copy',
+      label: t('fileTree.menu.copyPath'),
+      icon: <Copy size={13} />,
+      onSelect: () => onCopyPath?.(node.path),
+    });
+    if (!readOnly && node.type === 'folder' && onIgnoreFolder) {
+      items.push({
+        key: 'hide',
+        label: t('fileTree.menu.hideFolder'),
+        icon: <EyeOff size={13} />,
+        onSelect: () => onIgnoreFolder(node.path),
+      });
+    }
+    if (!readOnly && node.type !== 'attachment') {
+      items.push({
+        key: 'trash',
+        label: t('fileTree.menu.trash'),
+        icon: <Trash2 size={13} />,
+        danger: true,
+        separatorBefore: true,
+        onSelect: () => onDelete(node),
+      });
+    }
+    return items;
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const isMenuKey = e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10');
+      if (!isMenuKey || !activePath) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.closest('.cm-editor'))
+      ) {
+        return;
+      }
+      const node = findNode(activePath);
+      if (!node) return;
+      e.preventDefault();
+      const row = document.querySelector(
+        `[data-node-path="${activePath.replace(/"/g, '\\"')}"]`,
+      ) as HTMLElement | null;
+      const rect = row?.getBoundingClientRect();
+      setMenu({ x: (rect?.left ?? 40) + 24, y: (rect?.bottom ?? 40) - 4, node });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   const parentFolder = (path: string) => {
     const idx = path.lastIndexOf('/');
     return idx === -1 ? '' : path.slice(0, idx);
@@ -284,6 +443,7 @@ export function FileTree({
               data-selected={isSelected || undefined}
               draggable={!readOnly}
               onDragStart={(e) => handleDragStart(e, node.path)}
+              {...menuHandlers(node)}
               onDragEnd={clearDragState}
               onDragOver={(e) => handleDragOverTarget(e, node.path)}
               onDragLeave={(e) => handleDragLeaveTarget(e, node.path)}
@@ -308,70 +468,6 @@ export function FileTree({
                 <Folder size={14} className="shrink-0 opacity-80" />
               )}
               <span className="min-w-0 flex-1 truncate font-medium">{node.name}</span>
-              {!readOnly && (
-                <div className="hidden items-center gap-0.5 group-hover:flex">
-                  <button
-                    type="button"
-                    title={t('fileTree.newNoteInFolder')}
-                    className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setExpanded((prev) => ({ ...prev, [node.path]: true }));
-                      onCreateNote(node.path);
-                    }}
-                  >
-                    <FilePlus size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    title={t('fileTree.newSubfolder')}
-                    className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setExpanded((prev) => ({ ...prev, [node.path]: true }));
-                      onCreateFolder(node.path);
-                    }}
-                  >
-                    <FolderPlus size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    title={t('fileTree.renameFolder')}
-                    className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onRename(node);
-                    }}
-                  >
-                    <Pencil size={12} />
-                  </button>
-                  {onIgnoreFolder && (
-                    <button
-                      type="button"
-                      title={t('fileTree.hideFolder')}
-                      aria-label={t('fileTree.hideFolderAria', { name: node.name })}
-                      className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onIgnoreFolder(node.path);
-                      }}
-                    >
-                      <EyeOff size={12} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    title={t('fileTree.deleteFolder')}
-                    className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--danger)]"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDelete(node);
-                    }}
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              )}
             </div>
             {open && node.children && node.children.length > 0 && (
               <div>{renderNodes(node.children, depth + 1)}</div>
@@ -388,6 +484,7 @@ export function FileTree({
             key={node.path}
             draggable={!readOnly}
             onDragStart={(e) => handleDragStart(e, node.path)}
+            {...menuHandlers(node)}
             onDragEnd={clearDragState}
             onDragOver={(e) => handleDragOverTarget(e, targetFolder)}
             onDragLeave={(e) => handleDragLeaveTarget(e, targetFolder)}
@@ -425,6 +522,7 @@ export function FileTree({
           data-selected={isSelected || undefined}
           draggable={!readOnly}
           onDragStart={(e) => handleDragStart(e, node.path)}
+          {...menuHandlers(node)}
           onDragEnd={clearDragState}
           onDragOver={(e) => handleDragOverTarget(e, targetFolder)}
           onDragLeave={(e) => handleDragLeaveTarget(e, targetFolder)}
@@ -457,32 +555,6 @@ export function FileTree({
           <span className={`min-w-0 flex-1 truncate ${active ? 'font-medium' : ''}`}>
             {node.name}
           </span>
-          {!readOnly && (
-            <div className="hidden items-center gap-0.5 group-hover:flex">
-              <button
-                type="button"
-                title={t('fileTree.renameNote')}
-                className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRename(node);
-                }}
-              >
-                <Pencil size={12} />
-              </button>
-              <button
-                type="button"
-                title={t('fileTree.deleteNote')}
-                className="rounded p-0.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--danger)]"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete(node);
-                }}
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
-          )}
         </div>
       );
     });
@@ -555,6 +627,15 @@ export function FileTree({
       >
         {renderNodes(nodes, 0)}
       </div>
+      {menu && (
+        <TreeContextMenu
+          x={menu.x}
+          y={menu.y}
+          label={t('fileTree.menu.label', { name: menu.node.name })}
+          items={buildMenuItems(menu.node)}
+          onClose={closeMenu}
+        />
+      )}
       {dragPill && (
         <div
           data-testid="drag-target-pill"

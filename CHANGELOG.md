@@ -6,6 +6,7 @@ All notable updates and improvements to Rhyolite are listed here.
 
 ### New Features
 - **Select Several Notes at Once:** Ctrl-click (or Cmd-click) notes and folders in the sidebar to select them, or Shift-click to select a range. A bar at the top of the list lets you move or trash everything together, and Esc clears the selection. If some items already exist in the destination, you choose once to replace, keep both, or skip.
+- **Right-Click Menu in the Sidebar:** Right-click a note, folder or attachment (or press the Menu key / Shift+F10 for the open note) for quick actions: Open, New note here, New subfolder, Rename, Move to..., Copy path, Hide folder and Move to Trash. Inline hover icons were removed from sidebar rows for a cleaner tree. With several items selected, the menu moves or trashes them all. Read-only vaults only show Open and Copy path.
 - **Move to...:** Press Ctrl+Shift+M (or use the **Move** button on the selection bar) to pick a destination folder from a searchable list, and create a new folder on the spot. Works for the open note too, with the keyboard only, and on touch screens.
 - **Clean Up Old Trash:** In **Settings > Trash**, choose a number of days, preview how many deleted items (and how much space) are older than that, and delete them permanently with one confirmation.
 

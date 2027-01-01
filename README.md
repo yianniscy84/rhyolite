@@ -53,7 +53,7 @@ Obsidian shines on the desktop, yet accessing your vault from another machine us
 - **Automatic link refactoring:** Renaming or moving a note updates `[[references]]` across your vault while preserving aliases, headings, and code blocks.
 
 ### Discovery, Visuals & Daily Workflow
-- **Sidebar & Inspector:** Files (with **Pinned** & **Recent**), full-text Search (`tag:#`, `path:`, `has:task`), Tags, vault-wide Tasks aggregator, `Ctrl+K` Command Palette, multi-select in the file tree (`Ctrl`/`Shift`-click, then Move or Trash together), a **Move to...** folder picker (`Ctrl+Shift+M`), and an Inspector with **Backlinks**, **Unlinked Mentions** (one-click linkification), **Outgoing Links**, **Outline**, and **Info**.
+- **Sidebar & Inspector:** Files (with **Pinned** & **Recent**), full-text Search (`tag:#`, `path:`, `has:task`), Tags, vault-wide Tasks aggregator, `Ctrl+K` Command Palette, multi-select in the file tree (`Ctrl`/`Shift`-click, then Move or Trash together), a **Move to...** folder picker (`Ctrl+Shift+M`), a right-click context menu on tree rows, and an Inspector with **Backlinks**, **Unlinked Mentions** (one-click linkification), **Outgoing Links**, **Outline**, and **Info**.
 - **Graph & Calendar:** Interactive `d3-force` graph (Global & Local 1 to 3 hops, folder colors, orphan toggle) plus a month calendar with writing streaks, day previews, ISO week numbers, and configurable daily notes (`templatesFolder`, `YYYY-MM-DD` or `YYYY/MM/YYYY-MM-DD`, auto-applied template).
 - **Rich media:** Paste or drag-and-drop uploads (25 MB limit) with a zoomable image lightbox. Mermaid diagrams and KaTeX math load lazily on demand, with a full-screen diagram viewer (zoom, pan, fit, SVG download, source copy).
 
