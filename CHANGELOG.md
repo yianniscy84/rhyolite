@@ -13,6 +13,7 @@ All notable updates and improvements to Rhyolite are listed here.
 - **Maintenance & Trash Improvements:** Create missing notes directly from broken links in the consistency scan, and clean up old trash items by age with a preview and one-step confirmation under **Settings > Trash**.
 
 ### Fixes
+- **Editor Rendering Fixes:** Relative images now resolve from the note they are in, PDF/audio/video embeds and note embeds render properly instead of as broken images, standard links and callouts are formatted in Live Preview, clicking a wikilink no longer jumps away when you meant to edit it, and checkboxes inside quotes toggle the right task.
 - **Safer Autosave:** Edits are always saved to the note and vault they were typed in, even if you switch notes quickly, and a failed save now retries instead of dropping your latest changes. Notes with unusual image file names (such as `100%.jpg`) no longer break the preview.
 - **Live Disk Updates:** Notes created, edited, renamed, moved, or deleted outside Rhyolite (for example in your file manager, Obsidian, or Git) now appear in the app within a few seconds, with no manual reindex or page reload needed.
 - **Template Orphans:** Notes inside the configured templates folder are no longer counted as orphans in the consistency scan.

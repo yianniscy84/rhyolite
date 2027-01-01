@@ -421,6 +421,16 @@ h1, h2, h3 {
   border-bottom-color: var(--accent);
 }
 
+.cm-lp-link {
+  color: var(--accent);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.cm-lp-callout {
+  color: var(--accent-fg);
+  font-weight: 650;
+}
+
 .cm-lp-tag {
   color: var(--accent-fg);
   background: var(--accent-surface);

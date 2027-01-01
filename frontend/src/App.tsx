@@ -3275,6 +3275,7 @@ export default function App() {
               content={draft}
               frontmatter={activeNote.frontmatter}
               notes={notes}
+              notePath={activeNote.path}
               theme={resolvedTheme}
               readOnly={readOnly}
               onOpenWikilink={(t, r, h) => void handleOpenWikilink(t, r, h)}
@@ -3314,6 +3315,7 @@ export default function App() {
                   content={draft}
                   frontmatter={activeNote.frontmatter}
                   notes={notes}
+                  notePath={activeNote.path}
                   theme={resolvedTheme}
                   readOnly={readOnly}
                   scrollContainerRef={previewScrollRef}
