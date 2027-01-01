@@ -130,6 +130,33 @@ class VaultIndexTests(unittest.TestCase):
         self.assertIn("[[Gamma#Section]]", content)
         self.assertIn("`[[Beta]]`", content)
 
+    def test_move_path_and_external_changes_without_full_reindex(self) -> None:
+        (self.vault / "Folder").mkdir()
+        (self.vault / "Folder" / "Inner.md").write_text("# Inner\n", encoding="utf-8")
+        (self.vault / "Ref.md").write_text("Link [[Inner]]\n", encoding="utf-8")
+        self.index.reindex()
+
+        (self.vault / "Folder").rename(self.vault / "Moved")
+        self.index.move_path("Folder", "Moved")
+        self.assertIn("Moved/Inner.md", self.index.notes)
+        self.assertNotIn("Folder/Inner.md", self.index.notes)
+        self.assertEqual(self.index.notes["Moved/Inner.md"].folder, "Moved")
+
+        (self.vault / "Note.md").write_text("# Note\n", encoding="utf-8")
+        self.index.upsert_note("Note.md")
+        (self.vault / "Note.md").rename(self.vault / "Moved" / "Note2.md")
+        self.index.move_path("Note.md", "Moved/Note2.md")
+        self.assertNotIn("Note.md", self.index.notes)
+        self.assertEqual(self.index.notes["Moved/Note2.md"].title, "Note2")
+        self.assertEqual(self.index.notes["Moved/Note2.md"].folder, "Moved")
+
+        (self.vault / "New.md").write_text("# New\n", encoding="utf-8")
+        self.index.apply_external_changes({"New.md"}, set())
+        self.assertIn("New.md", self.index.notes)
+        (self.vault / "New.md").unlink()
+        self.index.apply_external_changes(set(), {"New.md"})
+        self.assertNotIn("New.md", self.index.notes)
+
     def test_incremental_upsert_and_remove(self) -> None:
         new_file = self.vault / "Daily" / "2026-12-31.md"
         new_file.write_text("# Today\nLinks to [[Welcome]] #journal\n", encoding="utf-8")
