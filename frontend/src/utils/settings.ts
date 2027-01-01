@@ -1,6 +1,6 @@
 import type { ViewMode } from '../types';
 
-export const APP_VERSION = '0.4.1';
+export const APP_VERSION = '0.4.2';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
 export type ThemePalette = 'indigo' | 'emerald' | 'sky' | 'violet' | 'rose' | 'amber';
@@ -36,6 +36,7 @@ export interface RhyoliteSettings {
   defaultViewMode: ViewMode;
   leftWidth: number;
   rightWidth: number;
+  showStatusBar: boolean;
 
   // Vault-synced (stored in .rhyolite/settings.json)
   displayName: string;
@@ -65,6 +66,7 @@ export const DEVICE_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
   'defaultViewMode',
   'leftWidth',
   'rightWidth',
+  'showStatusBar',
 ];
 
 export const VAULT_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
@@ -97,6 +99,7 @@ export const DEFAULT_SETTINGS: RhyoliteSettings = {
   defaultViewMode: 'split',
   leftWidth: 240,
   rightWidth: 288,
+  showStatusBar: true,
   displayName: '',
   livePreview: true,
   autoSaveMs: 650,
@@ -228,6 +231,8 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
     defaultViewMode: viewMode,
     leftWidth,
     rightWidth,
+    showStatusBar:
+      typeof raw.showStatusBar === 'boolean' ? raw.showStatusBar : DEFAULT_SETTINGS.showStatusBar,
     displayName,
     livePreview: typeof raw.livePreview === 'boolean' ? raw.livePreview : DEFAULT_SETTINGS.livePreview,
     autoSaveMs,

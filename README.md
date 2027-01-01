@@ -53,7 +53,7 @@ Obsidian shines on the desktop, yet accessing your vault from another machine us
 - **Automatic link refactoring:** Renaming or moving a note updates `[[references]]` across your vault while preserving aliases, headings, and code blocks.
 
 ### Discovery, Visuals & Daily Workflow
-- **Sidebar & Inspector:** Files (with **Pinned** & **Recent**), full-text Search (`tag:#`, `path:`, `has:task`), Tags, vault-wide Tasks aggregator, `Ctrl+K` Command Palette, and an Inspector with **Backlinks**, **Unlinked Mentions** (one-click linkification), **Outgoing Links**, **Outline**, and **Info**.
+- **Sidebar & Inspector:** Files (with **Pinned** & **Recent**), full-text Search (`tag:#`, `path:`, `has:task`), Tags, vault-wide Tasks aggregator, `Ctrl+K` Command Palette, multi-select in the file tree (`Ctrl`/`Shift`-click, then Move or Trash together), a **Move to...** folder picker (`Ctrl+Shift+M`), a right-click context menu on tree rows, and an Inspector with **Backlinks**, **Unlinked Mentions** (one-click linkification), **Outgoing Links**, **Outline**, and **Info**.
 - **Graph & Calendar:** Interactive `d3-force` graph (Global & Local 1 to 3 hops, folder colors, orphan toggle) plus a month calendar with writing streaks, day previews, ISO week numbers, and configurable daily notes (`templatesFolder`, `YYYY-MM-DD` or `YYYY/MM/YYYY-MM-DD`, auto-applied template).
 - **Rich media:** Paste or drag-and-drop uploads (25 MB limit) with a zoomable image lightbox. Mermaid diagrams and KaTeX math load lazily on demand, with a full-screen diagram viewer (zoom, pan, fit, SVG download, source copy).
 
@@ -166,7 +166,7 @@ npm run build
 | **Auth** | `GET /api/auth/status`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `PUT /api/auth/settings`, `GET\|POST /api/auth/users`, `PUT\|DELETE /api/auth/users/{username}`, `GET\|PUT /api/auth/vault-permissions` | In-app registration, cookie sessions, auth toggles, user management, and per-vault permissions |
 | **Vaults** | `GET /api/vaults`, `POST /api/vaults`, `POST /api/vaults/sample`, `POST /api/vaults/select`, `POST /api/vaults/rename`, `POST /api/vaults/close`, `POST /api/vaults/reopen`, `GET /api/vaults/export`, `POST /api/vaults/import`, `DELETE /api/vaults/{name}` | Multi-vault management, sample vault creation, and `.zip` backup/import |
 | **Maintenance** | `GET /api/vault/maintenance/info`, `GET /api/vault/maintenance/analyze`, `POST /api/vault/maintenance/cleanup`, `GET /api/vault/maintenance/consistency`, `POST /api/vault/maintenance/consistency/fix`, `GET /api/vault/maintenance/integrity` | Vault metadata, space analyzer, safe cleanup, consistency scan/fix, and integrity checks |
-| **Trash** | `GET /api/trash`, `POST /api/trash/restore`, `DELETE /api/trash` | List, restore, and empty `.trash/` |
+| **Trash** | `GET /api/trash`, `POST /api/trash/restore`, `POST /api/trash/purge`, `DELETE /api/trash` | List, restore, purge items older than N days (`dry_run` previews), and empty `.trash/` |
 | **Tree** | `GET /api/tree`, `GET /api/notes` | Nested folder, note, and attachment tree + flat note list |
 | **Notes** | `GET\|POST\|PUT\|DELETE /api/note` | Read, create, save atomically (`expected_mtime`), and delete notes |
 | **Folders & Move** | `POST\|DELETE /api/folder`, `POST /api/rename` | Create/delete folders and rename/move notes (refactors wikilinks) |

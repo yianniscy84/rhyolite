@@ -1,4 +1,8 @@
 import '@testing-library/jest-dom/vitest';
-import { setAppLanguage } from '../i18n';
+import { beforeAll } from 'vitest';
+import i18n, { setAppLanguage } from '../i18n';
 
-setAppLanguage('en');
+beforeAll(async () => {
+  setAppLanguage('en');
+  await i18n.changeLanguage('en');
+});

@@ -11,10 +11,30 @@ vi.mock('../../api', () => ({
     checkVaultConsistency: vi.fn(),
     fixVaultConsistency: vi.fn(),
     checkVaultIntegrity: vi.fn(),
+    createNote: vi.fn(),
   },
 }));
 
 const mockedApi = vi.mocked(api);
+
+const CONSISTENCY_REPORT = {
+  broken_links_count: 1,
+  broken_links: [{ source: 'Tour/Guide.md', target: 'Missing' }],
+  missing_embeds_count: 0,
+  missing_embeds: [],
+  invalid_frontmatter_count: 0,
+  invalid_frontmatter: [],
+  duplicate_stems_count: 0,
+  duplicate_stems: [],
+  orphaned_notes_count: 0,
+  orphaned_notes: [],
+  orphaned_attachments_count: 0,
+  orphaned_attachments: [],
+  empty_folders_count: 0,
+  empty_folders: [],
+  index_drift_count: 0,
+  index_drift: [],
+};
 
 describe('MaintenanceTab', () => {
   beforeEach(() => {
@@ -150,5 +170,91 @@ describe('MaintenanceTab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Check integrity' }));
     expect(await screen.findByText('All 12 files passed integrity checks.')).toBeInTheDocument();
+  });
+
+  it('creates the missing note for a broken link in the source folder', async () => {
+    const onOpenNote = vi.fn();
+    const onReindex = vi.fn();
+    mockedApi.checkVaultConsistency.mockResolvedValue(CONSISTENCY_REPORT);
+    mockedApi.createNote.mockResolvedValue({
+      path: 'Tour/Missing.md',
+      title: 'Missing',
+      folder: 'Tour',
+      content: '# Missing\n\n',
+      frontmatter: {},
+      tags: [],
+      backlinks: [],
+      outgoing: [],
+      mtime: 1,
+      size: 11,
+    });
+
+    render(
+      <MaintenanceTab
+        noteCount={12}
+        authUser={null}
+        reindexing={false}
+        readOnly={false}
+        onReindex={onReindex}
+        onOpenBackup={vi.fn()}
+        onOpenNote={onOpenNote}
+      />,
+    );
+
+    await screen.findByText('/data/vaults/Sample');
+    fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create missing note Missing' }));
+
+    await waitFor(() => {
+      expect(mockedApi.createNote).toHaveBeenCalledWith('Tour/Missing.md', '# Missing\n\n');
+    });
+    expect(await screen.findByText('Created "Tour/Missing.md".')).toBeInTheDocument();
+    expect(onReindex).toHaveBeenCalledTimes(1);
+    expect(onOpenNote).toHaveBeenCalledWith('Tour/Missing.md');
+    expect(screen.queryByRole('button', { name: 'Create missing note Missing' })).toBeNull();
+  });
+
+  it('shows a clear message when the target note already exists', async () => {
+    mockedApi.checkVaultConsistency.mockResolvedValue(CONSISTENCY_REPORT);
+    mockedApi.createNote.mockRejectedValue(new Error('Note already exists'));
+
+    render(
+      <MaintenanceTab
+        noteCount={12}
+        authUser={null}
+        reindexing={false}
+        readOnly={false}
+        onReindex={vi.fn()}
+        onOpenBackup={vi.fn()}
+      />,
+    );
+
+    await screen.findByText('/data/vaults/Sample');
+    fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create missing note Missing' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A note already exists at Tour/Missing.md.',
+    );
+  });
+
+  it('hides create-note action on broken links in read-only vaults', async () => {
+    mockedApi.checkVaultConsistency.mockResolvedValue(CONSISTENCY_REPORT);
+
+    render(
+      <MaintenanceTab
+        noteCount={12}
+        authUser={null}
+        reindexing={false}
+        readOnly
+        onReindex={vi.fn()}
+        onOpenBackup={vi.fn()}
+      />,
+    );
+
+    await screen.findByText('/data/vaults/Sample');
+    fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText('Broken wikilinks (1)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create missing note Missing' })).toBeNull();
   });
 });

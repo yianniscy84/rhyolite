@@ -434,7 +434,7 @@ async def lifespan(_app: FastAPI):
                 pass
 
 
-app = FastAPI(title="Rhyolite", version="0.4.1", lifespan=lifespan)
+app = FastAPI(title="Rhyolite", version="0.4.2", lifespan=lifespan)
 
 CORS_ORIGINS_RAW = os.environ.get("CORS_ORIGINS", "").strip()
 if CORS_ORIGINS_RAW:
@@ -534,6 +534,7 @@ class TaskToggleRequest(BaseModel):
 class RenameRequest(BaseModel):
     old_path: str
     new_path: str
+    conflict: str | None = None
 
 
 class FolderRequest(BaseModel):
@@ -754,7 +755,22 @@ def rename_item(body: RenameRequest, request: Request) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if new_full.exists():
-        raise HTTPException(status_code=409, detail="Target already exists")
+        mode = (body.conflict or "fail").lower()
+        if mode == "replace" and old_full.is_file() and new_full.is_file():
+            new_full.unlink()
+        elif mode == "keep-both":
+            base_full = new_full
+            counter = 2
+            while new_full.exists():
+                if base_full.is_dir() or old_full.is_dir():
+                    candidate = base_full.with_name(f"{base_full.name} {counter}")
+                else:
+                    candidate = base_full.with_name(f"{base_full.stem} {counter}{base_full.suffix}")
+                new_full = candidate
+                counter += 1
+            new_rel = new_full.relative_to(idx.vault_dir).as_posix()
+        else:
+            raise HTTPException(status_code=409, detail="Target already exists")
 
     is_md_file = old_full.is_file() and old_full.suffix.lower() == ".md"
     old_rel = normalize_rel(body.old_path)

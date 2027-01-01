@@ -137,6 +137,11 @@ export const api = {
       body: JSON.stringify({ name }),
     }),
   emptyTrash: () => request<{ emptied: boolean }>('/api/trash', { method: 'DELETE' }),
+  purgeTrash: (olderThanDays: number, dryRun: boolean) =>
+    request<{ count: number; size: number; dry_run: boolean }>('/api/trash/purge', {
+      method: 'POST',
+      body: JSON.stringify({ older_than_days: olderThanDays, dry_run: dryRun }),
+    }),
   health: () => request<HealthInfo>('/api/health'),
   tree: () => request<{ tree: TreeNode[]; note_count: number }>('/api/tree'),
   notes: () => request<{ notes: NoteSummary[] }>('/api/notes'),
@@ -192,10 +197,14 @@ export const api = {
     request<{ deleted: string }>(`/api/folder?path=${encodeURIComponent(path)}`, {
       method: 'DELETE',
     }),
-  rename: (old_path: string, new_path: string) =>
+  rename: (
+    old_path: string,
+    new_path: string,
+    conflict?: 'fail' | 'replace' | 'keep-both',
+  ) =>
     request<{ old_path: string; new_path: string; updated_links: number }>('/api/rename', {
       method: 'POST',
-      body: JSON.stringify({ old_path, new_path }),
+      body: JSON.stringify({ old_path, new_path, conflict }),
     }),
   templates: () => request<{ templates: TemplateItem[] }>('/api/templates'),
   uploadAttachment: async (file: File, folder = 'Attachments') => {

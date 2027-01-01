@@ -736,6 +736,36 @@ def test_trash_restore_empty_and_vault_export(make_client):
             assert not any(n.startswith(".trash/") for n in names)
 
 
+def test_trash_purge_older_than_days(make_client, tmp_path):
+    import os
+    import time
+
+    with make_client() as client:
+        for name in ("Old", "New"):
+            client.post("/api/note", json={"path": f"{name}.md", "content": f"# {name}\n"})
+            client.delete("/api/note", params={"path": f"{name}.md"})
+        items = {i["display_path"]: i for i in client.get("/api/trash").json()["items"]}
+        assert set(items) == {"Old.md", "New.md"}
+        # Deletion time is stamped at trash time, not the file's old mtime
+        assert time.time() - items["New.md"]["deleted_at"] < 60
+
+        # Backdate Old.md by 40 days through the vault trash folder
+        old_path = tmp_path / "vaults" / "Alpha" / ".trash" / "Old.md"
+        assert old_path.exists()
+        past = time.time() - 40 * 86400
+        os.utime(old_path, (past, past))
+
+        assert client.post("/api/trash/purge", json={"older_than_days": 0}).status_code == 422
+        preview = client.post("/api/trash/purge", json={"older_than_days": 30}).json()
+        assert preview["count"] == 1 and preview["dry_run"] is True
+        assert len(client.get("/api/trash").json()["items"]) == 2
+
+        done = client.post("/api/trash/purge", json={"older_than_days": 30, "dry_run": False}).json()
+        assert done["count"] == 1
+        left = [i["display_path"] for i in client.get("/api/trash").json()["items"]]
+        assert left == ["New.md"]
+
+
 def test_admin_edit_user_role_vault_dir_and_password_reset(make_client):
     with make_client(auth_username="admin", auth_password="admin-password") as client:
         assert client.post("/api/auth/login", json={"username": "admin", "password": "admin-password"}).status_code == 200
@@ -1042,3 +1072,170 @@ def test_create_sample_vault_accepts_empty_json_body(make_client):
         assert res.json()["active"] == "Sample"
         tree = client.get("/api/tree").json()["tree"]
         assert any(node["name"] == "Tour" for node in tree)
+
+
+def test_rename_conflict_modes(make_client):
+    with make_client() as client:
+        assert client.post("/api/note", json={"path": "Keep.md", "content": "# Keep"}).status_code == 200
+        assert client.post("/api/note", json={"path": "Mover.md", "content": "# Mover"}).status_code == 200
+
+        # Default mode refuses to overwrite
+        res = client.post("/api/rename", json={"old_path": "Mover.md", "new_path": "Keep.md"})
+        assert res.status_code == 409
+
+        # Keep both chooses a fresh name
+        res = client.post(
+            "/api/rename",
+            json={"old_path": "Mover.md", "new_path": "Keep.md", "conflict": "keep-both"},
+        )
+        assert res.status_code == 200
+        assert res.json()["new_path"] == "Keep 2.md"
+        assert client.get("/api/note", params={"path": "Keep.md"}).status_code == 200
+        assert client.get("/api/note", params={"path": "Keep 2.md"}).status_code == 200
+
+        # Replace overwrites the target
+        res = client.post(
+            "/api/rename",
+            json={"old_path": "Keep 2.md", "new_path": "Keep.md", "conflict": "replace"},
+        )
+        assert res.status_code == 200
+        assert client.get("/api/note", params={"path": "Keep 2.md"}).status_code == 404
+        assert "# Mover" in client.get("/api/note", params={"path": "Keep.md"}).json()["content"]
+
+
+def test_rename_path_guardrails_and_move_updates_links(make_client):
+    with make_client() as client:
+        assert client.post("/api/folder", json={"path": "Projects"}).status_code == 200
+        assert (
+            client.post(
+                "/api/note",
+                json={"path": "Projects/Plan.md", "content": "# Plan\n\nBody.\n"},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/note",
+                json={"path": "Index.md", "content": "# Index\n\nSee [[Projects/Plan]] now.\n"},
+            ).status_code
+            == 200
+        )
+
+        # Paths that escape or touch hidden folders are rejected
+        for bad_new in ("../escape.md", "Archive/../escape.md", ".trash/hidden.md", ".git/config.md"):
+            res = client.post(
+                "/api/rename",
+                json={"old_path": "Projects/Plan.md", "new_path": bad_new},
+            )
+            assert res.status_code == 400, bad_new
+        assert (
+            client.post(
+                "/api/rename",
+                json={"old_path": "../outside.md", "new_path": "Safe.md"},
+            ).status_code
+            == 400
+        )
+
+        # Moving a note to another folder rewrites incoming wikilinks
+        moved = client.post(
+            "/api/rename",
+            json={"old_path": "Projects/Plan.md", "new_path": "Archive/Plan.md"},
+        )
+        assert moved.status_code == 200
+        assert moved.json()["new_path"] == "Archive/Plan.md"
+        assert moved.json()["updated_links"] == 1
+        assert client.get("/api/note", params={"path": "Projects/Plan.md"}).status_code == 404
+        index = client.get("/api/note", params={"path": "Index.md"}).json()["content"]
+        assert "[[Archive/Plan]]" in index
+        assert "[[Projects/Plan]]" not in index
+
+    with make_client(read_only=True) as ro_client:
+        res = ro_client.post(
+            "/api/rename",
+            json={"old_path": "Welcome.md", "new_path": "Renamed.md"},
+        )
+        assert res.status_code == 403
+
+
+def test_zip_import_overwrite_guardrails(make_client):
+    import io
+    import zipfile
+
+    def build_zip(entries: list[tuple[str, bytes]]) -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for name, data in entries:
+                zf.writestr(name, data)
+        return buf.getvalue()
+
+    with make_client() as client:
+        assert (
+            client.post(
+                "/api/note",
+                json={"path": "Keep.md", "content": "# Keep\n"},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/note",
+                json={"path": "Target.md", "content": "# Old target\n"},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/note",
+                json={"path": "Nested/Old.md", "content": "# Old nested\n"},
+            ).status_code
+            == 200
+        )
+
+        archive = build_zip(
+            [
+                ("Target.md", b"# New target\n"),
+                ("Nested/Old.md", b"# New nested\n"),
+                ("../escape.md", b"# Escape\n"),
+            ]
+        )
+        res = client.post(
+            "/api/vaults/import",
+            files={"file": ("overwrite.zip", archive, "application/zip")},
+            data={"target": "active", "conflict": "overwrite", "strip_root": "true"},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["overwritten"] == 2
+        assert body["imported"] == 0
+        assert body["rejected"] == 1
+
+        # Existing targets are replaced, unrelated notes are untouched
+        assert client.get("/api/note", params={"path": "Target.md"}).json()["content"] == "# New target\n"
+        assert (
+            client.get("/api/note", params={"path": "Nested/Old.md"}).json()["content"]
+            == "# New nested\n"
+        )
+        assert client.get("/api/note", params={"path": "Keep.md"}).json()["content"] == "# Keep\n"
+        # The traversal entry was rejected and wrote nothing outside the vault
+        assert client.get("/api/note", params={"path": "../escape.md"}).status_code in {400, 404}
+
+        # Invalid conflict mode is rejected before any write
+        bad = client.post(
+            "/api/vaults/import",
+            files={"file": ("bad.zip", build_zip([("Target.md", b"# Should not write\n")]), "application/zip")},
+            data={"target": "active", "conflict": "replace-all"},
+        )
+        assert bad.status_code == 400
+        assert (
+            client.get("/api/note", params={"path": "Target.md"}).json()["content"]
+            == "# New target\n"
+        )
+
+    # Overwrite import is blocked in READ_ONLY mode
+    with make_client(read_only=True) as ro_client:
+        ro = ro_client.post(
+            "/api/vaults/import",
+            files={"file": ("ro.zip", build_zip([("Welcome.md", b"# Nope\n")]), "application/zip")},
+            data={"target": "active", "conflict": "overwrite"},
+        )
+        assert ro.status_code == 403

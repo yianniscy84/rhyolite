@@ -30,6 +30,8 @@ This file provides guidance to agents when working with code in this repository.
 
 ## Invariants & Footguns
 
+- **Rebuild Docker after every code change:** run `docker compose up -d --build` from the repo root after any code edit, then check `/api/health`. Do not wait to be asked.
+
 - **Version bump locations:** Update all three together: `frontend/package.json`, `frontend/src/utils/settings.ts` (`APP_VERSION`), and `backend/app/main.py` (`FastAPI(version=...)`).
 - **Docker `sample_vault` path:** Inside the image, `main.py` is `/app/app/main.py` (`parents[1] / "sample_vault"`), not `parents[2]`.
 - **Docker Desktop (WSL2) mounts:** SMB UNC paths and Google Drive virtual drives mount as empty directories; bind local NTFS paths only.
