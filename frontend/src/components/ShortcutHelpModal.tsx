@@ -17,6 +17,7 @@ const GROUPS: Array<{
     items: [
       { keys: ['Ctrl', 'K'], descKey: 'shortcuts.quickSwitcher' },
       { keys: ['Ctrl', 'Shift', 'T'], descKey: 'shortcuts.reopenClosedTab' },
+      { keys: ['Ctrl', 'Shift', 'M'], descKey: 'shortcuts.moveTo' },
       { keys: ['Ctrl', ','], descKey: 'shortcuts.settings' },
       { keys: ['?'], descKey: 'shortcutHelp.openHelp' },
     ],

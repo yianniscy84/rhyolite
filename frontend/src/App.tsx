@@ -52,6 +52,7 @@ const SettingsModal = lazy(() =>
 );
 import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
 import { ShortcutHelpModal } from './components/ShortcutHelpModal';
+import { MoveToModal } from './components/MoveToModal';
 import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
 import { formatClockTime } from './utils/time';
@@ -92,6 +93,19 @@ type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 const LS_LEFT_WIDTH = 'rhyolite_left_width';
 const LS_RIGHT_WIDTH = 'rhyolite_right_width';
 const LS_PINNED_NOTES = 'rhyolite_pinned_notes';
+
+/** Drop paths already covered by a selected ancestor folder. */
+function normalizeSources(paths: string[]): string[] {
+  const set = new Set(paths);
+  return paths.filter((p) => {
+    let cur = p;
+    while (cur.includes('/')) {
+      cur = cur.slice(0, cur.lastIndexOf('/'));
+      if (set.has(cur)) return false;
+    }
+    return true;
+  });
+}
 
 function loadStoredList(key: string): string[] {
   try {
@@ -217,6 +231,8 @@ export default function App() {
   } | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [undoMove, setUndoMove] = useState<{ from: string; to: string } | null>(null);
+  const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
+  const [movePicker, setMovePicker] = useState<{ sources: string[] } | null>(null);
   const [importRows, setImportRows] = useState<
     Array<{ id: number; name: string; status: 'uploading' | 'done' | 'skipped' | 'error' }> | null
   >(null);
@@ -769,6 +785,11 @@ export default function App() {
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 't') {
         e.preventDefault();
         handleReopenClosedTab();
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        if (readOnly) return;
+        const sources = selectedPaths.length > 0 ? selectedPaths : activeNote ? [activeNote.path] : [];
+        if (sources.length > 0) setMovePicker({ sources });
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSwitcherOpen((prev) => !prev);
@@ -796,7 +817,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [flushSave, handleReopenClosedTab, rightOpen]);
+  }, [flushSave, handleReopenClosedTab, rightOpen, readOnly, selectedPaths, activeNote]);
 
   // Debounced search
   useEffect(() => {
@@ -1256,6 +1277,144 @@ export default function App() {
       });
     },
     [activeNote, openNote, refreshVault],
+  );
+
+  const moveMany = useCallback(
+    async (paths: string[], targetFolder: string) => {
+      const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+      const sources = normalizeSources(paths).filter((p) => {
+        if (targetFolder && (targetFolder === p || targetFolder.startsWith(`${p}/`))) return false;
+        return parentOf(p) !== targetFolder;
+      });
+      if (sources.length === 0) return;
+      if (sources.length === 1) {
+        await handleMove(sources[0], targetFolder);
+        setSelectedPaths([]);
+        return;
+      }
+      const moved: Array<{ from: string; to: string }> = [];
+      const collisions: string[] = [];
+      let failed = 0;
+      const run = async (src: string, conflict?: 'replace' | 'keep-both') => {
+        const name = src.split('/').pop() ?? src;
+        const dest = targetFolder ? `${targetFolder}/${name}` : name;
+        try {
+          const res = await api.rename(src, dest, conflict);
+          moved.push({ from: src, to: res.new_path });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message.toLowerCase() : '';
+          if (!conflict && msg.includes('already exists')) collisions.push(src);
+          else failed += 1;
+        }
+      };
+      const finish = async () => {
+        await refreshVault();
+        if (activeNote) {
+          for (const m of moved) {
+            if (activeNote.path === m.from) {
+              await openNote(m.to);
+              break;
+            }
+            if (activeNote.path.startsWith(`${m.from}/`)) {
+              await openNote(`${m.to}${activeNote.path.slice(m.from.length)}`);
+              break;
+            }
+          }
+        }
+        setUndoMove(null);
+        setSelectedPaths([]);
+        if (moved.length > 0) {
+          notify(t('notices.movedMany', { count: moved.length }));
+        }
+        if (failed > 0) setStatusError(t('errors.moveSomeFailed', { count: failed }));
+      };
+      for (const src of sources) await run(src);
+      if (collisions.length === 0) {
+        await finish();
+        return;
+      }
+      setModal({
+        kind: 'pick',
+        title: t('modals.moveManyCollisionTitle', { count: collisions.length }),
+        description: t('modals.moveManyCollisionDesc'),
+        options: [
+          {
+            label: t('modals.collisionReplace'),
+            detail: t('modals.collisionReplaceDetail'),
+            value: 'replace',
+          },
+          {
+            label: t('modals.collisionKeepBoth'),
+            detail: t('modals.collisionKeepBothDetail'),
+            value: 'keep-both',
+          },
+          {
+            label: t('modals.moveManySkip'),
+            detail: t('modals.moveManySkipDetail'),
+            value: 'skip',
+          },
+        ],
+        onPick: (choice) => {
+          void (async () => {
+            if (choice === 'replace' || choice === 'keep-both') {
+              for (const src of collisions) await run(src, choice);
+            }
+            await finish();
+          })();
+        },
+      });
+    },
+    [activeNote, handleMove, notify, openNote, refreshVault, t],
+  );
+
+  const trashMany = useCallback(
+    (paths: string[]) => {
+      const types = new Map<string, TreeNode['type']>();
+      const walk = (items: TreeNode[]) => {
+        for (const n of items) {
+          types.set(n.path, n.type);
+          if (n.children) walk(n.children);
+        }
+      };
+      walk(tree);
+      const sources = normalizeSources(paths).filter((p) => types.has(p));
+      if (sources.length === 0) return;
+      setModal({
+        kind: 'confirm',
+        title: t('modals.trashManyTitle', { count: sources.length }),
+        description: t('modals.trashManyDesc', { count: sources.length }),
+        confirmLabel: t('modals.moveToTrash'),
+        danger: true,
+        onConfirm: () => {
+          void (async () => {
+            let failed = 0;
+            for (const p of sources) {
+              try {
+                if (types.get(p) === 'folder') await api.deleteFolder(p);
+                else await api.deleteNote(p);
+              } catch {
+                failed += 1;
+              }
+            }
+            const remaining = await refreshVault();
+            setSelectedPaths([]);
+            if (
+              activeNote &&
+              sources.some((p) => activeNote.path === p || activeNote.path.startsWith(`${p}/`))
+            ) {
+              if (remaining.length > 0) await openNote(remaining[0].path);
+              else {
+                setActiveNote(null);
+                setDraft('');
+              }
+            }
+            if (failed > 0) setStatusError(t('errors.deleteSomeFailed', { count: failed }));
+            else notify(t('notices.trashedMany', { count: sources.length }));
+          })();
+        },
+      });
+    },
+    [activeNote, notify, openNote, refreshVault, t, tree],
   );
 
   const handleOpenWikilink = useCallback(
@@ -2159,6 +2318,10 @@ export default function App() {
                   onIgnoreFolder={handleIgnoreFolder}
                   onMove={(src, folder) => void handleMove(src, folder)}
                   onImportFiles={(files, folder) => void handleImportFiles(files, folder)}
+                  selectedPaths={selectedPaths}
+                  onSelectionChange={setSelectedPaths}
+                  onMoveSelected={() => setMovePicker({ sources: selectedPaths })}
+                  onTrashSelected={() => trashMany(selectedPaths)}
                 />
               </>
             )}
@@ -3158,6 +3321,20 @@ export default function App() {
       )}
 
       <ShortcutHelpModal open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} />
+      <MoveToModal
+        open={movePicker !== null}
+        sources={movePicker?.sources ?? []}
+        tree={tree}
+        onClose={() => setMovePicker(null)}
+        onMove={(folder) => {
+          const sources = movePicker?.sources ?? [];
+          void moveMany(sources, folder);
+        }}
+        onCreateFolder={async (path) => {
+          await api.createFolder(path);
+          await refreshVault();
+        }}
+      />
       <AppModal modal={modal} onClose={() => setModal(null)} />
       {samplePromptOpen && (
         <div

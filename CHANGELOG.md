@@ -5,6 +5,8 @@ All notable updates and improvements to Rhyolite are listed here.
 ## [Unreleased]
 
 ### New Features
+- **Select Several Notes at Once:** Ctrl-click (or Cmd-click) notes and folders in the sidebar to select them, or Shift-click to select a range. A bar at the top of the list lets you move or trash everything together, and Esc clears the selection. If some items already exist in the destination, you choose once to replace, keep both, or skip.
+- **Move to...:** Press Ctrl+Shift+M (or use the **Move** button on the selection bar) to pick a destination folder from a searchable list, and create a new folder on the spot. Works for the open note too, with the keyboard only, and on touch screens.
 - **Clean Up Old Trash:** In **Settings > Trash**, choose a number of days, preview how many deleted items (and how much space) are older than that, and delete them permanently with one confirmation.
 
 ### Fixes
