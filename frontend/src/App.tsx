@@ -26,6 +26,7 @@ import {
   Pin,
   PinOff,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings,
   Sun,
@@ -53,11 +54,19 @@ const SettingsModal = lazy(() =>
 import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
 import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { MoveToModal } from './components/MoveToModal';
+import { TreeContextMenu, type ContextMenuItem } from './components/TreeContextMenu';
 import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
 import { formatClockTime } from './utils/time';
 import { clearRecentNotes, loadRecentNotes, recordRecentNote } from './utils/recentNotes';
-import { TAB_DRAG_TYPE, pushClosedTab, reorderTabs } from './utils/tabOrder';
+import {
+  TAB_DRAG_TYPE,
+  closeOtherTabs,
+  closeTabsToRight,
+  pushClosedTab,
+  pushClosedTabs,
+  reorderTabs,
+} from './utils/tabOrder';
 import { importKind } from './utils/externalImport';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { setAppLanguage } from './i18n';
@@ -209,6 +218,7 @@ export default function App() {
   }, []);
 
   const [openTabs, setOpenTabs] = useState<string[]>([]);
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const closedTabsRef = useRef<string[]>([]);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
@@ -1788,6 +1798,40 @@ export default function App() {
     [activeNote, openNote],
   );
 
+  const handleCloseOtherTabs = useCallback(
+    (keepPath: string) => {
+      const { kept, closed } = closeOtherTabs(openTabs, keepPath);
+      if (closed.length === 0) return;
+      closedTabsRef.current = pushClosedTabs(closedTabsRef.current, closed);
+      setOpenTabs(kept);
+      if (activeNote?.path !== keepPath) {
+        void openNote(keepPath);
+      }
+    },
+    [activeNote, openNote, openTabs],
+  );
+
+  const handleCloseTabsToRight = useCallback(
+    (targetPath: string) => {
+      const { kept, closed } = closeTabsToRight(openTabs, targetPath);
+      if (closed.length === 0) return;
+      closedTabsRef.current = pushClosedTabs(closedTabsRef.current, closed);
+      setOpenTabs(kept);
+      if (activeNote && closed.includes(activeNote.path)) {
+        void openNote(targetPath);
+      }
+    },
+    [activeNote, openNote, openTabs],
+  );
+
+  const handleCloseAllTabs = useCallback(() => {
+    if (openTabs.length === 0) return;
+    closedTabsRef.current = pushClosedTabs(closedTabsRef.current, openTabs);
+    setOpenTabs([]);
+    setActiveNote(null);
+    setDraft('');
+  }, [openTabs]);
+
   const handleCommitTitleRename = useCallback(async () => {
     setEditingTitle(false);
     if (!activeNote || readOnly) return;
@@ -2944,6 +2988,11 @@ export default function App() {
                     }
                   }}
                   onClick={() => void openNote(tabPath)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setTabMenu({ x: e.clientX, y: e.clientY, path: tabPath });
+                  }}
                   className="group flex max-w-[180px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] transition-colors"
                   style={{
                     background: isActive ? 'var(--bg-sidebar)' : 'transparent',
@@ -3323,6 +3372,85 @@ export default function App() {
       )}
 
       <ShortcutHelpModal open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} />
+      {tabMenu && (() => {
+        const idx = openTabs.indexOf(tabMenu.path);
+        const isPinned = pinnedNotes.includes(tabMenu.path);
+        const title = tabMenu.path.split('/').pop()?.replace(/\.md$/i, '') ?? tabMenu.path;
+        const folder = tabMenu.path.includes('/')
+          ? tabMenu.path.slice(0, tabMenu.path.lastIndexOf('/'))
+          : '';
+        const items: ContextMenuItem[] = [
+          {
+            key: 'close',
+            label: t('tabMenu.close'),
+            icon: <X size={13} />,
+            onSelect: () => handleCloseTab(tabMenu.path),
+          },
+        ];
+        if (openTabs.length > 1) {
+          items.push({
+            key: 'closeOthers',
+            label: t('tabMenu.closeOthers'),
+            onSelect: () => handleCloseOtherTabs(tabMenu.path),
+          });
+        }
+        if (idx !== -1 && idx < openTabs.length - 1) {
+          items.push({
+            key: 'closeRight',
+            label: t('tabMenu.closeRight'),
+            onSelect: () => handleCloseTabsToRight(tabMenu.path),
+          });
+        }
+        if (openTabs.length > 1) {
+          items.push({
+            key: 'closeAll',
+            label: t('tabMenu.closeAll'),
+            onSelect: () => handleCloseAllTabs(),
+          });
+        }
+        if (closedTabsRef.current.length > 0) {
+          items.push({
+            key: 'reopen',
+            label: t('tabMenu.reopen'),
+            icon: <RotateCcw size={13} />,
+            separatorBefore: true,
+            onSelect: () => handleReopenClosedTab(),
+          });
+        }
+        items.push({
+          key: 'pin',
+          label: isPinned ? t('tabMenu.unpin') : t('tabMenu.pin'),
+          icon: isPinned ? <PinOff size={13} /> : <Pin size={13} />,
+          separatorBefore: true,
+          onSelect: () => togglePinNote(tabMenu.path),
+        });
+        items.push({
+          key: 'reveal',
+          label: t('tabMenu.reveal'),
+          icon: <FolderOpen size={13} />,
+          onSelect: () => {
+            setSidebarTab('explorer');
+            setLeftOpen(true);
+            setRevealFolder((prev) => ({ path: folder, seq: (prev?.seq ?? 0) + 1 }));
+          },
+        });
+        items.push({
+          key: 'copyPath',
+          label: t('tabMenu.copyPath'),
+          icon: <Copy size={13} />,
+          onSelect: () =>
+            void copyToClipboard(tabMenu.path, 'notices.copiedPath', { path: tabMenu.path }),
+        });
+        return (
+          <TreeContextMenu
+            x={tabMenu.x}
+            y={tabMenu.y}
+            label={t('tabMenu.label', { title })}
+            items={items}
+            onClose={() => setTabMenu(null)}
+          />
+        );
+      })()}
       <MoveToModal
         open={movePicker !== null}
         sources={movePicker?.sources ?? []}
