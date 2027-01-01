@@ -1,5 +1,8 @@
+import { undo } from '@codemirror/commands';
+import { EditorView } from '@codemirror/view';
 import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { formatMarkdownTables } from '../utils/markdownTable';
 import { MarkdownEditor } from './MarkdownEditor';
 
 function renderEditor(value = 'Hello', readOnly = false, livePreview = false) {
@@ -125,6 +128,49 @@ describe('MarkdownEditor table editing', () => {
     content.dispatchEvent(event);
     expect(onChange).toHaveBeenCalledWith(expect.stringContaining('| Name '));
     expect(onChange).toHaveBeenCalledWith(expect.stringContaining('| One '));
+  });
+
+  it('syncs externally formatted content without moving the cursor or breaking undo', () => {
+    const onChange = vi.fn();
+    const element = (value: string) => (
+      <MarkdownEditor
+        notePath="Test.md"
+        value={value}
+        notes={[]}
+        livePreview={false}
+        onToggleLivePreview={vi.fn()}
+        onChange={onChange}
+        onSave={vi.fn()}
+      />
+    );
+    const { container, rerender } = render(element(tableDoc));
+    const content = container.querySelector('.cm-content') as HTMLElement;
+    const view = EditorView.findFromDOM(content);
+    expect(view).not.toBeNull();
+    if (!view) return;
+
+    const betaEnd = view.state.doc.toString().indexOf('Beta') + 'Beta'.length;
+    view.dispatch({ changes: { from: betaEnd, insert: 'X' } });
+    const edited = view.state.doc.toString();
+    expect(edited).toContain('BetaX');
+
+    const alphaStart = edited.indexOf('Alpha');
+    const cursor = alphaStart + 'Alpha'.length;
+    view.dispatch({ selection: { anchor: cursor } });
+    const cursorLine = view.state.doc.lineAt(cursor).number;
+    const cursorCol = cursor - view.state.doc.lineAt(cursor).from;
+
+    const formatted = formatMarkdownTables(edited);
+    rerender(element(formatted));
+
+    expect(view.state.doc.toString()).toBe(formatted);
+    const line = view.state.doc.line(cursorLine);
+    expect(view.state.selection.main.head - line.from).toBe(cursorCol);
+    expect(line.text).toContain('Alpha');
+
+    expect(undo(view)).toBe(true);
+    expect(view.state.doc.toString()).not.toContain('BetaX');
+    expect(view.state.doc.toString()).toContain('Beta');
   });
 
   it('shows the table toolbar when the cursor is inside a table in source mode', () => {

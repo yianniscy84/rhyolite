@@ -732,11 +732,22 @@ export default function App() {
           const queued = pendingSaveRef.current;
           pendingSaveRef.current = null;
           if (!queued) {
-            if (latestPathRef.current === nextPath) {
+            if (
+              latestPathRef.current === nextPath &&
+              activeVaultRef.current === nextVault
+            ) {
               const latest = settings.tableAutoFormat
                 ? formatMarkdownTables(latestDraftRef.current)
                 : latestDraftRef.current;
-              setSaveState(latest === nextContent ? 'saved' : 'dirty');
+              if (latest === nextContent && latestDraftRef.current !== nextContent) {
+                // Show the exact formatted content that was saved in the open
+                // editor, without adding a history step or moving the cursor.
+                latestDraftRef.current = nextContent;
+                setDraft(nextContent);
+                setSaveState('saved');
+              } else {
+                setSaveState(latest === nextContent ? 'saved' : 'dirty');
+              }
             }
             break;
           }

@@ -7,6 +7,7 @@ import {
   type ViewUpdate,
   WidgetType,
 } from '@codemirror/view';
+import i18n from '../i18n';
 import { isExternalUrl, joinVaultPath, safeDecodeURIComponent } from '../utils/markdown';
 import {
   addColumn,
@@ -344,26 +345,26 @@ class TableWidget extends WidgetType {
         return btn;
       };
 
-      addBtn('↑+', 'Add row above', () => {
+      addBtn('↑+', i18n.t('tableEditor.addRowAbove'), () => {
         const block = currentBlock();
         if (!block) return;
         const insertAt = active.row <= 1 ? 0 : active.row - 1;
         dispatchTable(addRow(block.table, insertAt), { row: insertAt + 1, col: active.col });
       });
-      addBtn('↓+', 'Add row below', () => {
+      addBtn('↓+', i18n.t('tableEditor.addRowBelow'), () => {
         const block = currentBlock();
         if (!block) return;
         const insertAt = active.row === 0 ? 0 : active.row;
         dispatchTable(addRow(block.table, insertAt), { row: insertAt + 1, col: active.col });
       });
-      addBtn('−R', 'Delete row', () => {
+      addBtn('−R', i18n.t('tableEditor.deleteRow'), () => {
         const block = currentBlock();
         if (!block || active.row < 1) return;
         const dataIndex = active.row - 1;
         const nextRow = Math.min(active.row, Math.max(1, block.table.rows.length - 1));
         dispatchTable(deleteRow(block.table, dataIndex), { row: nextRow, col: active.col });
       });
-      addBtn('↑R', 'Move row up', () => {
+      addBtn('↑R', i18n.t('tableEditor.moveRowUp'), () => {
         const block = currentBlock();
         if (!block || active.row < 1) return;
         const dataIndex = active.row - 1;
@@ -373,7 +374,7 @@ class TableWidget extends WidgetType {
           col: active.col,
         });
       });
-      addBtn('↓R', 'Move row down', () => {
+      addBtn('↓R', i18n.t('tableEditor.moveRowDown'), () => {
         const block = currentBlock();
         if (!block || active.row < 1) return;
         const dataIndex = active.row - 1;
@@ -383,7 +384,7 @@ class TableWidget extends WidgetType {
           col: active.col,
         });
       });
-      addBtn('←+', 'Add column left', () => {
+      addBtn('←+', i18n.t('tableEditor.addColumnLeft'), () => {
         const block = currentBlock();
         if (!block) return;
         dispatchTable(addColumn(block.table, active.col), {
@@ -391,7 +392,7 @@ class TableWidget extends WidgetType {
           col: active.col,
         });
       });
-      addBtn('→+', 'Add column right', () => {
+      addBtn('→+', i18n.t('tableEditor.addColumnRight'), () => {
         const block = currentBlock();
         if (!block) return;
         dispatchTable(addColumn(block.table, active.col + 1), {
@@ -399,7 +400,7 @@ class TableWidget extends WidgetType {
           col: active.col + 1,
         });
       });
-      addBtn('−C', 'Delete column', () => {
+      addBtn('−C', i18n.t('tableEditor.deleteColumn'), () => {
         const block = currentBlock();
         if (!block) return;
         dispatchTable(deleteColumn(block.table, active.col), {
@@ -407,7 +408,7 @@ class TableWidget extends WidgetType {
           col: Math.max(0, active.col - 1),
         });
       });
-      addBtn('←C', 'Move column left', () => {
+      addBtn('←C', i18n.t('tableEditor.moveColumnLeft'), () => {
         const block = currentBlock();
         if (!block || active.col <= 0) return;
         dispatchTable(moveColumn(block.table, active.col, active.col - 1), {
@@ -415,7 +416,7 @@ class TableWidget extends WidgetType {
           col: active.col - 1,
         });
       });
-      addBtn('→C', 'Move column right', () => {
+      addBtn('→C', i18n.t('tableEditor.moveColumnRight'), () => {
         const block = currentBlock();
         if (!block || active.col >= block.table.headers.length - 1) return;
         dispatchTable(moveColumn(block.table, active.col, active.col + 1), {
@@ -423,7 +424,7 @@ class TableWidget extends WidgetType {
           col: active.col + 1,
         });
       });
-      addBtn('L', 'Align column left', () => {
+      addBtn('L', i18n.t('tableEditor.alignColumnLeft'), () => {
         const block = currentBlock();
         if (!block) return;
         dispatchTable(setColumnAlignment(block.table, active.col, 'left'), {
@@ -431,7 +432,7 @@ class TableWidget extends WidgetType {
           col: active.col,
         });
       });
-      addBtn('C', 'Align column center', () => {
+      addBtn('C', i18n.t('tableEditor.alignColumnCenter'), () => {
         const block = currentBlock();
         if (!block) return;
         dispatchTable(setColumnAlignment(block.table, active.col, 'center'), {
@@ -439,7 +440,7 @@ class TableWidget extends WidgetType {
           col: active.col,
         });
       });
-      addBtn('R', 'Align column right', () => {
+      addBtn('R', i18n.t('tableEditor.alignColumnRight'), () => {
         const block = currentBlock();
         if (!block) return;
         dispatchTable(setColumnAlignment(block.table, active.col, 'right'), {
@@ -447,12 +448,12 @@ class TableWidget extends WidgetType {
           col: active.col,
         });
       });
-      addBtn('▦', 'Format table', () => {
+      addBtn('▦', i18n.t('tableEditor.formatTable'), () => {
         const block = currentBlock();
         if (!block) return;
         dispatchTable(block.table, { row: active.row, col: active.col });
       });
-      addBtn('×', 'Delete table', deleteTable);
+      addBtn('×', i18n.t('tableEditor.deleteTable'), deleteTable);
       return bar;
     };
 
@@ -540,8 +541,8 @@ class TableWidget extends WidgetType {
         sortBtn.className = 'cm-lp-table-sort';
         const currentAsc = isColumnSorted(this.table.rows, col, 'asc');
         sortBtn.textContent = currentAsc ? '↕' : '↓';
-        sortBtn.title = 'Sort column';
-        sortBtn.setAttribute('aria-label', `Sort column ${value}`);
+        sortBtn.title = i18n.t('tableEditor.sortColumn');
+        sortBtn.setAttribute('aria-label', i18n.t('tableEditor.sortColumnAria', { column: value }));
         sortBtn.addEventListener('mousedown', (e) => e.preventDefault());
         sortBtn.addEventListener('click', (e) => {
           e.preventDefault();
