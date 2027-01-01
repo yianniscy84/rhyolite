@@ -253,6 +253,7 @@ export default function App() {
   const saveTimerRef = useRef<number | null>(null);
   const settingsSaveTimerRef = useRef<number | null>(null);
   const activeVaultRef = useRef('');
+  const vaultVersionRef = useRef<string | null>(null);
   const refreshVaultRef = useRef<(() => Promise<NoteSummary[]>) | null>(null);
   const sampleDialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(samplePromptOpen, sampleDialogRef);
@@ -474,13 +475,15 @@ export default function App() {
   }, []);
 
   const refreshVault = useCallback(async (includeVaults = false) => {
-    const [treeRes, notesRes, tagsRes, tplRes, vaultsRes] = await Promise.all([
+    const [treeRes, notesRes, tagsRes, tplRes, vaultsRes, versionRes] = await Promise.all([
       api.tree(),
       api.notes(),
       api.tags(),
       api.templates().catch(() => ({ templates: [] as TemplateItem[] })),
       includeVaults ? api.vaults().catch(() => null) : Promise.resolve(null),
+      api.vaultVersion().catch(() => null),
     ]);
+    if (versionRes) vaultVersionRef.current = JSON.stringify(versionRes.version);
     setTree(treeRes.tree);
     setNotes(notesRes.notes);
     setTags(tagsRes.tags);
@@ -520,7 +523,6 @@ export default function App() {
   // Notice files changed on disk outside the app (renamed/moved/edited in
   // Obsidian or the OS file manager) by polling the cheap index fingerprint.
   // The open note's in-editor content is intentionally not touched here.
-  const vaultVersionRef = useRef<string | null>(null);
   const vaultPollInFlightRef = useRef(false);
 
   useEffect(() => {
