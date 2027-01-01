@@ -342,6 +342,7 @@ def test_settings_search_tags_graph_templates_and_reindex(make_client):
                     "editorFontFamily": "serif",
                     "lineHeight": "relaxed",
                     "tabSize": 4,
+                    "tableAutoFormat": False,
                     "dailyDateFormat": "YYYY/MM/YYYY-MM-DD",
                 }
             },
@@ -350,6 +351,7 @@ def test_settings_search_tags_graph_templates_and_reindex(make_client):
         loaded_settings = client.get("/api/settings").json()["settings"]
         assert loaded_settings["displayName"] == "Alex"
         assert loaded_settings["editorFontFamily"] == "serif"
+        assert loaded_settings["tableAutoFormat"] is False
         assert loaded_settings["dailyDateFormat"] == "YYYY/MM/YYYY-MM-DD"
 
         # Invalid settings payload

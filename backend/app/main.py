@@ -114,6 +114,7 @@ SETTINGS_ALLOWED_KEYS = {
     "lineHeight",
     "lineNumbers",
     "tabSize",
+    "tableAutoFormat",
     "dailyFolder",
     "dailyDateFormat",
     "dailyTemplate",

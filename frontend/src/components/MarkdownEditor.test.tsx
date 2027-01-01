@@ -2,7 +2,7 @@ import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { MarkdownEditor } from './MarkdownEditor';
 
-function renderEditor(value = 'Hello', readOnly = false) {
+function renderEditor(value = 'Hello', readOnly = false, livePreview = false) {
   const onChange = vi.fn();
   const utils = render(
     <MarkdownEditor
@@ -10,7 +10,7 @@ function renderEditor(value = 'Hello', readOnly = false) {
       value={value}
       notes={[]}
       readOnly={readOnly}
-      livePreview={false}
+      livePreview={livePreview}
       onToggleLivePreview={vi.fn()}
       onChange={onChange}
       onSave={vi.fn()}
@@ -49,5 +49,93 @@ describe('MarkdownEditor heading shortcuts', () => {
 
     pressHeadingShortcut(content, '2');
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('MarkdownEditor table editing', () => {
+  const tableDoc = [
+    '| Name | Score |',
+    '| --- | --- |',
+    '| Beta | 2 |',
+    '| Alpha | 10 |',
+  ].join('\n');
+
+  it('renders an interactive table in Live Preview and updates cells', () => {
+    const { container, onChange } = renderEditor(tableDoc, false, true);
+    const shell = container.querySelector('.cm-lp-table-shell') as HTMLElement;
+    expect(shell).not.toBeNull();
+    const inputs = container.querySelectorAll<HTMLInputElement>('.cm-lp-table-input');
+    expect(inputs).toHaveLength(6);
+    expect(inputs[0].value).toBe('Name');
+    expect(inputs[2].value).toBe('Beta');
+
+    const cell = inputs[2];
+    cell.focus();
+    fireEvent.input(cell, { target: { value: 'Gamma' } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('Gamma'));
+    expect(container.querySelector('.cm-lp-table-shell')).toBe(shell);
+  });
+
+  it('adds a row on Enter and shows table controls in Live Preview', () => {
+    const { container, onChange } = renderEditor(tableDoc, false, true);
+    const cells = container.querySelectorAll<HTMLInputElement>('.cm-lp-table-input');
+    cells[2].focus();
+    fireEvent.keyDown(cells[2], { key: 'Enter' });
+    const last = onChange.mock.calls[onChange.mock.calls.length - 1][0] as string;
+    expect(last.split('\n')).toHaveLength(5);
+    expect(container.querySelectorAll('.cm-lp-table-btn').length).toBeGreaterThan(0);
+
+    const callsBefore = onChange.mock.calls.length;
+    const addRowBelow = container.querySelector<HTMLButtonElement>(
+      '.cm-lp-table-btn[title="Add row below"]',
+    );
+    expect(addRowBelow).not.toBeNull();
+    addRowBelow?.click();
+    expect(onChange.mock.calls.length).toBeGreaterThan(callsBefore);
+    const afterAdd = onChange.mock.calls[onChange.mock.calls.length - 1][0] as string;
+    expect(afterAdd.split('\n')).toHaveLength(6);
+  });
+
+  it('sorts table rows from a Live Preview header control', () => {
+    const { container, onChange } = renderEditor(tableDoc, false, true);
+    const sortButton = container.querySelector<HTMLButtonElement>('.cm-lp-table-sort');
+    expect(sortButton).not.toBeNull();
+    sortButton?.click();
+    const updated = onChange.mock.calls[onChange.mock.calls.length - 1][0] as string;
+    expect(updated.indexOf('Alpha')).toBeLessThan(updated.indexOf('Beta'));
+  });
+
+  it('renders read-only tables without inputs or controls', () => {
+    const { container } = renderEditor(tableDoc, true, true);
+    expect(container.querySelector('.cm-lp-table-shell')).not.toBeNull();
+    expect(container.querySelector('.cm-lp-table-input')).toBeNull();
+    expect(container.querySelector('.cm-lp-table-btn')).toBeNull();
+    expect(container.textContent).toContain('Beta');
+  });
+
+  it('pastes TSV text as a formatted Markdown table', () => {
+    const { content, onChange } = renderEditor('', false, false);
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: {
+        getData: (type: string) => (type === 'text/plain' ? 'Name\tScore\nOne\t2' : ''),
+        items: [],
+      },
+    });
+    content.dispatchEvent(event);
+    expect(onChange).toHaveBeenCalledWith(expect.stringContaining('| Name '));
+    expect(onChange).toHaveBeenCalledWith(expect.stringContaining('| One '));
+  });
+
+  it('shows the table toolbar when the cursor is inside a table in source mode', () => {
+    const { container, onChange } = renderEditor(tableDoc, false, false);
+    expect(container.querySelector('[aria-label="Table"]')).not.toBeNull();
+    const addCol = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent === 'Add column right',
+    );
+    expect(addCol).toBeDefined();
+    addCol?.click();
+    const updated = onChange.mock.calls[onChange.mock.calls.length - 1][0] as string;
+    expect(updated.split('\n')[0].split('|').slice(1, -1)).toHaveLength(3);
   });
 });

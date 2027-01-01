@@ -100,6 +100,8 @@
       "autoSaveSlow": "Αργό (1.5s)",
       "livePreview": "Ζωντανή προεπισκόπηση",
       "livePreviewHint": "Απόκρυψη σύνταξης Markdown στις ανενεργές γραμμές",
+      "tableAutoFormat": "Αυτόματη μορφοποίηση πινάκων στην αποθήκευση",
+      "tableAutoFormatHint": "Στοίχιση κελιών πίνακα ώστε οι στήλες να ευθυγραμμίζονται στο αρχείο Markdown",
       "spellcheck": "Ορθογραφικός έλεγχος",
       "spellcheckHint": "Ενεργοποίηση ορθογραφικού ελέγχου του browser στον επεξεργαστή",
       "fontFamily": "Γραμματοσειρά επεξεργαστή",
@@ -452,6 +454,15 @@
     "toggleLivePreviewTitle": "Εναλλαγή Ζωντανής Προεπισκόπησης (απόκρυψη σύνταξης Markdown στις ανενεργές γραμμές)",
     "live": "Ζωντανή",
     "source": "Κώδικας"
+  },
+  "tableEditor": {
+    "label": "Πίνακας",
+    "addRowAbove": "Προσθήκη γραμμής πάνω",
+    "addRowBelow": "Προσθήκη γραμμής κάτω",
+    "addColumnLeft": "Προσθήκη στήλης αριστερά",
+    "addColumnRight": "Προσθήκη στήλης δεξιά",
+    "formatTable": "Μορφοποίηση πίνακα",
+    "deleteTable": "Διαγραφή πίνακα"
   },
   "statusBar": {
     "savedAt": "Αποθηκεύτηκε {{time}}",

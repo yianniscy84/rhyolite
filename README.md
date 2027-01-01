@@ -51,6 +51,7 @@ Obsidian shines on the desktop, yet accessing your vault from another machine us
 - **Customizable editor:** Font family (`sans` / `serif` / `mono`), line spacing, indent width (`2` / `4`), line numbers, and spellcheck.
 - **Plain-file Obsidian vaults:** Nested folders, collapsible YAML frontmatter, `[[wikilinks]]` with autocomplete and aliases, `![[image.jpg]]` and resized `![[image.jpg|320]]` embeds, callouts, and interactive task checkboxes.
 - **Automatic link refactoring:** Renaming or moving a note updates `[[references]]` across your vault while preserving aliases, headings, and code blocks.
+- **Table editor:** Edit Markdown tables in place in Live Preview with `Tab` / `Shift+Tab` cell navigation, `Enter` to add a row, hover row and column controls, alignment toggles, click-to-sort headers in Live Preview and Preview, CSV/TSV paste, and a contextual table toolbar. Padded column alignment on save can be turned off under **Settings > Editor**.
 
 ### Discovery, Visuals & Daily Workflow
 - **Sidebar & Inspector:** Files (with **Pinned** & **Recent**), full-text Search (`tag:#`, `path:`, `has:task`), Tags, vault-wide Tasks aggregator, `Ctrl+K` Command Palette, multi-select in the file tree (`Ctrl`/`Shift`-click, then Move or Trash together), a **Move to...** folder picker (`Ctrl+Shift+M`), a right-click context menu on tree rows, and an Inspector with **Backlinks**, **Unlinked Mentions** (one-click linkification), **Outgoing Links**, **Outline**, and **Info**.

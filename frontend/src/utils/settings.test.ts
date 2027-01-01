@@ -91,6 +91,15 @@ describe('settings utilities', () => {
     expect(vault.tabSize).toBe(4);
   });
 
+  it('defaults table auto-format on and keeps it vault-synced', () => {
+    expect(DEFAULT_SETTINGS.tableAutoFormat).toBe(true);
+    expect(mergeSettings({ tableAutoFormat: false }).tableAutoFormat).toBe(false);
+    expect(mergeSettings({ tableAutoFormat: 'no' }).tableAutoFormat).toBe(true);
+    const { device, vault } = splitSettings(mergeSettings({ tableAutoFormat: false }));
+    expect('tableAutoFormat' in device).toBe(false);
+    expect(vault.tableAutoFormat).toBe(false);
+  });
+
   it('keeps showStatusBar device-local and defaults to true', () => {
     expect(DEFAULT_SETTINGS.showStatusBar).toBe(true);
     expect(mergeSettings({ showStatusBar: false }).showStatusBar).toBe(false);

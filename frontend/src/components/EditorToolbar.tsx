@@ -36,9 +36,18 @@ export interface ActiveFormatState {
   inTaskList: boolean;
   inQuote: boolean;
   inCodeBlock: boolean;
+  inTable: boolean;
   canUndo: boolean;
   canRedo: boolean;
 }
+
+export type TableAction =
+  | 'row-above'
+  | 'row-below'
+  | 'col-left'
+  | 'col-right'
+  | 'delete-table'
+  | 'format-table';
 
 export interface EditorToolbarProps {
   livePreview: boolean;
@@ -52,6 +61,7 @@ export interface EditorToolbarProps {
   onPrefixLine: (prefix: string) => void;
   onInsertSnippet: (snippet: string, cursorOffset?: number) => void;
   onUploadFile?: (file: File) => void;
+  onTableAction?: (action: TableAction) => void;
   onFind: () => void;
 }
 
@@ -71,6 +81,7 @@ export function EditorToolbar({
   onPrefixLine,
   onInsertSnippet,
   onUploadFile,
+  onTableAction,
   onFind,
 }: EditorToolbarProps) {
   const { t } = useTranslation();
@@ -121,6 +132,8 @@ export function EditorToolbar({
 
   const menuItemClass =
     'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[var(--bg-hover)]';
+  const tableActionClass =
+    'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]';
 
   const filteredImages = availableImages
     .filter((p) => !imageFilter.trim() || p.toLowerCase().includes(imageFilter.trim().toLowerCase()))
@@ -129,12 +142,15 @@ export function EditorToolbar({
   return (
     <div
       ref={toolbarRef}
+      className="shrink-0 border-b"
+      style={{ borderColor: 'var(--border-subtle)' }}
+    >
+    <div
       role="toolbar"
       aria-label={t('toolbar.ariaLabel')}
-      className="relative flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5"
+      className="relative flex items-center justify-between gap-2 px-3 py-1.5"
       style={{
         background: 'var(--bg-sidebar)',
-        borderColor: 'var(--border-subtle)',
         color: 'var(--text-secondary)',
       }}
     >
@@ -620,6 +636,48 @@ export function EditorToolbar({
         <Sparkles size={11} />
         {livePreview ? t('toolbar.live') : t('toolbar.source')}
       </button>
+    </div>
+    {active.inTable && onTableAction && (
+      <div
+        role="toolbar"
+        aria-label={t('tableEditor.label')}
+        className="flex flex-wrap items-center gap-1 border-t px-3 py-1"
+        style={{
+          borderColor: 'var(--border-subtle)',
+          background: 'var(--bg-base)',
+          color: 'var(--text-secondary)',
+        }}
+      >
+        <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-medium">
+          <Table2 size={12} />
+          {t('tableEditor.label')}
+        </span>
+        {(
+          [
+            ['row-above', 'tableEditor.addRowAbove'],
+            ['row-below', 'tableEditor.addRowBelow'],
+            ['col-left', 'tableEditor.addColumnLeft'],
+            ['col-right', 'tableEditor.addColumnRight'],
+            ['format-table', 'tableEditor.formatTable'],
+            ['delete-table', 'tableEditor.deleteTable'],
+          ] as Array<[TableAction, string]>
+        ).map(([action, labelKey]) => (
+          <button
+            key={action}
+            type="button"
+            className={tableActionClass}
+            style={{
+              borderColor: 'var(--border)',
+              background: 'var(--bg-base)',
+              color: action === 'delete-table' ? 'var(--danger)' : 'var(--text-secondary)',
+            }}
+            onClick={() => onTableAction(action)}
+          >
+            {t(labelKey)}
+          </button>
+        ))}
+      </div>
+    )}
     </div>
   );
 }

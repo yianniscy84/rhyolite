@@ -44,6 +44,7 @@ interface MarkdownPreviewProps {
   onToggleTask: (taskIndex: number) => void;
   onOpenImage?: (src: string, alt: string) => void;
   onOpenDiagram?: (diagram: DiagramLightboxData) => void;
+  onSortTable?: (tableIndex: number, colIndex: number) => void;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   onScrollRatio?: (ratio: number) => void;
 }
@@ -128,6 +129,7 @@ export function MarkdownPreview({
   onToggleTask,
   onOpenImage,
   onOpenDiagram,
+  onSortTable,
   scrollContainerRef,
   onScrollRatio,
 }: MarkdownPreviewProps) {
@@ -298,6 +300,18 @@ export function MarkdownPreview({
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
+
+    const th = target.closest('th[data-col-index]') as HTMLElement | null;
+    const tableEl = th?.closest('table[data-table-index]') as HTMLElement | null;
+    if (th && tableEl && onSortTable && !readOnly) {
+      const tableIndex = Number(tableEl.dataset.tableIndex);
+      const colIndex = Number(th.dataset.colIndex);
+      if (!Number.isNaN(tableIndex) && !Number.isNaN(colIndex)) {
+        e.preventDefault();
+        onSortTable(tableIndex, colIndex);
+        return;
+      }
+    }
 
     const checkbox = target.closest(
       'input[type="checkbox"][data-task-index]',

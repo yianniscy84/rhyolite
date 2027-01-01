@@ -100,6 +100,8 @@
       "autoSaveSlow": "Slow (1.5s)",
       "livePreview": "Live Preview",
       "livePreviewHint": "Hide Markdown syntax on inactive lines in the editor",
+      "tableAutoFormat": "Auto-format tables on save",
+      "tableAutoFormatHint": "Pad table cells so columns stay aligned in the Markdown file",
       "spellcheck": "Spellcheck",
       "spellcheckHint": "Enable browser spellcheck inside the Markdown editor",
       "fontFamily": "Editor font",
@@ -452,6 +454,15 @@
     "toggleLivePreviewTitle": "Toggle Live Preview (hides Markdown syntax on inactive lines)",
     "live": "Live",
     "source": "Source"
+  },
+  "tableEditor": {
+    "label": "Table",
+    "addRowAbove": "Add row above",
+    "addRowBelow": "Add row below",
+    "addColumnLeft": "Add column left",
+    "addColumnRight": "Add column right",
+    "formatTable": "Format table",
+    "deleteTable": "Delete table"
   },
   "statusBar": {
     "savedAt": "Saved {{time}}",
