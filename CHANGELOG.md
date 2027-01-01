@@ -13,6 +13,7 @@ All notable updates and improvements to Rhyolite are listed here.
 - **Maintenance & Trash Improvements:** Create missing notes directly from broken links in the consistency scan, and clean up old trash items by age with a preview and one-step confirmation under **Settings > Trash**.
 
 ### Fixes
+- **Live Disk Updates:** Notes created, edited, renamed, moved, or deleted outside Rhyolite (for example in your file manager, Obsidian, or Git) now appear in the app within a few seconds, with no manual reindex or page reload needed.
 - **Template Orphans:** Notes inside the configured templates folder are no longer counted as orphans in the consistency scan.
 - **Correct Trash Deletion Date:** Items moved to the trash now record the day they were deleted rather than the file's last edit time.
 - **Complete Translations:** Moved remaining hardcoded UI messages into English and Greek translations.

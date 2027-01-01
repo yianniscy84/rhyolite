@@ -53,6 +53,27 @@ class VaultIndexTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=f"Should reject {bad!r}"):
                 self.index.safe_path(bad)
 
+    def test_signature_changes_on_external_disk_changes(self) -> None:
+        before = self.index.signature()
+        self.assertEqual(before, self.index.signature())
+
+        # Note created on disk outside the app, then picked up by a reindex.
+        (self.vault / "Projects" / "External.md").write_text(
+            "# External\n\nCreated outside Rhyolite.\n", encoding="utf-8"
+        )
+        self.index.reindex()
+        after_create = self.index.signature()
+        self.assertNotEqual(before, after_create)
+        self.assertEqual(after_create[0], before[0] + 1)
+
+        # Note moved on disk: path changes must also move the signature.
+        (self.vault / "Projects" / "External.md").rename(self.vault / "Daily" / "External.md")
+        self.index.reindex()
+        after_move = self.index.signature()
+        self.assertNotEqual(after_create, after_move)
+        self.assertEqual(after_move[0], after_create[0])
+        self.assertTrue(any(n["path"] == "Daily/External.md" for n in self.index.list_notes()))
+
     def test_find_attachment_rejects_escaping_symlink(self) -> None:
         outside = tempfile.NamedTemporaryFile(suffix=".txt", delete=False)
         try:

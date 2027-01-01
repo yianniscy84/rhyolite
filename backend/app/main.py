@@ -289,10 +289,15 @@ def _set_active_vault(scope_dir: Path | None, target_dir: Path) -> VaultIndex:
 
 
 def _start_watcher(target_dir: Path, idx: VaultIndex) -> Any | None:
-    """Best-effort filesystem watcher to reindex on external edits."""
+    """Best-effort filesystem watcher to reindex on external edits.
+
+    PollingObserver is used deliberately: the default inotify-based Observer
+    never receives events for changes made on the Windows host when the vault
+    is a Docker Desktop (WSL2) bind mount, so external edits/moves went unseen.
+    """
     try:
         from watchdog.events import FileSystemEventHandler
-        from watchdog.observers import Observer
+        from watchdog.observers.polling import PollingObserver
 
         class _DebouncedHandler(FileSystemEventHandler):
             def __init__(self) -> None:
@@ -308,18 +313,26 @@ def _start_watcher(target_dir: Path, idx: VaultIndex) -> Any | None:
                     self._timer.start()
 
             def on_any_event(self, event: Any) -> None:
-                src = str(getattr(event, "src_path", ""))
-                if "/." in src or "\\." in src:
+                if event.event_type not in {"created", "modified", "moved", "deleted"}:
                     return
-                if getattr(event, "is_directory", False) or src.lower().endswith(".md"):
+                paths = [
+                    str(getattr(event, "src_path", "")),
+                    str(getattr(event, "dest_path", "") or ""),
+                ]
+                if any("/." in p or "\\." in p for p in paths if p):
+                    return
+                if getattr(event, "is_directory", False) or any(
+                    p.lower().endswith((".md", ".markdown")) for p in paths
+                ):
                     self._trigger()
 
-        observer = Observer()
+        observer = PollingObserver(timeout=2.0)
         observer.schedule(_DebouncedHandler(), str(target_dir), recursive=True)
         observer.daemon = True
         observer.start()
         return observer
-    except Exception:
+    except Exception as exc:
+        logger.warning("filesystem watcher unavailable for %s: %s", target_dir, exc)
         return None
 
 
@@ -580,6 +593,12 @@ def health(request: Request) -> dict[str, Any]:
         "note_count": len(idx.notes),
         "last_indexed": idx.last_indexed,
     }
+
+
+@app.get("/api/vault-version")
+def vault_version(request: Request) -> dict[str, Any]:
+    """Cheap index fingerprint the UI polls to notice external (on-disk) changes."""
+    return {"version": _get_index(request).signature()}
 
 
 @app.get("/api/tree")
