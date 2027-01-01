@@ -16,7 +16,9 @@ const TREE: TreeNode[] = [
   { type: 'attachment', name: 'pic.png', path: 'pic.png', is_image: true },
 ];
 
-function setup(readOnly = false) {
+const TEMPLATES = [{ title: 'Meeting', path: 'Templates/Meeting.md' }];
+
+function setup(readOnly = false, nodes: TreeNode[] = TREE) {
   const handlers = {
     onSelectNote: vi.fn(),
     onRename: vi.fn(),
@@ -25,16 +27,20 @@ function setup(readOnly = false) {
     onMoveTo: vi.fn(),
     onCopyPath: vi.fn(),
     onTrashSelected: vi.fn(),
+    onCreateNote: vi.fn(),
+    onCreateFolder: vi.fn(),
+    onCreateFromTemplate: vi.fn(),
+    onOpenDailyNote: vi.fn(),
+    onCollapseAllFolders: vi.fn(),
   };
   function Harness() {
     const [selected, setSelected] = useState<string[]>([]);
     return (
       <FileTree
-        nodes={TREE}
+        nodes={nodes}
         activePath="Alpha.md"
         readOnly={readOnly}
-        onCreateNote={vi.fn()}
-        onCreateFolder={vi.fn()}
+        templates={TEMPLATES}
         onMove={vi.fn()}
         selectedPaths={selected}
         onSelectionChange={setSelected}
@@ -113,5 +119,58 @@ describe('FileTree context menu', () => {
     setup();
     fireEvent.keyDown(window, { key: 'F10', shiftKey: true });
     expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+
+  it('creates a note from a template inside a folder', () => {
+    const h = setup();
+    fireEvent.contextMenu(screen.getByText('Projects'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New note from template here' }));
+    expect(screen.getByRole('menu', { name: 'Templates' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Meeting' }));
+    expect(h.onCreateFromTemplate).toHaveBeenCalledWith(TEMPLATES[0], 'Projects');
+  });
+
+  it('shows create and utility actions on the empty tree area', () => {
+    const h = setup();
+    fireEvent.contextMenu(screen.getByTestId('file-tree'));
+    expect(names()).toEqual([
+      'New note',
+      'New folder',
+      'New note from template',
+      "Today's daily note",
+      'Collapse all folders',
+    ]);
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New note' }));
+    expect(h.onCreateNote).toHaveBeenCalledWith();
+
+    fireEvent.contextMenu(screen.getByTestId('file-tree'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New folder' }));
+    expect(h.onCreateFolder).toHaveBeenCalledWith();
+
+    fireEvent.contextMenu(screen.getByTestId('file-tree'));
+    fireEvent.click(screen.getByRole('menuitem', { name: "Today's daily note" }));
+    expect(h.onOpenDailyNote).toHaveBeenCalledTimes(1);
+
+    fireEvent.contextMenu(screen.getByTestId('file-tree'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Collapse all folders' }));
+    expect(h.onCollapseAllFolders).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the template picker from the empty tree menu', () => {
+    const h = setup();
+    fireEvent.contextMenu(screen.getByTestId('file-tree'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New note from template' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Meeting' }));
+    expect(h.onCreateFromTemplate).toHaveBeenCalledWith(TEMPLATES[0], undefined);
+  });
+
+  it('shows empty-area actions on an empty vault', () => {
+    const h = setup(false, []);
+    expect(screen.getByText('No notes yet. Create your first note to get started.')).toBeInTheDocument();
+    fireEvent.contextMenu(screen.getByTestId('file-tree-empty'));
+    expect(names()).toContain('New note');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New note' }));
+    expect(h.onCreateNote).toHaveBeenCalledTimes(1);
   });
 });

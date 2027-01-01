@@ -9,6 +9,7 @@ All notable updates and improvements to Rhyolite are listed here.
 - **Paste Spreadsheets & Tabular Data:** Paste CSV or TSV text directly into the editor to create a formatted Markdown table. The first row becomes the header, and pipe characters in cells are escaped.
 - **Table Toolbar & Auto-Format:** A table toolbar appears when the cursor is inside a table in source mode, with add row above/below, add column left/right, format table, and delete table actions. Tables are padded and aligned on save by default, and the open editor updates to show the same formatted table while keeping your cursor position and undo history; turn this off with the new **Auto-format tables on save** setting under **Settings > Editor**.
 - **Heading Shortcuts & Menu:** Press `Ctrl+Alt+1` through `Ctrl+Alt+6` for headings and `Ctrl+Alt+0` for normal text. The heading menu now includes H5 and H6, shows shortcut hints, and stays visible outside the toolbar.
+- **Cleaner Sidebar Header:** The sidebar now uses large Inspector-style tabs for Files, Search, Tags, Tasks, Calendar, and Graph. The second icon row and the Files toolbar are gone: folder and empty-area right-click menus cover new notes, folders, templates, daily notes, and collapsing folders, an empty vault shows create tiles directly, and Reindex vault stays in the account menu.
 
 ### Improvements
 - **Faster File Moves & Indexing:** Moving notes and folders in the sidebar is faster, and background index refreshes do less repeated work.

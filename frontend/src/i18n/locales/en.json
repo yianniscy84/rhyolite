@@ -509,7 +509,9 @@
       "trash": "Move to Trash",
       "trashMany": "Move {{count}} items to Trash",
       "newNote": "New note here",
-      "newSubfolder": "New subfolder"
+      "newSubfolder": "New subfolder",
+      "newFromTemplate": "New note from template here",
+      "emptyLabel": "File tree actions"
     }
   },
   "app": {
@@ -520,6 +522,7 @@
     "collapseSidebarTitle": "Collapse sidebar (Ctrl+\\)",
     "collapseSidebar": "Collapse sidebar",
     "resizeSidebar": "Drag to resize sidebar",
+    "create": "Create",
     "newNote": "New note",
     "todaysDailyNote": "Today's daily note",
     "newNoteFromTemplate": "New note from template",
