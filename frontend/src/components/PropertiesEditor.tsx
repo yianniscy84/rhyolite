@@ -527,7 +527,7 @@ export function PropertiesEditor({
                   }}
                   className="rounded-md p-1 transition-colors hover:bg-[var(--bg-hover)]"
                   style={{ color: 'var(--text-muted)' }}
-                  aria-label="Cancel"
+                  aria-label={t('common.cancel')}
                 >
                   <X size={13} />
                 </button>

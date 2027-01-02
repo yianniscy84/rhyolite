@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileText, Search, X } from 'lucide-react';
+import { api } from '../api';
 import type { TemplateItem } from '../types';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { extractPromptVariables, renderTemplate } from '../utils/templates';
@@ -29,8 +30,9 @@ export function TemplatePickerModal({
 
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
-  const [selected, setSelected] = useState<TemplateItem | null>(null);
+  const [selected, setSelected] = useState<{ item: TemplateItem; content: string } | null>(null);
   const [promptValues, setPromptValues] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -38,6 +40,7 @@ export function TemplatePickerModal({
     setActiveIdx(0);
     setSelected(null);
     setPromptValues({});
+    setLoading(false);
     const id = window.setTimeout(() => searchRef.current?.focus(), 0);
     return () => window.clearTimeout(id);
   }, [open]);
@@ -60,7 +63,7 @@ export function TemplatePickerModal({
     if (!q) return templates;
     return templates.filter(
       (tpl) =>
-        tpl.name.toLowerCase().includes(q) || tpl.content.toLowerCase().includes(q),
+        tpl.title.toLowerCase().includes(q) || tpl.path.toLowerCase().includes(q),
     );
   }, [templates, query]);
 
@@ -71,21 +74,29 @@ export function TemplatePickerModal({
 
   if (!open) return null;
 
-  const chooseTemplate = (tpl: TemplateItem) => {
-    const vars = extractPromptVariables(tpl.content);
-    if (vars.length === 0) {
-      const rendered = renderTemplate(tpl.content, {
-        title: noteTitle,
-        folder: noteFolder,
-      });
-      onInsert(rendered, tpl.name);
-      onClose();
-      return;
+  const chooseTemplate = async (tpl: TemplateItem) => {
+    if (loading) return;
+    setLoading(true);
+    try {
+      const detail = await api.getNote(tpl.path);
+      const content = detail.content;
+      const vars = extractPromptVariables(content);
+      if (vars.length === 0) {
+        const rendered = renderTemplate(content, {
+          title: noteTitle,
+          folder: noteFolder,
+        });
+        onInsert(rendered, tpl.title);
+        onClose();
+        return;
+      }
+      const init: Record<string, string> = {};
+      for (const v of vars) init[v] = '';
+      setPromptValues(init);
+      setSelected({ item: tpl, content });
+    } finally {
+      setLoading(false);
     }
-    const init: Record<string, string> = {};
-    for (const v of vars) init[v] = '';
-    setPromptValues(init);
-    setSelected(tpl);
   };
 
   const submitPrompts = (e: React.FormEvent) => {
@@ -96,7 +107,7 @@ export function TemplatePickerModal({
       folder: noteFolder,
       prompts: promptValues,
     });
-    onInsert(rendered, selected.name);
+    onInsert(rendered, selected.item.title);
     onClose();
   };
 
@@ -124,7 +135,7 @@ export function TemplatePickerModal({
         >
           <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
             <FileText size={15} style={{ color: 'var(--accent)' }} />
-            <span>{selected ? selected.name : t('templatePicker.title')}</span>
+            <span>{selected ? selected.item.title : t('templatePicker.title')}</span>
           </div>
           <button
             type="button"
@@ -205,7 +216,7 @@ export function TemplatePickerModal({
                     setActiveIdx((i) => Math.max(i - 1, 0));
                   } else if (e.key === 'Enter' && filtered[activeIdx]) {
                     e.preventDefault();
-                    chooseTemplate(filtered[activeIdx]);
+                    void chooseTemplate(filtered[activeIdx]);
                   }
                 }}
                 placeholder={t('templatePicker.searchPlaceholder')}
@@ -222,14 +233,14 @@ export function TemplatePickerModal({
               <div className="max-h-72 space-y-1 overflow-y-auto">
                 {filtered.map((tpl, idx) => {
                   const isActive = idx === activeIdx;
-                  const vars = extractPromptVariables(tpl.content);
                   return (
                     <button
                       key={tpl.path}
                       type="button"
+                      disabled={loading}
                       onMouseEnter={() => setActiveIdx(idx)}
-                      onClick={() => chooseTemplate(tpl)}
-                      className="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors"
+                      onClick={() => void chooseTemplate(tpl)}
+                      className="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors disabled:opacity-50"
                       style={{
                         background: isActive ? 'var(--accent-surface)' : 'var(--bg-elevated)',
                         borderColor: isActive ? 'var(--accent)' : 'var(--border-subtle)',
@@ -237,20 +248,12 @@ export function TemplatePickerModal({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-                          {tpl.name}
+                          {tpl.title}
                         </div>
                         <div className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                          {tpl.content.split('\n').find((l) => l.trim())?.slice(0, 72) ?? ''}
+                          {tpl.path}
                         </div>
                       </div>
-                      {vars.length > 0 && (
-                        <span
-                          className="ml-2 shrink-0 rounded-full px-1.5 py-0.5 text-[10px]"
-                          style={{ background: 'var(--bg-base)', color: 'var(--text-muted)' }}
-                        >
-                          {vars.length} {t('templatePicker.fieldsShort')}
-                        </span>
-                      )}
                     </button>
                   );
                 })}

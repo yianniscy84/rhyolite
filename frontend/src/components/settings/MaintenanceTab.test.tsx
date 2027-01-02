@@ -12,6 +12,10 @@ vi.mock('../../api', () => ({
     fixVaultConsistency: vi.fn(),
     checkVaultIntegrity: vi.fn(),
     createNote: vi.fn(),
+    listConvertibleImages: vi.fn(),
+    replaceImageWithWebp: vi.fn(),
+    listTrash: vi.fn(),
+    listEmptyFolders: vi.fn(),
   },
 }));
 
@@ -39,6 +43,7 @@ const CONSISTENCY_REPORT = {
 describe('MaintenanceTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockedApi.listTrash.mockResolvedValue({ items: [] });
     mockedApi.vaultMaintenanceInfo.mockResolvedValue({
       location: '/data/vaults/Sample',
       note_count: 12,
@@ -83,19 +88,24 @@ describe('MaintenanceTab', () => {
     expect(await screen.findByText('Largest notes')).toBeInTheDocument();
     expect(screen.getByText('Welcome.md')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clean up' }));
-    expect(screen.getByRole('button', { name: 'Run cleanup' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Run cleanup' }));
+    mockedApi.listEmptyFolders.mockResolvedValue({
+      empty_folders: ['Empty'],
+      count: 1,
+    });
+    const previewButtons = screen.getAllByRole('button', { name: 'Preview' });
+    fireEvent.click(previewButtons[0]);
+    expect(await screen.findByText('Empty/')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove 1 folder(s)' }));
 
     await waitFor(() => {
       expect(mockedApi.cleanupVault).toHaveBeenCalledWith({
-        empty_trash: true,
+        empty_trash: false,
         remove_empty_folders: true,
-        reindex: true,
+        reindex: false,
       });
     });
     expect(onReindex).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText('Removed 2 trash items (1.00 KiB), 1 empty folders.')).toBeInTheDocument();
+    expect(await screen.findByText('Removed 0 trash items (0 B), 1 empty folders.')).toBeInTheDocument();
   });
 
   it('scans consistency with clickable note links and checks integrity', async () => {
@@ -192,5 +202,29 @@ describe('MaintenanceTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
     expect(await screen.findByText('Broken wikilinks (1)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create missing note Missing' })).toBeNull();
+  });
+
+  it('scans convertible images and lets users toggle selection', async () => {
+    mockedApi.listConvertibleImages.mockResolvedValue({
+      images: [
+        { path: 'Attachments/hero.png', name: 'hero.png', ext: '.png', size: 204800, ref_count: 2 },
+        { path: 'Attachments/old.jpg', name: 'old.jpg', ext: '.jpg', size: 102400, ref_count: 0 },
+      ],
+      total_count: 2,
+      total_bytes: 307200,
+    });
+
+    render(<MaintenanceTab readOnly={false} onReindex={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Scan images' }));
+    expect(await screen.findByText('Attachments/hero.png')).toBeInTheDocument();
+    expect(screen.getByText('Attachments/old.jpg')).toBeInTheDocument();
+    expect(screen.getByText('Selected 2 of 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Convert 2 image(s)' })).toBeEnabled();
+
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[checkboxes.length - 1]);
+    expect(screen.getByText('Selected 1 of 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Convert 1 image(s)' })).toBeEnabled();
   });
 });

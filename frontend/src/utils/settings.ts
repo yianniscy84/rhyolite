@@ -1,9 +1,52 @@
 import type { ViewMode } from '../types';
 
-export const APP_VERSION = '0.4.5';
+export const APP_VERSION = '0.5.0';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
-export type ThemePalette = 'indigo' | 'emerald' | 'sky' | 'violet' | 'rose' | 'amber';
+export type ThemeSurface = 'default' | 'espresso' | 'forest' | 'nord' | 'amoled';
+export type ThemePalette = 'indigo' | 'emerald' | 'sky' | 'violet' | 'rose' | 'amber' | 'terracotta';
+
+export interface SurfaceOption {
+  id: ThemeSurface;
+  label: string;
+  dark: { base: string; sidebar: string; border: string; line: string; muted: string };
+  light: { base: string; sidebar: string; border: string; line: string; muted: string };
+}
+
+export const THEME_SURFACES: SurfaceOption[] = [
+  {
+    id: 'default',
+    label: 'Default',
+    dark: { base: '#0C0D12', sidebar: '#16171F', border: '#2A2D3A', line: '#F0F0F5', muted: '#8A8F9E' },
+    light: { base: '#F8F9FB', sidebar: '#FFFFFF', border: '#E8ECF1', line: '#0F172A', muted: '#94A3B8' },
+  },
+  {
+    id: 'espresso',
+    label: 'Espresso',
+    dark: { base: '#181310', sidebar: '#221B17', border: '#3D3028', line: '#F2E8DC', muted: '#9E8B78' },
+    light: { base: '#F5EFE6', sidebar: '#FBF7F0', border: '#E0D3BF', line: '#2D221B', muted: '#846E5E' },
+  },
+  {
+    id: 'forest',
+    label: 'Forest',
+    dark: { base: '#101714', sidebar: '#17211C', border: '#2C3D35', line: '#E7F2EC', muted: '#829B8E' },
+    light: { base: '#F1F5F2', sidebar: '#F9FCFA', border: '#D2E0D5', line: '#17261E', muted: '#62786C' },
+  },
+  {
+    id: 'nord',
+    label: 'Nord',
+    dark: { base: '#1E242E', sidebar: '#252C38', border: '#3B4659', line: '#ECEFF4', muted: '#8F9BB0' },
+    light: { base: '#EDF2F7', sidebar: '#F7FAFC', border: '#CFD9E6', line: '#1E293B', muted: '#64748B' },
+  },
+  {
+    id: 'amoled',
+    label: 'AMOLED',
+    dark: { base: '#000000', sidebar: '#0B0B0E', border: '#26262E', line: '#F4F4F5', muted: '#858590' },
+    light: { base: '#FFFFFF', sidebar: '#FAFAFB', border: '#E5E7EB', line: '#09090B', muted: '#71717A' },
+  },
+];
+
+const VALID_SURFACES = new Set<ThemeSurface>(THEME_SURFACES.map((s) => s.id));
 export type EditorFontFamily = 'sans' | 'serif' | 'mono';
 export type EditorLineHeight = 'compact' | 'normal' | 'relaxed';
 export type DailyDateFormat = 'YYYY-MM-DD' | 'YYYY/MM/YYYY-MM-DD';
@@ -22,6 +65,7 @@ export const THEME_PALETTES: PaletteOption[] = [
   { id: 'violet', label: 'Violet', lightSwatch: '#7C3AED', darkSwatch: '#A78BFA' },
   { id: 'rose', label: 'Rose', lightSwatch: '#E11D48', darkSwatch: '#FB7185' },
   { id: 'amber', label: 'Amber', lightSwatch: '#D97706', darkSwatch: '#FBBF24' },
+  { id: 'terracotta', label: 'Terracotta', lightSwatch: '#C2613A', darkSwatch: '#E08A63' },
 ];
 
 const VALID_PALETTES = new Set<ThemePalette>(THEME_PALETTES.map((p) => p.id));
@@ -29,6 +73,7 @@ const VALID_PALETTES = new Set<ThemePalette>(THEME_PALETTES.map((p) => p.id));
 export interface RhyoliteSettings {
   // Device-local (stored in localStorage only)
   theme: ThemePreference;
+  surface: ThemeSurface;
   palette: ThemePalette;
   language: string;
   editorFontSize: number;
@@ -76,6 +121,7 @@ export interface SavedSearchItem {
 
 export const DEVICE_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
   'theme',
+  'surface',
   'palette',
   'language',
   'editorFontSize',
@@ -118,6 +164,7 @@ export const SETTINGS_CACHE_KEY = 'rhyolite_settings';
 
 export const DEFAULT_SETTINGS: RhyoliteSettings = {
   theme: 'dark',
+  surface: 'default',
   palette: 'indigo',
   language: 'system',
   editorFontSize: 14.5,
@@ -194,6 +241,10 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
     raw.theme === 'light' || raw.theme === 'dark' || raw.theme === 'system'
       ? raw.theme
       : DEFAULT_SETTINGS.theme;
+  const surface: ThemeSurface =
+    typeof raw.surface === 'string' && VALID_SURFACES.has(raw.surface as ThemeSurface)
+      ? (raw.surface as ThemeSurface)
+      : DEFAULT_SETTINGS.surface;
   const palette: ThemePalette =
     typeof raw.palette === 'string' && VALID_PALETTES.has(raw.palette as ThemePalette)
       ? (raw.palette as ThemePalette)
@@ -259,6 +310,7 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
 
   return {
     theme,
+    surface,
     palette,
     language,
     editorFontSize: fontSize,

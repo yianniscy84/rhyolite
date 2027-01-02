@@ -189,7 +189,12 @@ export function UsersPermissionsTab({ authEnabled, readOnly }: UsersPermissionsT
                 </div>
 
                 {isEditing && (
-                  <div
+                  <form
+                    autoComplete="off"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleSaveEditUser(u.username);
+                    }}
                     className="mt-2.5 space-y-3 rounded-lg border p-3"
                     style={{
                       background: 'var(--bg-sidebar)',
@@ -227,6 +232,7 @@ export function UsersPermissionsTab({ authEnabled, readOnly }: UsersPermissionsT
                     </div>
                     <div className="flex items-center justify-end gap-2">
                       <Button
+                        type="button"
                         variant="ghost"
                         size="sm"
                         disabled={secBusy}
@@ -235,15 +241,15 @@ export function UsersPermissionsTab({ authEnabled, readOnly }: UsersPermissionsT
                         {t('security.cancel')}
                       </Button>
                       <Button
+                        type="submit"
                         variant="primary"
                         size="sm"
                         disabled={secBusy}
-                        onClick={() => void handleSaveEditUser(u.username)}
                       >
                         {t('security.save')}
                       </Button>
                     </div>
-                  </div>
+                  </form>
                 )}
               </div>
             );

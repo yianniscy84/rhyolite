@@ -150,6 +150,25 @@ def purge_trash(body: TrashPurgeRequest, request: Request) -> dict[str, Any]:
     return {"count": count, "size": size, "dry_run": body.dry_run}
 
 
+@router.post("/delete")
+def delete_trash_item(body: TrashItemRequest, request: Request) -> dict[str, Any]:
+    from app import main as state
+
+    idx = state._get_index(request)
+    name = body.name.strip()
+    if not name or "/" in name or "\\" in name or name in {".", ".."}:
+        raise HTTPException(status_code=400, detail="Invalid trash item name")
+    trash_dir = (idx.vault_dir / ".trash").resolve()
+    entry = (trash_dir / name).resolve()
+    if trash_dir not in entry.parents or not entry.exists():
+        raise HTTPException(status_code=404, detail="Trash item not found")
+    if entry.is_dir():
+        shutil.rmtree(entry)
+    else:
+        entry.unlink()
+    return {"deleted": name}
+
+
 @router.delete("")
 def empty_trash(request: Request) -> dict[str, Any]:
     from app import main as state

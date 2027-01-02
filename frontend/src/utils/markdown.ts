@@ -183,7 +183,7 @@ export function renderMarkdown(
     if (ext === 'pdf') {
       const inlineSrc = `${src}&inline=1`;
       const baseName = filePath.split('/').pop() ?? filePath;
-      return `<div class="pdf-embed-card" data-attachment="${escapeAttr(resolvedPath)}"><div class="pdf-embed-header"><span class="pdf-embed-name" title="${escapeAttr(filePath)}">${escapeHtml(baseName)}</span><div class="pdf-embed-actions"><button type="button" class="pdf-embed-btn" data-pdf-toggle="height" title="Toggle viewer height">Expand</button><a class="pdf-embed-btn" href="${inlineSrc}" target="_blank" rel="noopener noreferrer">Open</a><a class="pdf-embed-btn" href="${src}" download="${escapeAttr(baseName)}">Download</a></div></div><iframe class="pdf-embed-frame" src="${inlineSrc}" title="${escapeAttr(baseName)}" loading="lazy"></iframe></div>\n\n`;
+      return `<div class="pdf-embed-card" data-attachment="${escapeAttr(resolvedPath)}"><div class="pdf-embed-header"><span class="pdf-embed-name" title="${escapeAttr(filePath)}">${escapeHtml(baseName)}</span><div class="pdf-embed-actions"><button type="button" class="pdf-embed-btn" data-pdf-toggle="height" title="Toggle viewer height">Expand</button><button type="button" class="pdf-embed-btn" data-pdf-toggle="fullscreen" title="Toggle fullscreen">Fullscreen</button><a class="pdf-embed-btn" href="${inlineSrc}" target="_blank" rel="noopener noreferrer">Open</a><a class="pdf-embed-btn" href="${src}" download="${escapeAttr(baseName)}">Download</a></div></div><iframe class="pdf-embed-frame" src="${inlineSrc}" title="${escapeAttr(baseName)}" loading="lazy"></iframe></div>\n\n`;
     }
     // Note embeds and anything else: render as a normal wikilink so it stays clickable.
     const target = filePath.replace(/\.md$/i, '');

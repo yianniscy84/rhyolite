@@ -21,6 +21,7 @@ import { openSearchPanel, searchKeymap } from '@codemirror/search';
 import { Annotation, EditorState, Transaction } from '@codemirror/state';
 import { EditorView, drawSelection, keymap, lineNumbers as cmLineNumbers } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
+import i18n from '../i18n';
 import type { NoteSummary } from '../types';
 import { TREE_DRAG_TYPE, treeDropLink } from '../utils/dropLink';
 import { hasRichHtml, htmlToMarkdown } from '../utils/htmlToMarkdown';
@@ -79,6 +80,7 @@ interface MarkdownEditorProps {
   onCursorChange?: (line: number, col: number) => void;
   onOpenTemplatePicker?: () => void;
   insertRequest?: { text: string; seq: number } | null;
+  onInsertHandled?: () => void;
 }
 
 export function MarkdownEditor({
@@ -102,6 +104,7 @@ export function MarkdownEditor({
   onCursorChange,
   onOpenTemplatePicker,
   insertRequest,
+  onInsertHandled,
 }: MarkdownEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -113,6 +116,7 @@ export function MarkdownEditor({
   const onScrollRef = useRef(onScrollRatio);
   const onCursorRef = useRef(onCursorChange);
   const onOpenTemplatePickerRef = useRef(onOpenTemplatePicker);
+  const onInsertHandledRef = useRef(onInsertHandled);
   const [dropMarker, setDropMarker] = useState<{ left: number; top: number; height: number } | null>(
     null,
   );
@@ -166,6 +170,7 @@ export function MarkdownEditor({
   onScrollRef.current = onScrollRatio;
   onCursorRef.current = onCursorChange;
   onOpenTemplatePickerRef.current = onOpenTemplatePicker;
+  onInsertHandledRef.current = onInsertHandled;
 
   const wrapSelection = (before: string, after = before, placeholder = 'text') => {
     const view = viewRef.current;
@@ -524,6 +529,22 @@ export function MarkdownEditor({
         },
         paste(event, view) {
           if (readOnly) return false;
+          const html = event.clipboardData?.getData('text/html') ?? '';
+          const items = Array.from(event.clipboardData?.items ?? []);
+          const filesInClip = items.some((item) => item.kind === 'file');
+          if (html && hasRichHtml(html) && !filesInClip) {
+            const md = htmlToMarkdown(html);
+            if (md) {
+              event.preventDefault();
+              const { from, to } = view.state.selection.main;
+              view.dispatch({
+                changes: { from, to, insert: md },
+                selection: { anchor: from + md.length },
+              });
+              view.focus();
+              return true;
+            }
+          }
           const text = event.clipboardData?.getData('text/plain') ?? '';
           if (text) {
             const tableMarkdown = clipboardTableToMarkdown(text);
@@ -539,27 +560,7 @@ export function MarkdownEditor({
               return true;
             }
           }
-          const html = event.clipboardData?.getData('text/html') ?? '';
-          if (html && hasRichHtml(html)) {
-            const filesInClip = Array.from(event.clipboardData?.items ?? []).some(
-              (item) => item.kind === 'file',
-            );
-            if (!filesInClip) {
-              const md = htmlToMarkdown(html);
-              if (md) {
-                event.preventDefault();
-                const { from, to } = view.state.selection.main;
-                view.dispatch({
-                  changes: { from, to, insert: md },
-                  selection: { anchor: from + md.length },
-                });
-                view.focus();
-                return true;
-              }
-            }
-          }
           if (!onUploadRef.current) return false;
-          const items = Array.from(event.clipboardData?.items ?? []);
           const files = items
             .filter((item) => item.kind === 'file')
             .map((item) => item.getAsFile())
@@ -634,7 +635,32 @@ export function MarkdownEditor({
     if (lineNumbers) {
       extensions.push(cmLineNumbers());
     }
-    extensions.push(codeFolding(), foldGutter());
+    extensions.push(
+      codeFolding({
+        placeholderDOM: (_view, onclick) => {
+          const el = document.createElement('button');
+          el.type = 'button';
+          el.className = 'cm-fold-pill';
+          el.textContent = '›';
+          el.title = i18n.t('livePreview.unfoldSection');
+          el.setAttribute('aria-label', i18n.t('livePreview.unfoldSection'));
+          el.addEventListener('click', onclick);
+          return el;
+        },
+      }),
+      foldGutter({
+        markerDOM: (open) => {
+          const el = document.createElement('span');
+          el.className = open ? 'cm-fold-marker cm-fold-open' : 'cm-fold-marker cm-fold-closed';
+          el.textContent = open ? '⌄' : '›';
+          el.setAttribute(
+            'aria-label',
+            open ? i18n.t('livePreview.foldSection') : i18n.t('livePreview.unfoldSection'),
+          );
+          return el;
+        },
+      }),
+    );
     if (typewriterMode) {
       extensions.push(
         EditorView.theme({
@@ -715,6 +741,7 @@ export function MarkdownEditor({
       selection: { anchor: from + insertRequest.text.length },
     });
     view.focus();
+    onInsertHandledRef.current?.();
   }, [insertRequest]);
 
   return (

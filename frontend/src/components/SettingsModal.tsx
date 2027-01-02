@@ -4,10 +4,14 @@ import { useTranslation } from 'react-i18next';
 import {
   Archive,
   Check,
+  ChevronDown,
+  ChevronRight,
   Files,
   FolderCog,
   FolderTree,
   Globe,
+  HardDrive,
+  ImageDown,
   Keyboard,
   LayoutTemplate,
   Lock,
@@ -18,13 +22,15 @@ import {
   RotateCcw,
   Save,
   Search,
+  SearchCheck,
+  ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Sun,
   Trash2,
   Type,
   User,
   Users,
-  Wrench,
   X,
 } from 'lucide-react';
 import { api } from '../api';
@@ -32,12 +38,14 @@ import { SUPPORTED_LANGUAGES } from '../i18n';
 import type { AuthRole, AuthStatus, TemplateItem, VaultItem } from '../types';
 import {
   THEME_PALETTES,
+  THEME_SURFACES,
   resolveTheme,
   type EditorFontFamily,
   type EditorLineHeight,
   type RhyoliteSettings,
   type ThemePreference,
 } from '../utils/settings';
+import { SHORTCUT_GROUPS, formatShortcutKey } from '../utils/shortcuts';
 import { AccountTab } from './settings/AccountTab';
 import { AuthTab } from './settings/AuthTab';
 import { BackupTab } from './settings/BackupTab';
@@ -45,6 +53,7 @@ import { FileTreeTab } from './settings/FileTreeTab';
 import { MaintenanceTab } from './settings/MaintenanceTab';
 import { NotesFilesTab } from './settings/NotesFilesTab';
 import { SettingsSection } from './settings/SettingsSection';
+import { SettingsTabHeader } from './settings/SettingsTabHeader';
 import { TrashTab } from './settings/TrashTab';
 import { UsersPermissionsTab } from './settings/UsersPermissionsTab';
 import { VaultTab } from './settings/VaultTab';
@@ -54,6 +63,7 @@ import { Select } from './ui/select';
 
 type SettingsTab =
   | 'appearance'
+  | 'layout'
   | 'editor'
   | 'shortcuts'
   | 'vault'
@@ -62,6 +72,11 @@ type SettingsTab =
   | 'trash'
   | 'backup'
   | 'maintenance'
+  | 'maintenanceSpace'
+  | 'maintenanceCleanup'
+  | 'maintenanceConsistency'
+  | 'maintenanceIntegrity'
+  | 'maintenanceImages'
   | 'account'
   | 'auth'
   | 'usersPermissions';
@@ -95,19 +110,7 @@ interface SettingsModalProps {
   initialTab?: SettingsTab;
 }
 
-const SHORTCUTS: Array<{ keys: string; descKey: string }> = [
-  { keys: 'Ctrl+K', descKey: 'shortcuts.quickSwitcher' },
-  { keys: 'Ctrl+S', descKey: 'shortcuts.saveNote' },
-  { keys: 'Ctrl+B', descKey: 'shortcuts.bold' },
-  { keys: 'Ctrl+I', descKey: 'shortcuts.italic' },
-  { keys: 'Ctrl+,', descKey: 'shortcuts.settings' },
-  { keys: 'Ctrl+\\', descKey: 'shortcuts.focusMode' },
-  { keys: '/', descKey: 'shortcuts.slashCommands' },
-  { keys: '[[', descKey: 'shortcuts.wikilinkAutocomplete' },
-  { keys: 'Esc', descKey: 'shortcuts.closeModal' },
-];
-
-const DEVICE_TABS = new Set<SettingsTab>(['appearance', 'shortcuts']);
+const DEVICE_TABS = new Set<SettingsTab>(['appearance', 'layout', 'shortcuts']);
 const VAULT_RESET_TABS = new Set<SettingsTab>(['vault', 'editor', 'notesFiles', 'fileTree']);
 
 export function SettingsModal({
@@ -140,6 +143,26 @@ export function SettingsModal({
   const { t } = useTranslation();
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'appearance');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [shortcutFilter, setShortcutFilter] = useState('');
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('rhyolite_settings_collapsed_groups');
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const toggleGroup = (groupId: string) => {
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [groupId]: !prev[groupId] };
+      try {
+        localStorage.setItem('rhyolite_settings_collapsed_groups', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (open) {
@@ -207,13 +230,19 @@ export function SettingsModal({
             id: 'appearance' as SettingsTab,
             label: t('settings.tabs.appearance'),
             Icon: Palette,
-            keywords: 'theme dark light system palette color language font size column width status bar appearance view mode split preview default',
+            keywords: t('settings.searchKeywords.appearance'),
+          },
+          {
+            id: 'layout' as SettingsTab,
+            label: t('settings.tabs.layout'),
+            Icon: LayoutTemplate,
+            keywords: t('settings.searchKeywords.layout'),
           },
           {
             id: 'shortcuts' as SettingsTab,
             label: t('settings.tabs.shortcuts'),
             Icon: Keyboard,
-            keywords: 'keyboard shortcuts hotkeys ctrl keybindings slash wikilink',
+            keywords: t('settings.searchKeywords.shortcuts'),
           },
         ],
       },
@@ -226,44 +255,75 @@ export function SettingsModal({
             id: 'vault' as SettingsTab,
             label: t('settings.tabs.vault'),
             Icon: FolderCog,
-            keywords: 'vault info location path size disk reindex index identity nickname rename delete close open folder switch create sample external',
+            keywords: t('settings.searchKeywords.vault'),
           },
           {
             id: 'editor' as SettingsTab,
             label: t('settings.tabs.editor'),
             Icon: PenLine,
-            keywords: 'editor auto save live preview spellcheck font family serif mono line height line numbers tab size table format',
+            keywords: t('settings.searchKeywords.editor'),
           },
           {
             id: 'notesFiles' as SettingsTab,
             label: t('settings.tabs.notesFiles'),
             Icon: Files,
-            keywords: 'notes files daily folder date format template templates attachments hide',
+            keywords: t('settings.searchKeywords.notesFiles'),
           },
           {
             id: 'fileTree' as SettingsTab,
             label: t('settings.tabs.fileTree'),
             Icon: FolderTree,
-            keywords: 'file tree sidebar folder notes hide ignored folders',
-          },
-          {
-            id: 'trash' as SettingsTab,
-            label: t('settings.tabs.trash'),
-            Icon: Trash2,
-            keywords: 'trash deleted restore empty bin',
-            badge: trashCount && trashCount > 0 ? trashCount : undefined,
+            keywords: t('settings.searchKeywords.fileTree'),
           },
           {
             id: 'backup' as SettingsTab,
             label: t('settings.tabs.backup'),
             Icon: Archive,
-            keywords: 'backup export import zip restore migrate',
+            keywords: t('settings.searchKeywords.backup'),
+          },
+        ],
+      },
+      {
+        id: 'maintenanceGroup',
+        label: t('settings.groups.maintenance'),
+        subtitle: undefined as string | undefined,
+        items: [
+          {
+            id: 'trash' as SettingsTab,
+            label: t('settings.tabs.trash'),
+            Icon: Trash2,
+            keywords: t('settings.searchKeywords.trash'),
+            badge: trashCount && trashCount > 0 ? trashCount : undefined,
           },
           {
-            id: 'maintenance' as SettingsTab,
-            label: t('settings.tabs.maintenance'),
-            Icon: Wrench,
-            keywords: 'maintenance analyze space cleanup consistency broken links integrity',
+            id: 'maintenanceSpace' as SettingsTab,
+            label: t('settings.tabs.maintenanceSpace'),
+            Icon: HardDrive,
+            keywords: t('settings.searchKeywords.maintenanceSpace'),
+          },
+          {
+            id: 'maintenanceCleanup' as SettingsTab,
+            label: t('settings.tabs.maintenanceCleanup'),
+            Icon: Sparkles,
+            keywords: t('settings.searchKeywords.maintenanceCleanup'),
+          },
+          {
+            id: 'maintenanceConsistency' as SettingsTab,
+            label: t('settings.tabs.maintenanceConsistency'),
+            Icon: SearchCheck,
+            keywords: t('settings.searchKeywords.maintenanceConsistency'),
+          },
+          {
+            id: 'maintenanceIntegrity' as SettingsTab,
+            label: t('settings.tabs.maintenanceIntegrity'),
+            Icon: ShieldCheck,
+            keywords: t('settings.searchKeywords.maintenanceIntegrity'),
+          },
+          {
+            id: 'maintenanceImages' as SettingsTab,
+            label: t('settings.tabs.maintenanceImages'),
+            Icon: ImageDown,
+            keywords: t('settings.searchKeywords.maintenanceImages'),
           },
         ],
       },
@@ -276,7 +336,7 @@ export function SettingsModal({
             id: 'account' as SettingsTab,
             label: t('settings.tabs.account'),
             Icon: User,
-            keywords: 'account profile display name nickname username password credentials',
+            keywords: t('settings.searchKeywords.account'),
           },
           ...(isAdmin
             ? [
@@ -284,13 +344,13 @@ export function SettingsModal({
                   id: 'auth' as SettingsTab,
                   label: t('settings.tabs.auth'),
                   Icon: Lock,
-                  keywords: 'authentication sign in login registration security',
+                  keywords: t('settings.searchKeywords.auth'),
                 },
                 {
                   id: 'usersPermissions' as SettingsTab,
                   label: t('settings.tabs.usersPermissions'),
                   Icon: Users,
-                  keywords: 'users members roles permissions access vault admin',
+                  keywords: t('settings.searchKeywords.usersPermissions'),
                 },
               ]
             : []),
@@ -333,7 +393,7 @@ export function SettingsModal({
 
   const isDeviceTab = DEVICE_TABS.has(tab);
   const resetScope: 'device' | 'vault' | null =
-    tab === 'appearance' ? 'device' : VAULT_RESET_TABS.has(tab) ? 'vault' : null;
+    tab === 'appearance' || tab === 'layout' ? 'device' : VAULT_RESET_TABS.has(tab) ? 'vault' : null;
 
   return (
     <div
@@ -386,7 +446,12 @@ export function SettingsModal({
             className="flex shrink-0 flex-col gap-2 overflow-x-auto border-b p-2.5 sm:w-56 sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-3"
             style={{ background: 'var(--bg-base)', borderColor: 'var(--border-subtle)' }}
           >
-            <div className="relative">
+            <form
+              role="search"
+              autoComplete="off"
+              onSubmit={(e) => e.preventDefault()}
+              className="relative"
+            >
               <Search
                 size={12}
                 className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2"
@@ -394,8 +459,13 @@ export function SettingsModal({
               />
               <input
                 id="settings-search"
-                name="settingsSearch"
+                name="rhyolite-settings-filter"
                 type="search"
+                autoComplete="off"
+                data-1p-ignore="true"
+                data-lpignore="true"
+                data-bwignore="true"
+                data-form-type="other"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('settings.searchPlaceholder')}
@@ -407,7 +477,7 @@ export function SettingsModal({
                   color: 'var(--text-primary)',
                 }}
               />
-            </div>
+            </form>
 
             {filteredGroups.length === 0 ? (
               <div className="px-2 py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>
@@ -415,18 +485,26 @@ export function SettingsModal({
               </div>
             ) : (
               <div className="flex gap-3 sm:flex-col sm:gap-4">
-                {filteredGroups.map((group) => (
+                {filteredGroups.map((group) => {
+                  const isCollapsed = Boolean(collapsedGroups[group.id]) && !normalizedQuery;
+                  return (
                   <div key={group.id} className="flex gap-1 sm:flex-col">
-                    <div className="hidden items-center justify-between gap-2 px-2.5 pb-1 sm:flex">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(group.id)}
+                      aria-expanded={!isCollapsed}
+                      className="hidden w-full items-center justify-between gap-2 rounded px-2 py-1 text-left transition-colors hover:bg-[var(--bg-hover)] sm:flex"
+                    >
                       <span
-                        className="text-[10px] font-semibold uppercase tracking-wider"
+                        className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider"
                         style={{ color: 'var(--text-muted)' }}
                       >
+                        {isCollapsed ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
                         {group.label}
                       </span>
                       {group.subtitle && (
                         <span
-                          className="max-w-[110px] truncate rounded px-1.5 py-0.5 text-[10px] font-medium"
+                          className="max-w-[100px] truncate rounded px-1.5 py-0.5 text-[10px] font-medium"
                           style={{
                             background: 'var(--bg-sidebar)',
                             color: 'var(--text-secondary)',
@@ -436,8 +514,8 @@ export function SettingsModal({
                           {group.subtitle}
                         </span>
                       )}
-                    </div>
-                    {group.items.map(({ id, label, Icon, badge }) => {
+                    </button>
+                    {!isCollapsed && group.items.map(({ id, label, Icon, badge }) => {
                       const active = tab === id;
                       return (
                         <button
@@ -469,14 +547,233 @@ export function SettingsModal({
                       );
                     })}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </nav>
 
           <div className="min-h-0 flex-1 overflow-y-auto p-6">
             <div className="space-y-4 text-xs">
-              {tab === 'appearance' && (
+              {tab !== 'account' && tab !== 'vault' && (() => {
+                const headerMap: Partial<
+                  Record<
+                    SettingsTab,
+                    { Icon: typeof Palette; titleKey: string; subtitleKey: string; badge?: number }
+                  >
+                > = {
+                  appearance: {
+                    Icon: Palette,
+                    titleKey: 'settings.tabs.appearance',
+                    subtitleKey: 'settings.tabSubtitles.appearance',
+                  },
+                  layout: {
+                    Icon: LayoutTemplate,
+                    titleKey: 'settings.tabs.layout',
+                    subtitleKey: 'settings.tabSubtitles.layout',
+                  },
+                  shortcuts: {
+                    Icon: Keyboard,
+                    titleKey: 'settings.tabs.shortcuts',
+                    subtitleKey: 'settings.tabSubtitles.shortcuts',
+                  },
+                  editor: {
+                    Icon: PenLine,
+                    titleKey: 'settings.tabs.editor',
+                    subtitleKey: 'settings.tabSubtitles.editor',
+                  },
+                  notesFiles: {
+                    Icon: Files,
+                    titleKey: 'settings.tabs.notesFiles',
+                    subtitleKey: 'settings.tabSubtitles.notesFiles',
+                  },
+                  fileTree: {
+                    Icon: FolderTree,
+                    titleKey: 'settings.tabs.fileTree',
+                    subtitleKey: 'settings.tabSubtitles.fileTree',
+                  },
+                  trash: {
+                    Icon: Trash2,
+                    titleKey: 'settings.tabs.trash',
+                    subtitleKey: 'settings.tabSubtitles.trash',
+                    badge: trashCount && trashCount > 0 ? trashCount : undefined,
+                  },
+                  backup: {
+                    Icon: Archive,
+                    titleKey: 'settings.tabs.backup',
+                    subtitleKey: 'settings.tabSubtitles.backup',
+                  },
+                  maintenanceSpace: {
+                    Icon: HardDrive,
+                    titleKey: 'settings.tabs.maintenanceSpace',
+                    subtitleKey: 'settings.tabSubtitles.maintenanceSpace',
+                  },
+                  maintenanceCleanup: {
+                    Icon: Sparkles,
+                    titleKey: 'settings.tabs.maintenanceCleanup',
+                    subtitleKey: 'settings.tabSubtitles.maintenanceCleanup',
+                  },
+                  maintenanceConsistency: {
+                    Icon: SearchCheck,
+                    titleKey: 'settings.tabs.maintenanceConsistency',
+                    subtitleKey: 'settings.tabSubtitles.maintenanceConsistency',
+                  },
+                  maintenanceIntegrity: {
+                    Icon: ShieldCheck,
+                    titleKey: 'settings.tabs.maintenanceIntegrity',
+                    subtitleKey: 'settings.tabSubtitles.maintenanceIntegrity',
+                  },
+                  maintenanceImages: {
+                    Icon: ImageDown,
+                    titleKey: 'settings.tabs.maintenanceImages',
+                    subtitleKey: 'settings.tabSubtitles.maintenanceImages',
+                  },
+                  auth: {
+                    Icon: Lock,
+                    titleKey: 'settings.tabs.auth',
+                    subtitleKey: 'settings.tabSubtitles.auth',
+                  },
+                  usersPermissions: {
+                    Icon: Users,
+                    titleKey: 'settings.tabs.usersPermissions',
+                    subtitleKey: 'settings.tabSubtitles.usersPermissions',
+                  },
+                };
+                const h = headerMap[tab];
+                if (!h) return null;
+                return (
+                  <SettingsTabHeader
+                    Icon={h.Icon}
+                    title={t(h.titleKey)}
+                    subtitle={t(h.subtitleKey)}
+                    badge={h.badge}
+                  />
+                );
+              })()}
+              {tab === 'appearance' && (() => {
+                const isDark = resolveTheme(settings.theme) === 'dark';
+                const activePalette =
+                  THEME_PALETTES.find((p) => p.id === settings.palette) ?? THEME_PALETTES[0];
+                const currentAccent = isDark ? activePalette.darkSwatch : activePalette.lightSwatch;
+                return (
+                  <div className="min-w-0 space-y-4">
+                    <SettingsSection title={t('settings.appearance.theme')} Icon={Palette}>
+                      <div
+                        className="inline-flex rounded-lg border p-1"
+                        style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
+                      >
+                        {themeOptions.map(({ value, label, Icon }) => {
+                          const active = settings.theme === value;
+                          return (
+                            <button
+                              key={value}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => onUpdate({ theme: value })}
+                              className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+                              style={{
+                                background: active ? 'var(--bg-base)' : undefined,
+                                color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+                                boxShadow: active ? '0 1px 2px rgba(0,0,0,0.12)' : undefined,
+                              }}
+                            >
+                              <Icon size={13} />
+                              <span>{label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="pt-1 text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        {t('settings.appearance.surface')}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {THEME_SURFACES.map((s) => {
+                          const active = settings.surface === s.id;
+                          const colors = isDark ? s.dark : s.light;
+                          const surfaceLabel = t(`settings.appearance.surfaces.${s.id}`, s.label);
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              aria-label={surfaceLabel}
+                              aria-pressed={active}
+                              onClick={() => onUpdate({ surface: s.id })}
+                              className="group flex flex-col gap-2 rounded-lg border p-2.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                              style={{
+                                background: 'var(--bg-sidebar)',
+                                borderColor: active ? currentAccent : 'var(--border)',
+                                boxShadow: active ? `0 0 0 1px ${currentAccent}` : undefined,
+                              }}
+                            >
+                              <div
+                                className="flex h-16 w-full gap-1.5 overflow-hidden rounded-lg border p-1.5"
+                                style={{ background: colors.base, borderColor: colors.border }}
+                              >
+                                <div
+                                  className="h-full w-4 shrink-0 rounded-md"
+                                  style={{ background: colors.sidebar, border: `1px solid ${colors.border}` }}
+                                />
+                                <div
+                                  className="flex flex-1 flex-col justify-between rounded-md p-1.5"
+                                  style={{ background: colors.sidebar, border: `1px solid ${colors.border}` }}
+                                >
+                                  <div className="space-y-1">
+                                    <div className="h-1.5 w-3/4 rounded-full" style={{ background: colors.line }} />
+                                    <div className="h-1 w-1/2 rounded-full opacity-70" style={{ background: colors.muted }} />
+                                  </div>
+                                  <div className="h-2 w-7 rounded-full" style={{ background: currentAccent }} />
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between px-0.5">
+                                <span
+                                  className="text-xs font-medium"
+                                  style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+                                >
+                                  {surfaceLabel}
+                                </span>
+                                {active && <Check size={13} style={{ color: currentAccent }} />}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </SettingsSection>
+
+                    <SettingsSection title={t('settings.appearance.accentColor')} Icon={Palette}>
+                      <div className="flex flex-wrap gap-2">
+                        {THEME_PALETTES.map((p) => {
+                          const active = settings.palette === p.id;
+                          const accent = isDark ? p.darkSwatch : p.lightSwatch;
+                          const paletteLabel = t(`settings.appearance.palettes.${p.id}`, p.label);
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              aria-label={paletteLabel}
+                              aria-pressed={active}
+                              onClick={() => onUpdate({ palette: p.id })}
+                              className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-all"
+                              style={{
+                                background: active ? 'var(--bg-elevated)' : 'var(--bg-sidebar)',
+                                borderColor: active ? accent : 'var(--border)',
+                                color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                              }}
+                            >
+                              <span className="h-3 w-3 rounded-full" style={{ background: accent }} />
+                              <span>{paletteLabel}</span>
+                              {active && <Check size={12} style={{ color: accent }} />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </SettingsSection>
+                  </div>
+                );
+              })()}
+
+              {tab === 'layout' && (
                 <div className="min-w-0 space-y-4">
                   <SettingsSection title={t('settings.sections.language')} Icon={Globe}>
                     <Field
@@ -498,114 +795,6 @@ export function SettingsModal({
                         ))}
                       </Select>
                     </Field>
-                  </SettingsSection>
-
-                  <SettingsSection title={t('settings.appearance.theme')} Icon={Palette}>
-                    {/* Segmented Light / Dark / System switcher */}
-                    <div
-                      className="inline-flex rounded-lg border p-1"
-                      style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
-                    >
-                      {themeOptions.map(({ value, label, Icon }) => {
-                        const active = settings.theme === value;
-                        return (
-                          <button
-                            key={value}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => onUpdate({ theme: value })}
-                            className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-                            style={{
-                              background: active ? 'var(--bg-base)' : undefined,
-                              color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                              boxShadow: active ? '0 1px 2px rgba(0,0,0,0.12)' : undefined,
-                            }}
-                          >
-                            <Icon size={13} />
-                            <span>{label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Visual Theme Cards (Securo-style mini UI preview) */}
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                      {THEME_PALETTES.map((p) => {
-                        const active = settings.palette === p.id;
-                        const isDark = resolveTheme(settings.theme) === 'dark';
-                        const accent = isDark ? p.darkSwatch : p.lightSwatch;
-                        const cardBg = isDark ? '#14161f' : '#ffffff';
-                        const shellBg = isDark ? '#0e1017' : '#f8fafc';
-                        const railBg = isDark ? '#161822' : '#f1f5f9';
-                        const lineStrong = isDark ? '#e2e8f0' : '#1e293b';
-                        const lineMuted = isDark ? '#64748b' : '#94a3b8';
-                        const shellBorder = isDark ? '#272a3a' : '#e2e8f0';
-                        const paletteLabel = t(`settings.appearance.palettes.${p.id}`, p.label);
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            aria-label={paletteLabel}
-                            aria-pressed={active}
-                            onClick={() => onUpdate({ palette: p.id })}
-                            className="group flex flex-col gap-2.5 rounded-lg border p-2.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                            style={{
-                              background: 'var(--bg-sidebar)',
-                              borderColor: active ? accent : 'var(--border)',
-                              boxShadow: active ? `0 0 0 1px ${accent}` : undefined,
-                            }}
-                          >
-                            {/* Mini UI preview */}
-                            <div
-                              className="flex h-20 w-full gap-1.5 overflow-hidden rounded-lg border p-1.5"
-                              style={{ background: shellBg, borderColor: shellBorder }}
-                            >
-                              <div
-                                className="h-full w-4 shrink-0 rounded-md"
-                                style={{ background: railBg, border: `1px solid ${shellBorder}` }}
-                              />
-                              <div
-                                className="flex flex-1 flex-col justify-between rounded-md p-2"
-                                style={{ background: cardBg, border: `1px solid ${shellBorder}` }}
-                              >
-                                <div className="space-y-1.5">
-                                  <div
-                                    className="h-1.5 w-3/4 rounded-full"
-                                    style={{ background: lineStrong }}
-                                  />
-                                  <div
-                                    className="h-1 w-1/2 rounded-full opacity-70"
-                                    style={{ background: lineMuted }}
-                                  />
-                                </div>
-                                <div className="flex items-end justify-between gap-2">
-                                  <div
-                                    className="h-2.5 w-8 rounded-full"
-                                    style={{ background: accent }}
-                                  />
-                                  <div className="flex items-end gap-0.5">
-                                    <span className="h-1.5 w-1 rounded-sm opacity-40" style={{ background: accent }} />
-                                    <span className="h-2.5 w-1 rounded-sm opacity-60" style={{ background: accent }} />
-                                    <span className="h-2 w-1 rounded-sm opacity-80" style={{ background: accent }} />
-                                    <span className="h-3.5 w-1 rounded-sm" style={{ background: accent }} />
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center justify-between px-0.5">
-                              <span
-                                className="text-xs font-medium"
-                                style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)' }}
-                              >
-                                {paletteLabel}
-                              </span>
-                              {active && <Check size={13} style={{ color: accent }} />}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
                   </SettingsSection>
 
                   <SettingsSection title={t('settings.sections.layoutReading')} Icon={LayoutTemplate}>
@@ -911,10 +1100,28 @@ export function SettingsModal({
 
               {tab === 'backup' && <BackupTab readOnly={readOnly} onReindex={onReindex} />}
 
-              {tab === 'maintenance' && (
+              {(tab === 'maintenance' ||
+                tab === 'maintenanceSpace' ||
+                tab === 'maintenanceCleanup' ||
+                tab === 'maintenanceConsistency' ||
+                tab === 'maintenanceIntegrity' ||
+                tab === 'maintenanceImages') && (
                 <MaintenanceTab
                   readOnly={readOnly}
                   onReindex={onReindex}
+                  section={
+                    tab === 'maintenanceSpace'
+                      ? 'space'
+                      : tab === 'maintenanceCleanup'
+                        ? 'cleanup'
+                        : tab === 'maintenanceConsistency'
+                          ? 'consistency'
+                          : tab === 'maintenanceIntegrity'
+                            ? 'integrity'
+                            : tab === 'maintenanceImages'
+                              ? 'images'
+                              : 'all'
+                  }
                   onOpenNote={
                     onOpenNote
                       ? (path) => {
@@ -951,33 +1158,93 @@ export function SettingsModal({
                 <UsersPermissionsTab authEnabled={authEnabled} readOnly={readOnly} />
               )}
 
-              {tab === 'shortcuts' && (
-                <SettingsSection title={t('settings.tabs.shortcuts')} Icon={Keyboard}>
-                  <div
-                    className="divide-y divide-[var(--border-subtle)]"
-                    style={{ borderColor: 'var(--border-subtle)' }}
-                  >
-                    {SHORTCUTS.map((s) => (
-                      <div
-                        key={s.keys}
-                        className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
-                      >
-                        <span style={{ color: 'var(--text-secondary)' }}>{t(s.descKey)}</span>
-                        <kbd
-                          className="shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-medium"
-                          style={{
-                            background: 'var(--bg-sidebar)',
-                            borderColor: 'var(--border)',
-                            color: 'var(--text-primary)',
-                          }}
+              {tab === 'shortcuts' && (() => {
+                const sf = shortcutFilter.trim().toLowerCase();
+                const groupsToShow = SHORTCUT_GROUPS.map((g) => ({
+                  ...g,
+                  items: g.items.filter((item) => {
+                    if (!sf) return true;
+                    const desc = t(item.descKey).toLowerCase();
+                    const keys = item.keys.map(formatShortcutKey).join('+').toLowerCase();
+                    return desc.includes(sf) || keys.includes(sf);
+                  }),
+                })).filter((g) => g.items.length > 0);
+                return (
+                  <div className="space-y-4">
+                    <div
+                      className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 focus-within:border-[var(--accent)]"
+                      style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+                    >
+                      <Search size={13} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
+                      <input
+                        type="text"
+                        value={shortcutFilter}
+                        onChange={(e) => setShortcutFilter(e.target.value)}
+                        placeholder={t('settings.shortcuts.filterPlaceholder')}
+                        className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+                        style={{ color: 'var(--text-primary)' }}
+                      />
+                      {shortcutFilter && (
+                        <button
+                          type="button"
+                          onClick={() => setShortcutFilter('')}
+                          aria-label={t('common.close')}
+                          className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
+                          style={{ color: 'var(--text-muted)' }}
                         >
-                          {s.keys}
-                        </kbd>
-                      </div>
-                    ))}
+                          <X size={12} />
+                        </button>
+                      )}
+                    </div>
+
+                    {groupsToShow.length === 0 ? (
+                      <p className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                        {t('settings.shortcuts.noMatches')}
+                      </p>
+                    ) : (
+                      groupsToShow.map((group) => (
+                        <SettingsSection
+                          key={group.id}
+                          title={t(group.titleKey)}
+                          Icon={Keyboard}
+                          badge={group.items.length}
+                        >
+                          <div
+                            className="divide-y divide-[var(--border-subtle)]"
+                            style={{ borderColor: 'var(--border-subtle)' }}
+                          >
+                            {group.items.map((item) => (
+                              <div
+                                key={item.descKey}
+                                className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+                              >
+                                <span style={{ color: 'var(--text-secondary)' }}>
+                                  {t(item.descKey)}
+                                </span>
+                                <span className="flex shrink-0 items-center gap-1">
+                                  {item.keys.map((key, idx) => (
+                                    <kbd
+                                      key={`${key}-${idx}`}
+                                      className="rounded border px-1.5 py-0.5 text-[10.5px] font-medium"
+                                      style={{
+                                        background: 'var(--bg-sidebar)',
+                                        borderColor: 'var(--border)',
+                                        color: 'var(--text-primary)',
+                                      }}
+                                    >
+                                      {formatShortcutKey(key)}
+                                    </kbd>
+                                  ))}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </SettingsSection>
+                      ))
+                    )}
                   </div>
-                </SettingsSection>
-              )}
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -1026,7 +1293,7 @@ export function SettingsModal({
             )}
           </div>
           <Button variant="primary" onClick={onClose}>
-            {t('common.done')}
+            {t('common.save')}
           </Button>
         </div>
       </div>

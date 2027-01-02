@@ -300,6 +300,14 @@ export function GlobalReplaceModal({
           <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
+              onClick={onClose}
+              className="mr-auto rounded-lg border px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
               disabled={!query || busy}
               onClick={() => void runPreview()}
               className="rounded-lg border px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)] disabled:opacity-45"

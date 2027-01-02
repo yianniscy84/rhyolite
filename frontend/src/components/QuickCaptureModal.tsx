@@ -151,15 +151,25 @@ export function QuickCaptureModal({
                 <span>{t('quickCapture.addTimestamp')}</span>
               </label>
             </div>
-            <button
-              type="submit"
-              disabled={!text.trim() || saving}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-45"
-              style={{ background: 'var(--accent)' }}
-            >
-              <Send size={12} />
-              {saving ? t('quickCapture.saving') : t('quickCapture.capture')}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg border px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={!text.trim() || saving}
+                className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-45"
+                style={{ background: 'var(--accent)' }}
+              >
+                <Send size={12} />
+                {saving ? t('quickCapture.saving') : t('quickCapture.capture')}
+              </button>
+            </div>
           </div>
         </form>
       </div>

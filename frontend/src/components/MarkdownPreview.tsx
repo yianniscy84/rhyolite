@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
+import i18n from '../i18n';
 import DOMPurify from 'dompurify';
 import type { NoteSummary } from '../types';
 import { parseFrontmatter } from '../utils/frontmatter';
@@ -109,6 +110,58 @@ export function MarkdownPreview({
       return `<pre>${escaped}</pre>`;
     }
   }, [deferredContent, notes, noteFolder]);
+
+  // Make headings collapsible in Preview mode (toggle following siblings until next same/higher heading)
+  useEffect(() => {
+    const root = bodyRef.current;
+    if (!root) return;
+    const headings = Array.from(root.querySelectorAll('h1, h2, h3, h4, h5, h6')) as HTMLElement[];
+    const cleanups: Array<() => void> = [];
+
+    for (const heading of headings) {
+      const level = Number(heading.tagName.slice(1));
+      heading.classList.add('preview-fold-heading');
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preview-fold-btn';
+      btn.textContent = '⌄';
+      btn.setAttribute('aria-expanded', 'true');
+      btn.setAttribute('aria-label', i18n.t('livePreview.foldSection'));
+
+      const onClick = (e: MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const nextCollapsed = btn.getAttribute('aria-expanded') === 'true';
+        btn.setAttribute('aria-expanded', String(!nextCollapsed));
+        btn.textContent = nextCollapsed ? '›' : '⌄';
+        btn.classList.toggle('is-collapsed', nextCollapsed);
+        btn.setAttribute(
+          'aria-label',
+          nextCollapsed ? i18n.t('livePreview.unfoldSection') : i18n.t('livePreview.foldSection'),
+        );
+
+        let el = heading.nextElementSibling as HTMLElement | null;
+        while (el) {
+          if (/^H[1-6]$/.test(el.tagName) && Number(el.tagName.slice(1)) <= level) break;
+          el.classList.toggle('preview-fold-hidden', nextCollapsed);
+          el = el.nextElementSibling as HTMLElement | null;
+        }
+      };
+
+      btn.addEventListener('click', onClick);
+      heading.appendChild(btn);
+      cleanups.push(() => {
+        btn.removeEventListener('click', onClick);
+        btn.remove();
+        heading.classList.remove('preview-fold-heading');
+      });
+    }
+
+    return () => {
+      for (const cleanup of cleanups) cleanup();
+    };
+  }, [html]);
 
   // Lazy-load Mermaid and KaTeX only when the note contains diagrams or math
   useEffect(() => {
@@ -265,6 +318,27 @@ export function MarkdownPreview({
         const nextExpanded = card.getAttribute('data-expanded') !== 'true';
         card.setAttribute('data-expanded', nextExpanded ? 'true' : 'false');
         pdfToggle.textContent = nextExpanded ? 'Compact' : 'Expand';
+      }
+      return;
+    }
+
+    const pdfFullscreen = target.closest('[data-pdf-toggle="fullscreen"]') as HTMLButtonElement | null;
+    if (pdfFullscreen) {
+      const card = pdfFullscreen.closest('.pdf-embed-card');
+      if (card) {
+        const nextFs = card.getAttribute('data-fullscreen') !== 'true';
+        card.setAttribute('data-fullscreen', nextFs ? 'true' : 'false');
+        pdfFullscreen.textContent = nextFs ? 'Exit fullscreen' : 'Fullscreen';
+        if (nextFs) {
+          const onEsc = (ev: KeyboardEvent) => {
+            if (ev.key === 'Escape') {
+              card.setAttribute('data-fullscreen', 'false');
+              pdfFullscreen.textContent = 'Fullscreen';
+              window.removeEventListener('keydown', onEsc);
+            }
+          };
+          window.addEventListener('keydown', onEsc);
+        }
       }
       return;
     }

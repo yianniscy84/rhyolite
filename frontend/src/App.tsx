@@ -192,8 +192,6 @@ export default function App() {
     loadStoredWidth(LS_RIGHT_WIDTH, DEFAULT_SETTINGS.rightWidth, 220, 460),
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<'maintenance' | undefined>(undefined);
-  const [vaultHealth, setVaultHealth] = useState<{ broken: number; orphans: number } | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [modal, setModal] = useState<ModalState | null>(null);
   const [openFolderModal, setOpenFolderModal] = useState(false);
@@ -346,6 +344,7 @@ export default function App() {
       const next = resolveTheme(settings.theme);
       setResolvedTheme(next);
       document.documentElement.classList.toggle('dark', next === 'dark');
+      document.documentElement.dataset.surface = settings.surface;
       document.documentElement.dataset.palette = settings.palette;
     };
     apply();
@@ -540,6 +539,7 @@ export default function App() {
     if (vaultName) params.set('vault', vaultName);
     if (notePath) params.set('note', notePath);
     else params.delete('note');
+    params.delete('view');
     const nextUrl = `${window.location.pathname}?${params.toString()}`;
     if (replace) window.history.replaceState(null, '', nextUrl);
     else window.history.pushState(null, '', nextUrl);
@@ -878,6 +878,14 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const urlVault = params.get('vault');
     const urlNote = params.get('note');
+    const urlView = params.get('view');
+    if (urlView === 'graph') {
+      setShowGraph(true);
+      setShowCalendar(false);
+    } else if (urlView === 'calendar') {
+      setShowCalendar(true);
+      setShowGraph(false);
+    }
 
     void (async () => {
       if (urlVault) {
@@ -924,40 +932,57 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, authenticated]);
 
+  // Keep URL ?view=calendar|graph in sync when switching between Note, Calendar, and Graph
+  const isPopStateRef = useRef(false);
+  useEffect(() => {
+    if (!authenticated) return;
+    const params = new URLSearchParams(window.location.search);
+    const desired = showGraph ? 'graph' : showCalendar ? 'calendar' : null;
+    const current = params.get('view');
+    if (current === desired) {
+      isPopStateRef.current = false;
+      return;
+    }
+    if (desired) {
+      params.delete('note');
+      params.set('view', desired);
+    } else {
+      params.delete('view');
+    }
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (isPopStateRef.current) {
+      isPopStateRef.current = false;
+      return;
+    }
+    window.history.replaceState(null, '', nextUrl);
+  }, [authenticated, showCalendar, showGraph]);
+
   // Browser Back/Forward support
   useEffect(() => {
     if (!authenticated) return;
     const onPopState = () => {
       const params = new URLSearchParams(window.location.search);
+      const viewParam = params.get('view');
       const noteParam = params.get('note');
-      if (noteParam && noteParam !== latestPathRef.current) {
-        void openNote(noteParam, false);
+      isPopStateRef.current = true;
+      if (viewParam === 'graph') {
+        setShowGraph(true);
+        setShowCalendar(false);
+      } else if (viewParam === 'calendar') {
+        setShowCalendar(true);
+        setShowGraph(false);
+      } else {
+        setShowGraph(false);
+        setShowCalendar(false);
+        if (noteParam && noteParam !== latestPathRef.current) {
+          void openNote(noteParam, false);
+        }
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, [authenticated, openNote]);
-
-  // Load vault health counts for the status bar when a vault is opened
-  useEffect(() => {
-    if (!authenticated || !activeVault) return;
-    let active = true;
-    api
-      .checkVaultConsistency()
-      .then((report) => {
-        if (!active) return;
-        setVaultHealth({
-          broken: report.broken_links_count,
-          orphans: report.orphaned_notes_count,
-        });
-      })
-      .catch(() => {
-        if (active) setVaultHealth(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [authenticated, activeVault, notes.length]);
 
   // Load tasks when Tasks tab is opened
   useEffect(() => {
@@ -997,6 +1022,23 @@ export default function App() {
       } else if (!typing && e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         setShortcutHelpOpen((prev) => !prev);
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
+        if (readOnly) return;
+        e.preventDefault();
+        void handleCreateNote('');
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        void handleOpenDailyNote();
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        openGraphTab();
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
+        if (readOnly) return;
+        e.preventDefault();
+        setGlobalReplaceOpen(true);
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        setViewMode((prev) => (prev === 'preview' ? 'edit' : 'preview'));
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'c') {
         if (readOnly) return;
         e.preventDefault();
@@ -1150,6 +1192,9 @@ export default function App() {
         setSaveState('saved');
         setLastSavedAt(created.mtime ? created.mtime * 1000 : null);
         setShowGraph(false);
+        setShowCalendar(false);
+        setOpenTabs((prev) => (prev.includes(created.path) ? prev : [...prev, created.path]));
+        syncUrl(activeVaultRef.current || activeVault, created.path);
         localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
         rememberRecentNote(created.path);
         if (window.innerWidth < 768) {
@@ -1159,7 +1204,7 @@ export default function App() {
         setStatusError(err instanceof Error ? err.message : t('errors.createNote'));
       }
     },
-    [refreshVault, rememberRecentNote],
+    [activeVault, refreshVault, rememberRecentNote, syncUrl],
   );
 
   const handleCreateNote = useCallback(
@@ -1490,6 +1535,8 @@ export default function App() {
       setLastSavedAt(created.mtime ? created.mtime * 1000 : null);
       setShowGraph(false);
       setShowCalendar(false);
+      setOpenTabs((prev) => (prev.includes(created.path) ? prev : [...prev, created.path]));
+      syncUrl(activeVaultRef.current || activeVault, created.path);
       localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
       rememberRecentNote(created.path);
     } catch (err) {
@@ -1504,6 +1551,7 @@ export default function App() {
     settings.dailyFolder,
     settings.dailyTemplate,
     rememberRecentNote,
+    syncUrl,
     t,
   ]);
 
@@ -1536,6 +1584,9 @@ export default function App() {
               setSaveState('saved');
               setLastSavedAt(created.mtime ? created.mtime * 1000 : null);
               setShowGraph(false);
+              setShowCalendar(false);
+              setOpenTabs((prev) => (prev.includes(created.path) ? prev : [...prev, created.path]));
+              syncUrl(activeVaultRef.current || activeVault, created.path);
               localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
               rememberRecentNote(created.path);
               if (window.innerWidth < 768) {
@@ -1550,7 +1601,7 @@ export default function App() {
         },
       });
     },
-    [refreshVault, rememberRecentNote, t],
+    [activeVault, refreshVault, rememberRecentNote, syncUrl, t],
   );
 
   const toggleAllFolders = useCallback(() => {
@@ -2127,17 +2178,29 @@ export default function App() {
     }
   }, [activeNote, refreshVault]);
 
+  const syncViewUrl = useCallback((view: 'calendar' | 'graph') => {
+    const params = new URLSearchParams(window.location.search);
+    const v = activeVaultRef.current;
+    if (v) params.set('vault', v);
+    params.delete('note');
+    params.set('view', view);
+    const nextUrl = `${window.location.pathname}?${params.toString()}`;
+    window.history.pushState(null, '', nextUrl);
+  }, []);
+
   const openGraphTab = useCallback(() => {
     setOpenTabs((prev) => (prev.includes(GRAPH_TAB_ID) ? prev : [...prev, GRAPH_TAB_ID]));
     setShowCalendar(false);
     setShowGraph(true);
-  }, []);
+    syncViewUrl('graph');
+  }, [syncViewUrl]);
 
   const openCalendarTab = useCallback(() => {
     setOpenTabs((prev) => (prev.includes(CALENDAR_TAB_ID) ? prev : [...prev, CALENDAR_TAB_ID]));
     setShowGraph(false);
     setShowCalendar(true);
-  }, []);
+    syncViewUrl('calendar');
+  }, [syncViewUrl]);
 
   const activateTab = useCallback(
     (tabPath: string) => {
@@ -2511,7 +2574,17 @@ export default function App() {
             className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-4"
             style={{ borderColor: 'var(--border)' }}
           >
-            <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setShowGraph(false);
+                setShowCalendar(false);
+                setActiveNote(null);
+                window.history.pushState(null, '', window.location.pathname);
+              }}
+              className="flex cursor-pointer items-center gap-2.5 rounded-md text-left transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              title="Home"
+            >
               <img src="/favicon.svg" alt="Rhyolite" className="h-6 w-6 shrink-0" />
               <span className="text-[17px] font-bold tracking-tight">Rhyolite</span>
               <span
@@ -2520,7 +2593,7 @@ export default function App() {
               >
                 v{APP_VERSION}
               </span>
-            </div>
+            </button>
           </div>
 
           {/* Large Inspector-style navigation tabs */}
@@ -3496,6 +3569,7 @@ export default function App() {
               onCursorChange={(line, col) => setCursorPos({ line, col })}
               onOpenTemplatePicker={() => setTemplatePickerOpen(true)}
               insertRequest={editorInsertRequest}
+              onInsertHandled={() => setEditorInsertRequest(null)}
             />
           ) : viewMode === 'preview' ? (
             <MarkdownPreview
@@ -3540,6 +3614,7 @@ export default function App() {
                   onCursorChange={(line, col) => setCursorPos({ line, col })}
                   onOpenTemplatePicker={() => setTemplatePickerOpen(true)}
                   insertRequest={editorInsertRequest}
+                  onInsertHandled={() => setEditorInsertRequest(null)}
                 />
               </div>
               <div className="min-h-0">
@@ -3589,27 +3664,6 @@ export default function App() {
                 <span className="hidden sm:inline">
                   {t('statusBar.savedAt', { time: formatClockTime(lastSavedAt) })}
                 </span>
-              )}
-              {vaultHealth && (
-                <button
-                  type="button"
-                  title={t('statusBar.openHealth')}
-                  data-testid="vault-health"
-                  onClick={() => {
-                    setSettingsInitialTab('maintenance');
-                    setSettingsOpen(true);
-                  }}
-                  className="hidden items-center gap-2 rounded px-1 py-0.5 transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] sm:inline-flex"
-                >
-                  <span
-                    style={{ color: vaultHealth.broken > 0 ? 'var(--warning)' : undefined }}
-                  >
-                    {t('statusBar.brokenLinks', { count: vaultHealth.broken })}
-                  </span>
-                  <span style={{ color: vaultHealth.orphans > 0 ? 'var(--warning)' : undefined }}>
-                    {t('statusBar.orphans', { count: vaultHealth.orphans })}
-                  </span>
-                </button>
               )}
             </div>
             <div className="flex items-center gap-3">
@@ -3707,7 +3761,6 @@ export default function App() {
         <Suspense fallback={null}>
           <SettingsModal
             open={settingsOpen}
-            initialTab={settingsInitialTab}
             settings={settings}
             noteCount={notes.length}
             templates={templates}
@@ -3722,7 +3775,6 @@ export default function App() {
             reindexing={reindexing}
             onClose={() => {
               setSettingsOpen(false);
-              setSettingsInitialTab(undefined);
             }}
             onUpdate={updateSettings}
             onReset={resetSettings}
@@ -3730,27 +3782,22 @@ export default function App() {
             onSelectVault={(name) => void handleSelectVault(name)}
             onCreateVault={() => {
               setSettingsOpen(false);
-              setSettingsInitialTab(undefined);
               handleCreateVault();
             }}
             onRenameVault={(name) => {
               setSettingsOpen(false);
-              setSettingsInitialTab(undefined);
               handleRenameVault(name);
             }}
             onCloseVault={(name) => {
               setSettingsOpen(false);
-              setSettingsInitialTab(undefined);
               handleCloseVault(name);
             }}
             onOpenVaultFolder={() => {
               setSettingsOpen(false);
-              setSettingsInitialTab(undefined);
               setOpenFolderModal(true);
             }}
             onDeleteVault={(name) => {
               setSettingsOpen(false);
-              setSettingsInitialTab(undefined);
               handleDeleteVault(name);
             }}
             onOpenNote={(path) => void openNote(path)}
@@ -3904,7 +3951,7 @@ export default function App() {
         onClose={() => setRenameTagTarget(null)}
         onRenamed={async (_oldTag, newTag) => {
           setSelectedTag(newTag);
-          await refreshVaultData();
+          await refreshVault();
           if (activeNote) {
             const refreshed = await api.getNote(activeNote.path);
             setActiveNote(refreshed);
@@ -3919,7 +3966,7 @@ export default function App() {
         initialQuery={searchQuery}
         onClose={() => setGlobalReplaceOpen(false)}
         onApplied={async () => {
-          await refreshVaultData();
+          await refreshVault();
           if (activeNote) {
             const refreshed = await api.getNote(activeNote.path);
             setActiveNote(refreshed);
@@ -3983,7 +4030,7 @@ export default function App() {
                 : `---\ntags: [daily]\ndate: ${dateStr}\n---\n# ${dateStr}\n\n## Notes\n`;
               await api.createNote(targetPath, `${header}${entryLine}\n`);
             }
-            await refreshVaultData();
+            await refreshVault();
           }
           setStatusError(null);
         }}

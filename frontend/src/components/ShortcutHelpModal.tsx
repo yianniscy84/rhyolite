@@ -2,48 +2,12 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { SHORTCUT_GROUPS, formatShortcutKey } from '../utils/shortcuts';
 
 interface ShortcutHelpModalProps {
   open: boolean;
   onClose: () => void;
 }
-
-const GROUPS: Array<{
-  titleKey: string;
-  items: Array<{ keys: string[]; descKey: string }>;
-}> = [
-  {
-    titleKey: 'shortcutHelp.groups.navigation',
-    items: [
-      { keys: ['Ctrl', 'K'], descKey: 'shortcuts.quickSwitcher' },
-      { keys: ['Ctrl', 'Shift', 'C'], descKey: 'shortcuts.quickCapture' },
-      { keys: ['Ctrl', 'Shift', 'T'], descKey: 'shortcuts.reopenClosedTab' },
-      { keys: ['Ctrl', 'Shift', 'M'], descKey: 'shortcuts.moveTo' },
-      { keys: ['Ctrl', ','], descKey: 'shortcuts.settings' },
-      { keys: ['?'], descKey: 'shortcutHelp.openHelp' },
-    ],
-  },
-  {
-    titleKey: 'shortcutHelp.groups.editing',
-    items: [
-      { keys: ['Ctrl', 'S'], descKey: 'shortcuts.saveNote' },
-      { keys: ['Ctrl', 'B'], descKey: 'shortcuts.bold' },
-      { keys: ['Ctrl', 'I'], descKey: 'shortcuts.italic' },
-      { keys: ['Ctrl', 'Alt', '1-6'], descKey: 'shortcuts.headingShortcuts' },
-      { keys: ['Ctrl', 'Alt', '0'], descKey: 'shortcuts.normalText' },
-      { keys: ['/'], descKey: 'shortcuts.slashCommands' },
-      { keys: ['[', '['], descKey: 'shortcuts.wikilinkAutocomplete' },
-    ],
-  },
-  {
-    titleKey: 'shortcutHelp.groups.view',
-    items: [
-      { keys: ['Ctrl', '\\'], descKey: 'shortcuts.focusMode' },
-      { keys: ['Ctrl', 'Shift', 'F'], descKey: 'shortcuts.focusModeDistraction' },
-      { keys: ['Esc'], descKey: 'shortcuts.closeModal' },
-    ],
-  },
-];
 
 export function ShortcutHelpModal({ open, onClose }: ShortcutHelpModalProps) {
   const { t } = useTranslation();
@@ -96,7 +60,7 @@ export function ShortcutHelpModal({ open, onClose }: ShortcutHelpModalProps) {
           </button>
         </div>
         <div className="space-y-4">
-          {GROUPS.map((group) => (
+          {SHORTCUT_GROUPS.map((group) => (
             <section key={group.titleKey}>
               <h3
                 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider"
@@ -125,7 +89,7 @@ export function ShortcutHelpModal({ open, onClose }: ShortcutHelpModalProps) {
                             color: 'var(--text-muted)',
                           }}
                         >
-                          {key}
+                          {formatShortcutKey(key)}
                         </kbd>
                       ))}
                     </span>

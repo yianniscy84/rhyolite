@@ -6,8 +6,10 @@ import type {
   CleanupResult,
   ConsistencyFixResult,
   ConsistencyReport,
+  ConvertibleImageItem,
   GraphData,
   HealthInfo,
+  ImageReplaceResult,
   ImportZipResult,
   IntegrityReport,
   NoteDetail,
@@ -134,6 +136,11 @@ export const api = {
   listTrash: () => request<{ items: TrashItem[] }>('/api/trash'),
   restoreTrash: (name: string) =>
     request<{ restored: string }>('/api/trash/restore', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  deleteTrashItem: (name: string) =>
+    request<{ deleted: string }>('/api/trash/delete', {
       method: 'POST',
       body: JSON.stringify({ name }),
     }),
@@ -388,6 +395,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  listEmptyFolders: () =>
+    request<{ empty_folders: string[]; count: number }>('/api/vault/maintenance/empty-folders'),
   checkVaultConsistency: () =>
     request<ConsistencyReport>('/api/vault/maintenance/consistency'),
   fixVaultConsistency: () =>
@@ -396,6 +405,34 @@ export const api = {
     }),
   checkVaultIntegrity: () =>
     request<IntegrityReport>('/api/vault/maintenance/integrity'),
+  listConvertibleImages: () =>
+    request<{ images: ConvertibleImageItem[]; total_count: number; total_bytes: number }>(
+      '/api/vault/maintenance/images',
+    ),
+  replaceImageWithWebp: async (originalPath: string, webpBlob: Blob, filename: string) => {
+    const form = new FormData();
+    form.append('original_path', originalPath);
+    form.append('file', new File([webpBlob], filename, { type: 'image/webp' }));
+    const res = await fetch('/api/vault/maintenance/replace-image', {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: form,
+    });
+    if (!res.ok) {
+      if (res.status === 401) {
+        unauthorizedHandler?.();
+      }
+      let detail = `Replace failed (${res.status})`;
+      try {
+        const data = (await res.json()) as { detail?: string };
+        if (data.detail) detail = data.detail;
+      } catch {
+        // ignore
+      }
+      throw new Error(detail);
+    }
+    return (await res.json()) as ImageReplaceResult;
+  },
   trashMaintenanceAttachment: (path: string) =>
     request<{ trashed: string; path: string }>('/api/vault/maintenance/trash-attachment', {
       method: 'POST',

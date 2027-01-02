@@ -291,5 +291,22 @@ export interface IntegrityReport {
   issues: IntegrityIssue[];
 }
 
+export interface ConvertibleImageItem {
+  path: string;
+  name: string;
+  ext: string;
+  size: number;
+  ref_count: number;
+}
+
+export interface ImageReplaceResult {
+  original_path: string;
+  new_path: string;
+  original_size: number;
+  new_size: number;
+  updated_notes: number;
+  trashed_name: string;
+}
+
 export type ViewMode = 'edit' | 'split' | 'preview';
 export type SidebarTab = 'explorer' | 'search' | 'tags' | 'tasks';
