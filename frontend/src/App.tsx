@@ -24,6 +24,9 @@ import { AppModal, type ModalState } from './components/AppModal';
 const CalendarView = lazy(() =>
   import('./components/CalendarView').then((m) => ({ default: m.CalendarView })),
 );
+const CanvasView = lazy(() =>
+  import('./components/CanvasView').then((m) => ({ default: m.CanvasView })),
+);
 import { FileTree } from './components/FileTree';
 const GraphView = lazy(() =>
   import('./components/GraphView').then((m) => ({ default: m.GraphView })),
@@ -124,6 +127,7 @@ import { OpenTabsBar } from './components/OpenTabsBar';
 import { StatusBar } from './components/StatusBar';
 import { TabContextMenu } from './components/TabContextMenu';
 import { UserMenuFooter } from './components/UserMenuFooter';
+import { isCanvasPath } from './utils/canvas';
 
 export default function App() {
   const { t } = useTranslation();
@@ -134,6 +138,7 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>(() => loadCachedSettings().defaultViewMode);
   const [showGraph, setShowGraph] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
+  const [activeCanvasPath, setActiveCanvasPath] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null);
   const [lightboxDiagram, setLightboxDiagram] = useState<DiagramLightboxData | null>(null);
   const [leftOpen, setLeftOpen] = useState(() => window.innerWidth > 900);
@@ -607,6 +612,7 @@ export default function App() {
         setLastSavedAt(detail.mtime ? detail.mtime * 1000 : null);
         setShowGraph(false);
         setShowCalendar(false);
+        setActiveCanvasPath(null);
         setSettingsOpen(false);
         setEditingTitle(false);
         setOpenTabs((prev) => (prev.includes(detail.path) ? prev : [...prev.slice(-7), detail.path]));
@@ -2150,6 +2156,7 @@ export default function App() {
   const openGraphTab = useCallback(() => {
     setOpenTabs((prev) => (prev.includes(GRAPH_TAB_ID) ? prev : [...prev, GRAPH_TAB_ID]));
     setShowCalendar(false);
+    setActiveCanvasPath(null);
     setShowGraph(true);
     syncViewUrl('graph');
   }, [syncViewUrl]);
@@ -2157,21 +2164,67 @@ export default function App() {
   const openCalendarTab = useCallback(() => {
     setOpenTabs((prev) => (prev.includes(CALENDAR_TAB_ID) ? prev : [...prev, CALENDAR_TAB_ID]));
     setShowGraph(false);
+    setActiveCanvasPath(null);
     setShowCalendar(true);
     syncViewUrl('calendar');
   }, [syncViewUrl]);
 
+  const openCanvasTab = useCallback((canvasPath: string) => {
+    setOpenTabs((prev) => (prev.includes(canvasPath) ? prev : [...prev, canvasPath]));
+    setShowGraph(false);
+    setShowCalendar(false);
+    setActiveCanvasPath(canvasPath);
+  }, []);
+
+  const handleCreateCanvas = useCallback(
+    (folder?: string) => {
+      if (readOnly) return;
+      setModal({
+        kind: 'prompt',
+        title: t('canvasView.newCanvasTitle'),
+        description: folder
+          ? t('modals.insideFolder', { folder })
+          : t('modals.atVaultRoot'),
+        placeholder: t('canvasView.newCanvasPlaceholder'),
+        confirmLabel: t('modals.create'),
+        onConfirm: (rawName: string) => {
+          const clean = rawName.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+          if (!clean) return;
+          const withExt = clean.toLowerCase().endsWith('.canvas') ? clean : `${clean}.canvas`;
+          const targetPath = folder ? `${folder}/${withExt}` : withExt;
+          void api
+            .createCanvas(targetPath)
+            .then(async (res) => {
+              await refreshVault(true);
+              openCanvasTab(res.path);
+            })
+            .catch((err) => {
+              setStatusError(
+                err instanceof Error ? err.message : t('canvasView.createError'),
+              );
+            });
+        },
+      });
+    },
+    [openCanvasTab, readOnly, refreshVault, t],
+  );
+
   const activateTab = useCallback(
     (tabPath: string) => {
       if (isGraphTab(tabPath)) {
+        setActiveCanvasPath(null);
         openGraphTab();
       } else if (isCalendarTab(tabPath)) {
+        setActiveCanvasPath(null);
         openCalendarTab();
+      } else if (isCanvasPath(tabPath)) {
+        openCanvasTab(tabPath);
       } else {
+        setActiveCanvasPath(null);
         void openNote(tabPath);
       }
     },
-    [openCalendarTab, openGraphTab, openNote],
+    [openCalendarTab, openCanvasTab, openGraphTab, openNote],
   );
 
   const handleCloseTab = useCallback(
@@ -2681,6 +2734,10 @@ export default function App() {
                   revealFolder={revealFolder}
                   onSelectNote={(p) => void openNote(p)}
                   onOpenAttachment={(node) => {
+                    if (isCanvasPath(node.path)) {
+                      openCanvasTab(node.path);
+                      return;
+                    }
                     const url = `/api/attachment?path=${encodeURIComponent(node.path)}`;
                     if (node.is_image) {
                       setLightboxImage({ src: url, alt: node.path });
@@ -2689,6 +2746,7 @@ export default function App() {
                     }
                   }}
                   onCreateNote={(folder) => void handleCreateNote(folder)}
+                  onCreateCanvas={(folder) => handleCreateCanvas(folder)}
                   onCreateFolder={(parent) => void handleCreateFolder(parent)}
                   folderNotes={{
                     enabled: settings.folderNotesEnabled,
@@ -2863,6 +2921,10 @@ export default function App() {
                 <span className="font-medium">{t('header.graphView')}</span>
               ) : showCalendar ? (
                 <span className="font-medium">{t('header.calendar')}</span>
+              ) : activeCanvasPath ? (
+                <span className="font-medium">
+                  {activeCanvasPath.split('/').pop()?.replace(/\.canvas$/i, '') ?? activeCanvasPath}
+                </span>
               ) : activeNote ? (
                 <>
                   {activeNote.folder && (
@@ -3218,6 +3280,7 @@ export default function App() {
         <OpenTabsBar
           openTabs={openTabs}
           activeNotePath={activeNote?.path ?? null}
+          activeCanvasPath={activeCanvasPath}
           showGraph={showGraph}
           showCalendar={showCalendar}
           saveState={saveState}
@@ -3249,6 +3312,27 @@ export default function App() {
                   void openNote(p);
                 }}
                 theme={resolvedTheme}
+              />
+            </Suspense>
+          ) : activeCanvasPath ? (
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {t('canvasView.loading')}
+                </div>
+              }
+            >
+              <CanvasView
+                key={`${activeVault}:${activeCanvasPath}`}
+                path={activeCanvasPath}
+                notes={notes}
+                theme={resolvedTheme}
+                readOnly={readOnly}
+                onOpenNote={(p) => {
+                  setActiveCanvasPath(null);
+                  void openNote(p);
+                }}
+                onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
               />
             </Suspense>
           ) : showCalendar ? (
@@ -3381,7 +3465,7 @@ export default function App() {
         </div>
 
         {/* Quiet status bar */}
-        {settings.showStatusBar && !settingsOpen && !showGraph && !showCalendar && activeNote && (
+        {settings.showStatusBar && !settingsOpen && !showGraph && !showCalendar && !activeCanvasPath && activeNote && (
           <StatusBar
             words={wordStats.words}
             chars={wordStats.chars}

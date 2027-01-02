@@ -300,6 +300,22 @@ export const api = {
     const qs = params.toString();
     return request<GraphData>(`/api/graph${qs ? `?${qs}` : ''}`);
   },
+  getCanvas: (path: string) =>
+    request<{ path: string; nodes: unknown[]; edges: unknown[]; mtime: number }>(
+      `/api/canvas?path=${encodeURIComponent(path)}`,
+    ),
+  createCanvas: (path: string) =>
+    request<{ path: string; nodes: unknown[]; edges: unknown[]; mtime: number }>('/api/canvas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path }),
+    }),
+  saveCanvas: (path: string, data: { nodes: unknown[]; edges: unknown[] }) =>
+    request<{ path: string; mtime: number }>('/api/canvas', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, nodes: data.nodes, edges: data.edges }),
+    }),
   reindex: () => request<HealthInfo>('/api/reindex', { method: 'POST' }),
   getSettings: () =>
     request<{ settings: Record<string, unknown> }>('/api/settings'),

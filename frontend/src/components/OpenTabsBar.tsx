@@ -1,11 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, Network, X } from 'lucide-react';
+import { CalendarDays, LayoutDashboard, Network, X } from 'lucide-react';
+import { isCanvasPath } from '../utils/canvas';
 import { isCalendarTab, isGraphTab } from '../utils/specialTabs';
 import { TAB_DRAG_TYPE, reorderTabs } from '../utils/tabOrder';
 
 interface OpenTabsBarProps {
   openTabs: string[];
   activeNotePath: string | null;
+  activeCanvasPath?: string | null;
   showGraph: boolean;
   showCalendar: boolean;
   saveState: 'saved' | 'dirty' | 'saving' | 'error';
@@ -18,6 +20,7 @@ interface OpenTabsBarProps {
 export function OpenTabsBar({
   openTabs,
   activeNotePath,
+  activeCanvasPath = null,
   showGraph,
   showCalendar,
   saveState,
@@ -41,18 +44,27 @@ export function OpenTabsBar({
       {openTabs.map((tabPath) => {
         const graphTab = isGraphTab(tabPath);
         const calendarTab = isCalendarTab(tabPath);
+        const canvasTab = isCanvasPath(tabPath);
         const title = graphTab
           ? t('header.graphView')
           : calendarTab
             ? t('header.calendar')
-            : (tabPath.split('/').pop()?.replace(/\.md$/i, '') ?? tabPath);
+            : canvasTab
+              ? (tabPath.split('/').pop()?.replace(/\.canvas$/i, '') ?? tabPath)
+              : (tabPath.split('/').pop()?.replace(/\.md$/i, '') ?? tabPath);
         const isActive = graphTab
           ? showGraph
           : calendarTab
             ? showCalendar
-            : !showGraph && !showCalendar && activeNotePath === tabPath;
+            : canvasTab
+              ? !showGraph && !showCalendar && activeCanvasPath === tabPath
+              : !showGraph && !showCalendar && !activeCanvasPath && activeNotePath === tabPath;
         const isUnsaved =
-          !graphTab && !calendarTab && isActive && (saveState === 'dirty' || saveState === 'saving');
+          !graphTab &&
+          !calendarTab &&
+          !canvasTab &&
+          isActive &&
+          (saveState === 'dirty' || saveState === 'saving');
 
         return (
           <div
@@ -105,6 +117,13 @@ export function OpenTabsBar({
             )}
             {calendarTab && (
               <CalendarDays
+                size={11}
+                className="shrink-0"
+                style={{ color: isActive ? 'var(--accent)' : undefined }}
+              />
+            )}
+            {canvasTab && (
+              <LayoutDashboard
                 size={11}
                 className="shrink-0"
                 style={{ color: isActive ? 'var(--accent)' : undefined }}
