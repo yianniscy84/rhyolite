@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Calendar, FileText, Paperclip } from 'lucide-react';
+import { Calendar, FileText, FolderOpen, Paperclip } from 'lucide-react';
 import type { TemplateItem } from '../../types';
 import {
   DEFAULT_SETTINGS,
@@ -10,6 +11,9 @@ import { Field, SwitchRow } from '../ui/field';
 import { Input } from '../ui/input';
 import { Select } from '../ui/select';
 import { SettingsSection } from './SettingsSection';
+import { VaultFolderPickerModal } from './VaultFolderPickerModal';
+
+type FolderTarget = 'dailyFolder' | 'templatesFolder' | 'attachmentsFolder';
 
 interface NotesFilesTabProps {
   settings: RhyoliteSettings;
@@ -25,21 +29,53 @@ export function NotesFilesTab({
   onUpdate,
 }: NotesFilesTabProps) {
   const { t } = useTranslation();
+  const [pickerTarget, setPickerTarget] = useState<FolderTarget | null>(null);
+
+  const pickerTitle =
+    pickerTarget === 'dailyFolder'
+      ? t('settings.vault.dailyFolder')
+      : pickerTarget === 'templatesFolder'
+        ? t('settings.vault.templatesFolder')
+        : pickerTarget === 'attachmentsFolder'
+          ? t('settings.vault.attachmentsFolder')
+          : '';
+
+  const renderBrowseButton = (target: FolderTarget, label: string) => (
+    <button
+      type="button"
+      disabled={readOnly}
+      onClick={() => setPickerTarget(target)}
+      title={t('settings.vault.browseFolder')}
+      aria-label={`${t('settings.vault.browseFolder')}: ${label}`}
+      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+      style={{
+        background: 'var(--bg-sidebar)',
+        borderColor: 'var(--border)',
+        color: 'var(--text-secondary)',
+      }}
+    >
+      <FolderOpen size={13} />
+      <span className="hidden sm:inline">{t('settings.vault.browseFolder')}</span>
+    </button>
+  );
 
   return (
     <div className="space-y-4">
       <SettingsSection title={t('settings.sections.dailyNotes')} Icon={Calendar}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field htmlFor="settings-daily-folder" label={t('settings.vault.dailyFolder')}>
-            <Input
-              id="settings-daily-folder"
-              type="text"
-              disabled={readOnly}
-              value={settings.dailyFolder}
-              onChange={(e) => onUpdate({ dailyFolder: e.target.value })}
-              placeholder={DEFAULT_SETTINGS.dailyFolder}
-              style={{ background: 'var(--bg-sidebar)' }}
-            />
+            <div className="flex items-center gap-2">
+              <Input
+                id="settings-daily-folder"
+                type="text"
+                disabled={readOnly}
+                value={settings.dailyFolder}
+                onChange={(e) => onUpdate({ dailyFolder: e.target.value })}
+                placeholder={DEFAULT_SETTINGS.dailyFolder}
+                style={{ background: 'var(--bg-sidebar)' }}
+              />
+              {renderBrowseButton('dailyFolder', t('settings.vault.dailyFolder'))}
+            </div>
           </Field>
 
           <Field htmlFor="settings-daily-date-format" label={t('settings.vault.dailyDateFormat')}>
@@ -76,29 +112,35 @@ export function NotesFilesTab({
 
       <SettingsSection title={t('settings.sections.templates')} Icon={FileText}>
         <Field htmlFor="settings-templates-folder" label={t('settings.vault.templatesFolder')}>
-          <Input
-            id="settings-templates-folder"
-            type="text"
-            disabled={readOnly}
-            value={settings.templatesFolder}
-            onChange={(e) => onUpdate({ templatesFolder: e.target.value })}
-            placeholder={DEFAULT_SETTINGS.templatesFolder}
-            style={{ background: 'var(--bg-sidebar)' }}
-          />
+          <div className="flex items-center gap-2">
+            <Input
+              id="settings-templates-folder"
+              type="text"
+              disabled={readOnly}
+              value={settings.templatesFolder}
+              onChange={(e) => onUpdate({ templatesFolder: e.target.value })}
+              placeholder={DEFAULT_SETTINGS.templatesFolder}
+              style={{ background: 'var(--bg-sidebar)' }}
+            />
+            {renderBrowseButton('templatesFolder', t('settings.vault.templatesFolder'))}
+          </div>
         </Field>
       </SettingsSection>
 
       <SettingsSection title={t('settings.sections.attachments')} Icon={Paperclip}>
         <Field htmlFor="settings-attachments-folder" label={t('settings.vault.attachmentsFolder')}>
-          <Input
-            id="settings-attachments-folder"
-            type="text"
-            disabled={readOnly}
-            value={settings.attachmentsFolder}
-            onChange={(e) => onUpdate({ attachmentsFolder: e.target.value })}
-            placeholder={DEFAULT_SETTINGS.attachmentsFolder}
-            style={{ background: 'var(--bg-sidebar)' }}
-          />
+          <div className="flex items-center gap-2">
+            <Input
+              id="settings-attachments-folder"
+              type="text"
+              disabled={readOnly}
+              value={settings.attachmentsFolder}
+              onChange={(e) => onUpdate({ attachmentsFolder: e.target.value })}
+              placeholder={DEFAULT_SETTINGS.attachmentsFolder}
+              style={{ background: 'var(--bg-sidebar)' }}
+            />
+            {renderBrowseButton('attachmentsFolder', t('settings.vault.attachmentsFolder'))}
+          </div>
         </Field>
         <SwitchRow
           label={t('settings.vault.hideAttachmentsFolder')}
@@ -128,6 +170,16 @@ export function NotesFilesTab({
           />
         </Field>
       </SettingsSection>
+
+      <VaultFolderPickerModal
+        open={pickerTarget !== null}
+        title={pickerTitle}
+        currentPath={pickerTarget ? settings[pickerTarget] : ''}
+        onClose={() => setPickerTarget(null)}
+        onSelect={(folder) => {
+          if (pickerTarget) onUpdate({ [pickerTarget]: folder });
+        }}
+      />
     </div>
   );
 }
