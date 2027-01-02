@@ -2,11 +2,21 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
-## [0.4.5] - 2027-01-01
+## [0.4.5] - 2027-01-02
 
 ### New Features
 - **Vault Management Tab:** Upgraded Settings > **Vault** into a dedicated management view for the opened vault, featuring an active vault header card (managed/external badge, quick vault switcher when multiple vaults exist, and Reindex), **Vault Info** moved from Maintenance (with copyable path, folder count, last indexed timestamp, and backup link), **Vault nickname**, and multi-vault lifecycle actions (Rename, Close, Delete, New vault, Open folder).
 - **Clearer Settings Scope Split:** Reorganized Settings sidebar groups into **This Device** (`Appearance`, `Shortcuts`), **Vault** with the active vault name pill (`Vault`, `Editor`, `Notes & Files`, `File Tree`, `Trash`, `Backup`, `Maintenance`), and **Access** (`Account & Security`). Moved **Default view mode** into **Appearance** so **Editor** is purely vault-synced, kept **Display name** under **Account & Security**, and made the footer reset button scope-aware (**Reset device defaults** / **Reset vault defaults**) with inline confirmation.
+- **Graph View & Calendar Tabs:** Graph View and Calendar now open as first-class tabs alongside your notes, supporting drag-to-reorder, middle-click close, and a streamlined context menu.
+- **Graph View Controls & Timelapse:** Replaced the crowded Graph toolbar with a collapsible Obsidian-style settings drawer featuring **Filters** (supports `path:`, `-path:"..."`, `tag:`, `-tag:`, tag picker, orphans, and hide daily notes), **Groups**, **Display** (directional arrows, text fade threshold, node size, link thickness), and live **Forces** sliders. Added **Animate** timelapse playback based on note modified dates, search focus-to-node, and `Ctrl`/`Cmd`-click to open nodes in a background tab.
+- **Local Graph Panel:** Added a collapsible **Local Graph** mini-pane docked at the bottom of the right Inspector sidebar with depth (`1` to `3`), incoming/outgoing link toggles, hover tooltips, click-to-open navigation, and an **Open full graph** shortcut.
+- **Inline Properties Editor:** Added an Obsidian-style inline **Properties** editor at the top of Preview and Split views with property type icons, clickable URL links, pill tag chips, hover delete buttons, and a `+ Add property` footer (unknown YAML keys stay untouched).
+- **Editing Comfort:** Added a callout picker (8 types plus static/open/closed fold state) with collapsible callouts in Preview, Markdown footnotes with `↩` back-link jumps, same-note `[[#Heading]]` and `#heading` scrolling, a **Format Markdown** command in the Quick Switcher (`Ctrl+K`), and opt-in **Outline drag-to-reorder** under **Settings > Editor**.
+- **Duplicate Note:** Added a **Duplicate** action to the sidebar note context menu to quickly create a numbered sibling copy and open it.
+
+### Improvements
+- **Table Editor Polish:** Replaced the 15-button floating text toolbar in Live Preview with a grouped SVG icon toolbar featuring dividers and dynamic disabled states, fixed wrapped header sort icons so they sit inline, applied column alignment visually inside Live Preview, calmed cell focus styling, and fixed column sort indicator and toggle rebuilds.
+- **Translation Cleanup:** Removed 30 unused translation keys across English and Greek locales while maintaining 100% key parity.
 
 ## [0.4.4] - 2027-01-01
 
