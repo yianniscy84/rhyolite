@@ -524,6 +524,17 @@
   "preview": {
     "backToReference": "Back to reference"
   },
+  "localGraph": {
+    "title": "Local graph",
+    "toggle": "Toggle local graph",
+    "settings": "Local graph settings",
+    "depth": "Depth",
+    "incoming": "Incoming links",
+    "outgoing": "Outgoing links",
+    "openFullGraph": "Open full graph",
+    "selectNote": "Select a note to see its local connections.",
+    "noLinks": "No linked notes yet."
+  },
   "tableEditor": {
     "label": "Table",
     "addRowAbove": "Add row above",
