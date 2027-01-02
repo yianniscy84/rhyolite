@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Eye, FileText, Layers, Monitor, Moon, Palette, RotateCcw, Sun, SunMoon } from 'lucide-react';
+import { Check, Layers, Monitor, Moon, Palette, RotateCcw, Sun, SunMoon } from 'lucide-react';
 import {
   THEME_PALETTES,
   THEME_SURFACES,
@@ -11,7 +11,6 @@ import {
 import {
   DEFAULT_CUSTOM_ACCENT_COLOR,
   DEFAULT_CUSTOM_SURFACE_COLOR,
-  deriveAccentVars,
   deriveSurfaceVars,
   isValidHex,
 } from '../../utils/themeColors';
@@ -66,29 +65,6 @@ export function AppearanceTab({ settings, onUpdate }: AppearanceTabProps) {
   };
 
   const customSurfacePreview = deriveSurfaceVars(settings.customSurfaceColor);
-  const activeSurfacePreview =
-    settings.surface === 'custom'
-      ? {
-          base: customSurfacePreview['--bg-base'],
-          sidebar: customSurfacePreview['--bg-sidebar'],
-          border: customSurfacePreview['--border'],
-          text: customSurfacePreview['--text-primary'],
-          muted: customSurfacePreview['--text-muted'],
-        }
-      : (() => {
-          const found =
-            THEME_SURFACES.find((s) => s.id === settings.surface) ?? THEME_SURFACES[0];
-          const colors = isDark ? found.dark : found.light;
-          return {
-            base: colors.base,
-            sidebar: colors.sidebar,
-            border: colors.border,
-            text: colors.line,
-            muted: colors.muted,
-          };
-        })();
-
-  const activeAccentVars = deriveAccentVars(currentAccent, isDark);
 
   return (
     <div className="min-w-0 space-y-4">
@@ -342,86 +318,6 @@ export function AppearanceTab({ settings, onUpdate }: AppearanceTabProps) {
             </button>
           </div>
         )}
-      </SettingsSection>
-
-      <SettingsSection title={t('settings.appearance.preview')} Icon={Eye}>
-        <div
-          className="flex min-h-[124px] overflow-hidden rounded-xl border"
-          style={{
-            background: activeSurfacePreview.base,
-            borderColor: activeSurfacePreview.border,
-          }}
-        >
-          <div
-            className="flex w-36 shrink-0 flex-col gap-1 border-r p-2.5"
-            style={{
-              background: activeSurfacePreview.sidebar,
-              borderColor: activeSurfacePreview.border,
-            }}
-          >
-            <div
-              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium"
-              style={{
-                background: activeAccentVars['--bg-active'],
-                color: currentAccent,
-              }}
-            >
-              <FileText size={11} />
-              <span className="truncate">{t('settings.appearance.previewNoteTitle')}</span>
-            </div>
-            <div
-              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px]"
-              style={{ color: activeSurfacePreview.muted }}
-            >
-              <FileText size={11} />
-              <span className="truncate">Ideas</span>
-            </div>
-            <div
-              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px]"
-              style={{ color: activeSurfacePreview.muted }}
-            >
-              <FileText size={11} />
-              <span className="truncate">Tasks</span>
-            </div>
-          </div>
-
-          <div className="flex flex-1 flex-col justify-between gap-2.5 p-3.5">
-            <div className="space-y-1.5">
-              <div
-                className="text-sm font-semibold"
-                style={{ color: activeSurfacePreview.text }}
-              >
-                {t('settings.appearance.previewNoteTitle')}
-              </div>
-              <p
-                className="text-xs leading-relaxed"
-                style={{ color: activeSurfacePreview.muted }}
-              >
-                {t('settings.appearance.previewNoteBody')}{' '}
-                <span className="font-medium underline" style={{ color: currentAccent }}>
-                  [[Workspace]]
-                </span>
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span
-                className="inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium"
-                style={{
-                  background: activeAccentVars['--bg-active'],
-                  color: currentAccent,
-                }}
-              >
-                #theme
-              </span>
-              <span
-                className="ml-auto inline-flex items-center rounded-md px-2.5 py-1 text-[11px] font-semibold text-white"
-                style={{ background: currentAccent }}
-              >
-                {t('settings.appearance.previewButton')}
-              </span>
-            </div>
-          </div>
-        </div>
       </SettingsSection>
     </div>
   );
