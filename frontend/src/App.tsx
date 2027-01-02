@@ -4,15 +4,11 @@ import {
   CheckSquare,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Columns2,
   Eye,
   FolderOpen,
   Hash,
   Copy,
-  LogOut,
-  Monitor,
-  Moon,
   MoreHorizontal,
   Network,
   PanelLeft,
@@ -20,12 +16,8 @@ import {
   PenLine,
   Pin,
   PinOff,
-  RefreshCw,
-  RotateCcw,
   Search,
-  Settings,
-  Sun,
-  X,
+  Zap,
 } from 'lucide-react';
 import { ConflictError, api, setUnauthorizedHandler } from './api';
 import { AppModal, type ModalState } from './components/AppModal';
@@ -51,20 +43,20 @@ import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
 import { SidebarCreateTiles } from './components/SidebarCreateTiles';
 import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { MoveToModal } from './components/MoveToModal';
+import { TemplatePickerModal } from './components/TemplatePickerModal';
+import { maybeCompressImage } from './utils/imageCompress';
+import { QuickCaptureModal } from './components/QuickCaptureModal';
+import { TagRenameModal } from './components/TagRenameModal';
+import { GlobalReplaceModal } from './components/GlobalReplaceModal';
 import { OpenFolderModal } from './components/OpenFolderModal';
-import { TreeContextMenu, type ContextMenuItem } from './components/TreeContextMenu';
-import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
-import { formatClockTime } from './utils/time';
 import { renameDefaultName, resolveRenamePath } from './utils/renamePath';
 import { clearRecentNotes, loadRecentNotes, recordRecentNote } from './utils/recentNotes';
 import {
-  TAB_DRAG_TYPE,
   closeOtherTabs,
   closeTabsToRight,
   pushClosedTab,
   pushClosedTabs,
-  reorderTabs,
 } from './utils/tabOrder';
 import { importKind } from './utils/externalImport';
 import {
@@ -116,51 +108,22 @@ import {
   splitSettings,
   type RhyoliteSettings,
 } from './utils/settings';
-
-type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
-
-const LS_LEFT_WIDTH = 'rhyolite_left_width';
-const LS_RIGHT_WIDTH = 'rhyolite_right_width';
-const LS_PINNED_NOTES = 'rhyolite_pinned_notes';
-
-/** Drop paths already covered by a selected ancestor folder. */
-function normalizeSources(paths: string[]): string[] {
-  const set = new Set(paths);
-  return paths.filter((p) => {
-    let cur = p;
-    while (cur.includes('/')) {
-      cur = cur.slice(0, cur.lastIndexOf('/'));
-      if (set.has(cur)) return false;
-    }
-    return true;
-  });
-}
-
-function loadStoredList(key: string): string[] {
-  try {
-    const raw = localStorage.getItem(key);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function loadStoredWidth(key: string, fallback: number, min: number, max: number): number {
-  try {
-    const n = Number(localStorage.getItem(key));
-    if (Number.isFinite(n) && n >= min && n <= max) return Math.round(n);
-  } catch {
-    // ignore
-  }
-  return fallback;
-}
-
-const LS_LAST_NOTE = 'rhyolite_last_note';
-
-function lastNoteKey(vaultName: string): string {
-  return vaultName ? `${LS_LAST_NOTE}:${vaultName}` : LS_LAST_NOTE;
-}
+import { applyCustomThemeVars } from './utils/themeColors';
+import {
+  LS_LEFT_WIDTH,
+  LS_PINNED_NOTES,
+  LS_RIGHT_WIDTH,
+  lastNoteKey,
+  loadStoredList,
+  loadStoredWidth,
+  normalizeSources,
+  type SaveState,
+} from './utils/appStorage';
+import { ImportProgressToast } from './components/ImportProgressToast';
+import { OpenTabsBar } from './components/OpenTabsBar';
+import { StatusBar } from './components/StatusBar';
+import { TabContextMenu } from './components/TabContextMenu';
+import { UserMenuFooter } from './components/UserMenuFooter';
 
 export default function App() {
   const { t } = useTranslation();
@@ -186,8 +149,6 @@ export default function App() {
     loadStoredWidth(LS_RIGHT_WIDTH, DEFAULT_SETTINGS.rightWidth, 220, 460),
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<'maintenance' | undefined>(undefined);
-  const [vaultHealth, setVaultHealth] = useState<{ broken: number; orphans: number } | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [modal, setModal] = useState<ModalState | null>(null);
   const [openFolderModal, setOpenFolderModal] = useState(false);
@@ -217,7 +178,14 @@ export default function App() {
   const [revealFolder, setRevealFolder] = useState<{ path: string; seq: number } | null>(null);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchCaseSensitive, setSearchCaseSensitive] = useState(false);
+  const [searchWholeWord, setSearchWholeWord] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [renameTagTarget, setRenameTagTarget] = useState<string | null>(null);
+  const [globalReplaceOpen, setGlobalReplaceOpen] = useState(false);
+  const [editorInsertRequest, setEditorInsertRequest] = useState<{ text: string; seq: number } | null>(null);
   const [tasksList, setTasksList] = useState<TaskItem[]>([]);
   const [showCompletedTasks, setShowCompletedTasks] = useState(false);
   const [taskFilter, setTaskFilter] = useState('');
@@ -333,7 +301,9 @@ export default function App() {
       const next = resolveTheme(settings.theme);
       setResolvedTheme(next);
       document.documentElement.classList.toggle('dark', next === 'dark');
+      document.documentElement.dataset.surface = settings.surface;
       document.documentElement.dataset.palette = settings.palette;
+      applyCustomThemeVars(settings, next);
     };
     apply();
     cacheSettings(settings);
@@ -527,6 +497,7 @@ export default function App() {
     if (vaultName) params.set('vault', vaultName);
     if (notePath) params.set('note', notePath);
     else params.delete('note');
+    params.delete('view');
     const nextUrl = `${window.location.pathname}?${params.toString()}`;
     if (replace) window.history.replaceState(null, '', nextUrl);
     else window.history.pushState(null, '', nextUrl);
@@ -865,6 +836,14 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const urlVault = params.get('vault');
     const urlNote = params.get('note');
+    const urlView = params.get('view');
+    if (urlView === 'graph') {
+      setShowGraph(true);
+      setShowCalendar(false);
+    } else if (urlView === 'calendar') {
+      setShowCalendar(true);
+      setShowGraph(false);
+    }
 
     void (async () => {
       if (urlVault) {
@@ -911,40 +890,57 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, authenticated]);
 
+  // Keep URL ?view=calendar|graph in sync when switching between Note, Calendar, and Graph
+  const isPopStateRef = useRef(false);
+  useEffect(() => {
+    if (!authenticated) return;
+    const params = new URLSearchParams(window.location.search);
+    const desired = showGraph ? 'graph' : showCalendar ? 'calendar' : null;
+    const current = params.get('view');
+    if (current === desired) {
+      isPopStateRef.current = false;
+      return;
+    }
+    if (desired) {
+      params.delete('note');
+      params.set('view', desired);
+    } else {
+      params.delete('view');
+    }
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (isPopStateRef.current) {
+      isPopStateRef.current = false;
+      return;
+    }
+    window.history.replaceState(null, '', nextUrl);
+  }, [authenticated, showCalendar, showGraph]);
+
   // Browser Back/Forward support
   useEffect(() => {
     if (!authenticated) return;
     const onPopState = () => {
       const params = new URLSearchParams(window.location.search);
+      const viewParam = params.get('view');
       const noteParam = params.get('note');
-      if (noteParam && noteParam !== latestPathRef.current) {
-        void openNote(noteParam, false);
+      isPopStateRef.current = true;
+      if (viewParam === 'graph') {
+        setShowGraph(true);
+        setShowCalendar(false);
+      } else if (viewParam === 'calendar') {
+        setShowCalendar(true);
+        setShowGraph(false);
+      } else {
+        setShowGraph(false);
+        setShowCalendar(false);
+        if (noteParam && noteParam !== latestPathRef.current) {
+          void openNote(noteParam, false);
+        }
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, [authenticated, openNote]);
-
-  // Load vault health counts for the status bar when a vault is opened
-  useEffect(() => {
-    if (!authenticated || !activeVault) return;
-    let active = true;
-    api
-      .checkVaultConsistency()
-      .then((report) => {
-        if (!active) return;
-        setVaultHealth({
-          broken: report.broken_links_count,
-          orphans: report.orphaned_notes_count,
-        });
-      })
-      .catch(() => {
-        if (active) setVaultHealth(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [authenticated, activeVault, notes.length]);
 
   // Load tasks when Tasks tab is opened
   useEffect(() => {
@@ -984,6 +980,27 @@ export default function App() {
       } else if (!typing && e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         setShortcutHelpOpen((prev) => !prev);
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
+        if (readOnly) return;
+        e.preventDefault();
+        void handleCreateNote('');
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        void handleOpenDailyNote();
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        openGraphTab();
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
+        if (readOnly) return;
+        e.preventDefault();
+        setGlobalReplaceOpen(true);
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        setViewMode((prev) => (prev === 'preview' ? 'edit' : 'preview'));
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'c') {
+        if (readOnly) return;
+        e.preventDefault();
+        setQuickCaptureOpen((prev) => !prev);
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 't') {
         e.preventDefault();
         handleReopenClosedTab();
@@ -1031,12 +1048,15 @@ export default function App() {
     }
     const timer = window.setTimeout(() => {
       api
-        .search(q)
+        .search(q, {
+          caseSensitive: searchCaseSensitive,
+          wholeWord: searchWholeWord,
+        })
         .then((res) => setSearchResults(res.results))
         .catch(() => setSearchResults([]));
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [searchQuery, sidebarTab]);
+  }, [searchQuery, searchCaseSensitive, searchWholeWord, sidebarTab]);
 
   const handleDraftChange = useCallback(
     (next: string) => {
@@ -1130,6 +1150,9 @@ export default function App() {
         setSaveState('saved');
         setLastSavedAt(created.mtime ? created.mtime * 1000 : null);
         setShowGraph(false);
+        setShowCalendar(false);
+        setOpenTabs((prev) => (prev.includes(created.path) ? prev : [...prev, created.path]));
+        syncUrl(activeVaultRef.current || activeVault, created.path);
         localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
         rememberRecentNote(created.path);
         if (window.innerWidth < 768) {
@@ -1139,7 +1162,7 @@ export default function App() {
         setStatusError(err instanceof Error ? err.message : t('errors.createNote'));
       }
     },
-    [refreshVault, rememberRecentNote],
+    [activeVault, refreshVault, rememberRecentNote, syncUrl],
   );
 
   const handleCreateNote = useCallback(
@@ -1470,6 +1493,8 @@ export default function App() {
       setLastSavedAt(created.mtime ? created.mtime * 1000 : null);
       setShowGraph(false);
       setShowCalendar(false);
+      setOpenTabs((prev) => (prev.includes(created.path) ? prev : [...prev, created.path]));
+      syncUrl(activeVaultRef.current || activeVault, created.path);
       localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
       rememberRecentNote(created.path);
     } catch (err) {
@@ -1484,6 +1509,7 @@ export default function App() {
     settings.dailyFolder,
     settings.dailyTemplate,
     rememberRecentNote,
+    syncUrl,
     t,
   ]);
 
@@ -1516,6 +1542,9 @@ export default function App() {
               setSaveState('saved');
               setLastSavedAt(created.mtime ? created.mtime * 1000 : null);
               setShowGraph(false);
+              setShowCalendar(false);
+              setOpenTabs((prev) => (prev.includes(created.path) ? prev : [...prev, created.path]));
+              syncUrl(activeVaultRef.current || activeVault, created.path);
               localStorage.setItem(lastNoteKey(activeVaultRef.current || activeVault), created.path);
               rememberRecentNote(created.path);
               if (window.innerWidth < 768) {
@@ -1530,7 +1559,7 @@ export default function App() {
         },
       });
     },
-    [refreshVault, rememberRecentNote, t],
+    [activeVault, refreshVault, rememberRecentNote, syncUrl, t],
   );
 
   const toggleAllFolders = useCallback(() => {
@@ -1545,7 +1574,8 @@ export default function App() {
   const handleUploadFile = useCallback(
     async (file: File): Promise<string | null> => {
       try {
-        const res = await api.uploadAttachment(file, settings.attachmentsFolder);
+        const prepared = await maybeCompressImage(file, settings.compressPastedImages);
+        const res = await api.uploadAttachment(prepared, settings.attachmentsFolder);
         notify(t('notices.uploaded', { filename: res.filename }));
         return res.path;
       } catch (err) {
@@ -1553,7 +1583,7 @@ export default function App() {
         return null;
       }
     },
-    [notify, settings.attachmentsFolder, t],
+    [notify, settings.attachmentsFolder, settings.compressPastedImages, t],
   );
 
   const handleDelete = useCallback(
@@ -2093,30 +2123,43 @@ export default function App() {
   const handleReindex = useCallback(async () => {
     setReindexing(true);
     try {
-      await api.reindex();
+      const res = await api.reindex();
       await refreshVault(true);
       if (activeNote) {
         const refreshed = await api.getNote(activeNote.path);
         setActiveNote(refreshed);
       }
+      notify(t('notices.reindexed', { count: res.note_count }));
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : t('errors.reindexVault'));
     } finally {
       setReindexing(false);
     }
-  }, [activeNote, refreshVault]);
+  }, [activeNote, notify, refreshVault, t]);
+
+  const syncViewUrl = useCallback((view: 'calendar' | 'graph') => {
+    const params = new URLSearchParams(window.location.search);
+    const v = activeVaultRef.current;
+    if (v) params.set('vault', v);
+    params.delete('note');
+    params.set('view', view);
+    const nextUrl = `${window.location.pathname}?${params.toString()}`;
+    window.history.pushState(null, '', nextUrl);
+  }, []);
 
   const openGraphTab = useCallback(() => {
     setOpenTabs((prev) => (prev.includes(GRAPH_TAB_ID) ? prev : [...prev, GRAPH_TAB_ID]));
     setShowCalendar(false);
     setShowGraph(true);
-  }, []);
+    syncViewUrl('graph');
+  }, [syncViewUrl]);
 
   const openCalendarTab = useCallback(() => {
     setOpenTabs((prev) => (prev.includes(CALENDAR_TAB_ID) ? prev : [...prev, CALENDAR_TAB_ID]));
     setShowGraph(false);
     setShowCalendar(true);
-  }, []);
+    syncViewUrl('calendar');
+  }, [syncViewUrl]);
 
   const activateTab = useCallback(
     (tabPath: string) => {
@@ -2490,7 +2533,17 @@ export default function App() {
             className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-4"
             style={{ borderColor: 'var(--border)' }}
           >
-            <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setShowGraph(false);
+                setShowCalendar(false);
+                setActiveNote(null);
+                window.history.pushState(null, '', window.location.pathname);
+              }}
+              className="flex cursor-pointer items-center gap-2.5 rounded-md text-left transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              title="Home"
+            >
               <img src="/favicon.svg" alt="Rhyolite" className="h-6 w-6 shrink-0" />
               <span className="text-[17px] font-bold tracking-tight">Rhyolite</span>
               <span
@@ -2499,7 +2552,7 @@ export default function App() {
               >
                 v{APP_VERSION}
               </span>
-            </div>
+            </button>
           </div>
 
           {/* Large Inspector-style navigation tabs */}
@@ -2685,7 +2738,39 @@ export default function App() {
                 query={searchQuery}
                 results={searchResults}
                 activeIndex={searchActiveIdx}
+                caseSensitive={searchCaseSensitive}
+                wholeWord={searchWholeWord}
+                savedSearches={settings.savedSearches}
+                readOnly={readOnly}
                 onQueryChange={setSearchQuery}
+                onCaseSensitiveChange={setSearchCaseSensitive}
+                onWholeWordChange={setSearchWholeWord}
+                onSaveSearch={(name) => {
+                  const id = `ss_${Date.now().toString(36)}`;
+                  const next = [
+                    ...settings.savedSearches,
+                    {
+                      id,
+                      name,
+                      query: searchQuery.trim(),
+                      ...(searchCaseSensitive ? { caseSensitive: true } : {}),
+                      ...(searchWholeWord ? { wholeWord: true } : {}),
+                    },
+                  ];
+                  updateSettings({ savedSearches: next });
+                }}
+                onDeleteSavedSearch={(id) => {
+                  updateSettings({
+                    savedSearches: settings.savedSearches.filter((s) => s.id !== id),
+                  });
+                }}
+                onApplySavedSearch={(item) => {
+                  setSearchQuery(item.query);
+                  setSearchCaseSensitive(Boolean(item.caseSensitive));
+                  setSearchWholeWord(Boolean(item.wholeWord));
+                  setSearchActiveIdx(0);
+                }}
+                onOpenReplace={() => setGlobalReplaceOpen(true)}
                 onClear={() => {
                   setSearchQuery('');
                   setSearchResults([]);
@@ -2714,175 +2799,40 @@ export default function App() {
                 tags={tags}
                 selectedTag={selectedTag}
                 activeTagObj={activeTagObj ?? null}
+                readOnly={readOnly}
                 onSelectTag={setSelectedTag}
+                onRenameTag={(tag) => setRenameTagTarget(tag)}
                 onSelectNote={(p) => void openNote(p)}
               />
             )}
           </div>
 
           {/* Vault switcher + Securo-style upward user menu */}
-          <div
-            ref={userMenuRef}
-            className="relative shrink-0 border-t"
-            style={{ borderColor: 'var(--border)' }}
-          >
-            <VaultSwitcher
-              activeVault={activeVault}
-              vaults={vaults}
-              multiVault={multiVault}
-              readOnly={readOnly}
-              onSelect={(name) => void handleSelectVault(name)}
-              onCreate={handleCreateVault}
-              onRename={handleRenameVault}
-              onClose={handleCloseVault}
-              onOpenFolder={() => setOpenFolderModal(true)}
-              onDelete={handleDeleteVault}
-              dropUp
-            />
-
-            {userMenuOpen && (
-              <div
-                className="absolute bottom-[56px] left-2.5 right-2.5 z-50 overflow-hidden rounded-xl border p-1.5 text-xs"
-                style={{
-                  background: 'var(--bg-sidebar)',
-                  borderColor: 'var(--border)',
-                  boxShadow: 'var(--shadow-modal)',
-                }}
-              >
-                <div
-                  className="mb-1 border-b px-2.5 py-2"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                >
-                  <div className="truncate font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {settings.displayName.trim() || authUser || t('app.localVault')}
-                  </div>
-                  <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    {readOnly
-                      ? t('settings.vault.readOnlyMode')
-                      : t('settings.vault.notesIndexed', { count: notes.length })}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    setSettingsOpen(true);
-                  }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <span className="flex items-center gap-2">
-                    <Settings size={14} style={{ color: 'var(--text-muted)' }} />
-                    {t('app.settings')}
-                  </span>
-                  <kbd
-                    className="rounded border px-1 py-0.5 text-[10px]"
-                    style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-                  >
-                    Ctrl+,
-                  </kbd>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => updateSettings({ theme: nextThemePref(settings.theme) })}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <span className="flex items-center gap-2">
-                    {settings.theme === 'dark' ? (
-                      <Moon size={14} style={{ color: 'var(--text-muted)' }} />
-                    ) : settings.theme === 'light' ? (
-                      <Sun size={14} style={{ color: 'var(--text-muted)' }} />
-                    ) : (
-                      <Monitor size={14} style={{ color: 'var(--text-muted)' }} />
-                    )}
-                    {t('app.theme')}
-                  </span>
-                  <span className="text-[11px] capitalize" style={{ color: 'var(--text-muted)' }}>
-                    {settings.theme}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    void handleReindex();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <RefreshCw
-                    size={14}
-                    className={reindexing ? 'animate-spin' : ''}
-                    style={{ color: 'var(--text-muted)' }}
-                  />
-                  {t('app.reindexVault')}
-                </button>
-
-                {authEnabled && (
-                  <>
-                    <div
-                      className="my-1 border-t"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserMenuOpen(false);
-                        void handleLogout();
-                      }}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                      style={{ color: 'var(--danger)' }}
-                    >
-                      <LogOut size={14} />
-                      {t('app.signOut')}
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setUserMenuOpen((v) => !v)}
-              className="flex w-full items-center justify-between gap-2 border-t px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ borderColor: 'var(--border-subtle)' }}
-              aria-expanded={userMenuOpen}
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <div
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
-                  style={{
-                    background: 'var(--accent-surface)',
-                    color: 'var(--accent-fg)',
-                  }}
-                >
-                  {(settings.displayName.trim() || authUser || 'R').charAt(0).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <div
-                    className="truncate text-xs font-medium"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    {settings.displayName.trim() || authUser || t('app.localVault')}
-                  </div>
-                  <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    {readOnly
-                      ? t('app.readOnly')
-                      : t('app.notesCount', { count: notes.length })}
-                  </div>
-                </div>
-              </div>
-              <ChevronUp
-                size={14}
-                className={`shrink-0 transition-transform ${userMenuOpen ? 'rotate-180' : ''}`}
-                style={{ color: 'var(--text-muted)' }}
-              />
-            </button>
-          </div>
+          <UserMenuFooter
+            userMenuRef={userMenuRef}
+            userMenuOpen={userMenuOpen}
+            setUserMenuOpen={setUserMenuOpen}
+            activeVault={activeVault}
+            vaults={vaults}
+            multiVault={multiVault}
+            readOnly={readOnly}
+            displayName={settings.displayName}
+            authUser={authUser}
+            authEnabled={authEnabled}
+            noteCount={notes.length}
+            theme={settings.theme}
+            reindexing={reindexing}
+            onSelectVault={(name) => void handleSelectVault(name)}
+            onCreateVault={handleCreateVault}
+            onRenameVault={handleRenameVault}
+            onCloseVault={handleCloseVault}
+            onOpenFolder={() => setOpenFolderModal(true)}
+            onDeleteVault={handleDeleteVault}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onCycleTheme={() => updateSettings({ theme: nextThemePref(settings.theme) })}
+            onReindex={() => void handleReindex()}
+            onLogout={() => void handleLogout()}
+          />
           </aside>
         </>
       )}
@@ -3081,6 +3031,19 @@ export default function App() {
               })}
             </div>
 
+            {!readOnly && (
+              <button
+                type="button"
+                title={t('quickCapture.buttonTitle')}
+                aria-label={t('quickCapture.buttonTitle')}
+                onClick={() => setQuickCaptureOpen(true)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <Zap size={14} />
+              </button>
+            )}
+
             {activeNote && !showGraph && !showCalendar && (
               <div ref={noteMenuRef} className="relative">
                 <button
@@ -3252,99 +3215,17 @@ export default function App() {
         )}
 
         {/* Open Tabs (Notes, Graph View, Calendar) */}
-        {openTabs.length > 0 && (
-          <div
-            className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-2 py-1"
-            style={{
-              background: 'var(--bg-base)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            {openTabs.map((tabPath) => {
-              const graphTab = isGraphTab(tabPath);
-              const calendarTab = isCalendarTab(tabPath);
-              const title = graphTab
-                ? t('header.graphView')
-                : calendarTab
-                  ? t('header.calendar')
-                  : (tabPath.split('/').pop()?.replace(/\.md$/i, '') ?? tabPath);
-              const isActive = graphTab
-                ? showGraph
-                : calendarTab
-                  ? showCalendar
-                  : !showGraph && !showCalendar && activeNote?.path === tabPath;
-              const isUnsaved =
-                !graphTab && !calendarTab && isActive && (saveState === 'dirty' || saveState === 'saving');
-              return (
-                <div
-                  key={tabPath}
-                  draggable
-                  title={t('app.tabDragHint')}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData(TAB_DRAG_TYPE, tabPath);
-                    e.dataTransfer.effectAllowed = 'move';
-                  }}
-                  onDragOver={(e) => {
-                    if (Array.from(e.dataTransfer.types ?? []).includes(TAB_DRAG_TYPE)) {
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = 'move';
-                    }
-                  }}
-                  onDrop={(e) => {
-                    const dragged = e.dataTransfer.getData(TAB_DRAG_TYPE);
-                    if (!dragged) return;
-                    e.preventDefault();
-                    setOpenTabs((prev) => reorderTabs(prev, dragged, tabPath));
-                  }}
-                  data-tab-path={tabPath}
-                  data-unsaved={isUnsaved ? 'true' : undefined}
-                  onMouseDown={(e) => {
-                    if (e.button === 1) {
-                      e.preventDefault();
-                      handleCloseTab(tabPath);
-                    }
-                  }}
-                  onClick={() => activateTab(tabPath)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setTabMenu({ x: e.clientX, y: e.clientY, path: tabPath });
-                  }}
-                  className="group flex max-w-[180px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] transition-colors"
-                  style={{
-                    background: isActive ? 'var(--bg-sidebar)' : 'transparent',
-                    borderColor: isActive ? 'var(--border)' : 'transparent',
-                    color: isActive ? 'var(--text-primary)' : 'var(--text-muted)',
-                  }}
-                >
-                  {graphTab && <Network size={11} className="shrink-0" style={{ color: isActive ? 'var(--accent)' : undefined }} />}
-                  {calendarTab && <CalendarDays size={11} className="shrink-0" style={{ color: isActive ? 'var(--accent)' : undefined }} />}
-                  {isUnsaved && (
-                    <span
-                      data-testid="tab-unsaved-dot"
-                      title={t('header.unsaved')}
-                      aria-label={t('header.unsaved')}
-                      className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={{ background: 'var(--accent)' }}
-                    />
-                  )}
-                  <span className={`truncate ${isActive ? 'font-medium' : ''}`}>{title}</span>
-                  <button
-                    type="button"
-                    aria-label={t('app.closeTabAria', { title })}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleCloseTab(tabPath);
-                    }}
-                    className="rounded p-0.5 opacity-60 hover:bg-[var(--bg-hover)] hover:opacity-100"
-                  >
-                    <X size={11} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <OpenTabsBar
+          openTabs={openTabs}
+          activeNotePath={activeNote?.path ?? null}
+          showGraph={showGraph}
+          showCalendar={showCalendar}
+          saveState={saveState}
+          onReorderTabs={setOpenTabs}
+          onActivateTab={activateTab}
+          onCloseTab={handleCloseTab}
+          onContextMenu={setTabMenu}
+        />
 
         {/* Workspace content */}
         <div className="min-h-0 flex-1 overflow-hidden">
@@ -3417,6 +3298,7 @@ export default function App() {
               livePreview={settings.livePreview}
               spellcheck={settings.spellcheck}
               lineNumbers={settings.lineNumbers}
+              typewriterMode={settings.typewriterMode}
               tabSize={settings.tabSize}
               availableImages={availableImages}
               onToggleLivePreview={() => updateSettings({ livePreview: !settings.livePreview })}
@@ -3425,6 +3307,9 @@ export default function App() {
               onUploadFile={handleUploadFile}
               onOpenWikilink={(t) => void handleOpenWikilink(t)}
               onCursorChange={(line, col) => setCursorPos({ line, col })}
+              onOpenTemplatePicker={() => setTemplatePickerOpen(true)}
+              insertRequest={editorInsertRequest}
+              onInsertHandled={() => setEditorInsertRequest(null)}
             />
           ) : viewMode === 'preview' ? (
             <MarkdownPreview
@@ -3456,6 +3341,7 @@ export default function App() {
                   livePreview={settings.livePreview}
                   spellcheck={settings.spellcheck}
                   lineNumbers={settings.lineNumbers}
+                  typewriterMode={settings.typewriterMode}
                   tabSize={settings.tabSize}
                   availableImages={availableImages}
                   onToggleLivePreview={() => updateSettings({ livePreview: !settings.livePreview })}
@@ -3466,6 +3352,9 @@ export default function App() {
                   scrollContainerRef={editorScrollRef}
                   onScrollRatio={handleEditorScrollRatio}
                   onCursorChange={(line, col) => setCursorPos({ line, col })}
+                  onOpenTemplatePicker={() => setTemplatePickerOpen(true)}
+                  insertRequest={editorInsertRequest}
+                  onInsertHandled={() => setEditorInsertRequest(null)}
                 />
               </div>
               <div className="min-h-0">
@@ -3493,60 +3382,14 @@ export default function App() {
 
         {/* Quiet status bar */}
         {settings.showStatusBar && !settingsOpen && !showGraph && !showCalendar && activeNote && (
-          <footer
-            className="flex h-7 shrink-0 items-center justify-between border-t px-4 text-[11px]"
-            style={{
-              background: 'var(--bg-sidebar)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-muted)',
-            }}
-          >
-            <div className="flex items-center gap-3">
-              <span>{t('app.words', { count: wordStats.words })}</span>
-              <span className="hidden sm:inline">
-                {t('app.chars', { count: wordStats.chars })}
-              </span>
-              {wordStats.mins > 0 && (
-                <span className="hidden sm:inline">
-                  {t('app.minRead', { count: wordStats.mins })}
-                </span>
-              )}
-              {lastSavedAt !== null && (
-                <span className="hidden sm:inline">
-                  {t('statusBar.savedAt', { time: formatClockTime(lastSavedAt) })}
-                </span>
-              )}
-              {vaultHealth && (
-                <button
-                  type="button"
-                  title={t('statusBar.openHealth')}
-                  data-testid="vault-health"
-                  onClick={() => {
-                    setSettingsInitialTab('maintenance');
-                    setSettingsOpen(true);
-                  }}
-                  className="hidden items-center gap-2 rounded px-1 py-0.5 transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] sm:inline-flex"
-                >
-                  <span
-                    style={{ color: vaultHealth.broken > 0 ? 'var(--warning)' : undefined }}
-                  >
-                    {t('statusBar.brokenLinks', { count: vaultHealth.broken })}
-                  </span>
-                  <span style={{ color: vaultHealth.orphans > 0 ? 'var(--warning)' : undefined }}>
-                    {t('statusBar.orphans', { count: vaultHealth.orphans })}
-                  </span>
-                </button>
-              )}
-            </div>
-            <div className="flex items-center gap-3">
-              {viewMode !== 'preview' && (
-                <span>
-                  {t('app.lineColumn', { line: cursorPos.line, col: cursorPos.col })}
-                </span>
-              )}
-              <span className="hidden md:inline">{t('app.focusHint')}</span>
-            </div>
-          </footer>
+          <StatusBar
+            words={wordStats.words}
+            chars={wordStats.chars}
+            mins={wordStats.mins}
+            lastSavedAt={lastSavedAt}
+            viewMode={viewMode}
+            cursorPos={cursorPos}
+          />
         )}
       </main>
 
@@ -3633,7 +3476,6 @@ export default function App() {
         <Suspense fallback={null}>
           <SettingsModal
             open={settingsOpen}
-            initialTab={settingsInitialTab}
             settings={settings}
             noteCount={notes.length}
             templates={templates}
@@ -3648,7 +3490,6 @@ export default function App() {
             reindexing={reindexing}
             onClose={() => {
               setSettingsOpen(false);
-              setSettingsInitialTab(undefined);
             }}
             onUpdate={updateSettings}
             onReset={resetSettings}
@@ -3656,27 +3497,22 @@ export default function App() {
             onSelectVault={(name) => void handleSelectVault(name)}
             onCreateVault={() => {
               setSettingsOpen(false);
-              setSettingsInitialTab(undefined);
               handleCreateVault();
             }}
             onRenameVault={(name) => {
               setSettingsOpen(false);
-              setSettingsInitialTab(undefined);
               handleRenameVault(name);
             }}
             onCloseVault={(name) => {
               setSettingsOpen(false);
-              setSettingsInitialTab(undefined);
               handleCloseVault(name);
             }}
             onOpenVaultFolder={() => {
               setSettingsOpen(false);
-              setSettingsInitialTab(undefined);
               setOpenFolderModal(true);
             }}
             onDeleteVault={(name) => {
               setSettingsOpen(false);
-              setSettingsInitialTab(undefined);
               handleDeleteVault(name);
             }}
             onOpenNote={(path) => void openNote(path)}
@@ -3693,137 +3529,133 @@ export default function App() {
       )}
 
       {importRows && (
-        <div
-          role="status"
-          data-testid="import-progress"
-          className="fixed bottom-4 right-4 z-50 w-72 rounded-xl border p-2.5 text-xs shadow-xl"
-          style={{
-            background: 'var(--bg-sidebar)',
-            borderColor: 'var(--border)',
-            boxShadow: 'var(--shadow-modal)',
-          }}
-        >
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {t('externalImport.title')}
-            </span>
-            <button
-              type="button"
-              aria-label={t('externalImport.dismiss')}
-              onClick={() => setImportRows(null)}
-              className="rounded p-0.5 transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <X size={12} />
-            </button>
-          </div>
-          <div className="space-y-1">
-            {importRows.map((row) => (
-              <div key={row.id} className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate" style={{ color: 'var(--text-secondary)' }}>
-                  {row.name}
-                </span>
-                <span
-                  className="shrink-0 text-[11px]"
-                  style={{
-                    color:
-                      row.status === 'done'
-                        ? 'var(--accent)'
-                        : row.status === 'uploading'
-                          ? 'var(--text-muted)'
-                          : 'var(--warning)',
-                  }}
-                >
-                  {t(`externalImport.${row.status === 'error' ? 'failed' : row.status}`)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ImportProgressToast rows={importRows} onDismiss={() => setImportRows(null)} />
       )}
 
       <ShortcutHelpModal open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} />
-      {tabMenu && (() => {
-        const idx = openTabs.indexOf(tabMenu.path);
-        const isPinned = pinnedNotes.includes(tabMenu.path);
-        const title = tabMenu.path.split('/').pop()?.replace(/\.md$/i, '') ?? tabMenu.path;
-        const folder = tabMenu.path.includes('/')
-          ? tabMenu.path.slice(0, tabMenu.path.lastIndexOf('/'))
-          : '';
-        const items: ContextMenuItem[] = [
-          {
-            key: 'close',
-            label: t('tabMenu.close'),
-            icon: <X size={13} />,
-            onSelect: () => handleCloseTab(tabMenu.path),
-          },
-        ];
-        if (openTabs.length > 1) {
-          items.push({
-            key: 'closeOthers',
-            label: t('tabMenu.closeOthers'),
-            onSelect: () => handleCloseOtherTabs(tabMenu.path),
-          });
-        }
-        if (idx !== -1 && idx < openTabs.length - 1) {
-          items.push({
-            key: 'closeRight',
-            label: t('tabMenu.closeRight'),
-            onSelect: () => handleCloseTabsToRight(tabMenu.path),
-          });
-        }
-        if (openTabs.length > 1) {
-          items.push({
-            key: 'closeAll',
-            label: t('tabMenu.closeAll'),
-            onSelect: () => handleCloseAllTabs(),
-          });
-        }
-        if (closedTabsRef.current.length > 0) {
-          items.push({
-            key: 'reopen',
-            label: t('tabMenu.reopen'),
-            icon: <RotateCcw size={13} />,
-            separatorBefore: true,
-            onSelect: () => handleReopenClosedTab(),
-          });
-        }
-        if (!isSpecialTab(tabMenu.path)) {
-          items.push({
-            key: 'pin',
-            label: isPinned ? t('tabMenu.unpin') : t('tabMenu.pin'),
-            icon: isPinned ? <PinOff size={13} /> : <Pin size={13} />,
-            separatorBefore: true,
-            onSelect: () => togglePinNote(tabMenu.path),
-          });
-          items.push({
-            key: 'reveal',
-            label: t('tabMenu.reveal'),
-            icon: <FolderOpen size={13} />,
-            onSelect: () => {
-              setSidebarTab('explorer');
-              setLeftOpen(true);
-              setRevealFolder((prev) => ({ path: folder, seq: (prev?.seq ?? 0) + 1 }));
-            },
-          });
-          items.push({
-            key: 'copyPath',
-            label: t('tabMenu.copyPath'),
-            icon: <Copy size={13} />,
-            onSelect: () =>
-              void copyToClipboard(tabMenu.path, 'notices.copiedPath', { path: tabMenu.path }),
-          });
-        }
-        return (
-          <TreeContextMenu
-            x={tabMenu.x}
-            y={tabMenu.y}
-            label={t('tabMenu.label', { title })}
-            items={items}
-            onClose={() => setTabMenu(null)}
-          />
-        );
-      })()}
+      {tabMenu && (
+        <TabContextMenu
+          menu={tabMenu}
+          openTabs={openTabs}
+          pinnedNotes={pinnedNotes}
+          hasClosedTabs={closedTabsRef.current.length > 0}
+          onCloseTab={handleCloseTab}
+          onCloseOthers={handleCloseOtherTabs}
+          onCloseRight={handleCloseTabsToRight}
+          onCloseAll={handleCloseAllTabs}
+          onReopenClosed={handleReopenClosedTab}
+          onTogglePin={togglePinNote}
+          onReveal={(folder) => {
+            setSidebarTab('explorer');
+            setLeftOpen(true);
+            setRevealFolder((prev) => ({ path: folder, seq: (prev?.seq ?? 0) + 1 }));
+          }}
+          onCopyPath={(path) => void copyToClipboard(path, 'notices.copiedPath', { path })}
+          onClose={() => setTabMenu(null)}
+        />
+      )}
+      <TagRenameModal
+        open={renameTagTarget !== null}
+        initialTag={renameTagTarget ?? ''}
+        onClose={() => setRenameTagTarget(null)}
+        onRenamed={async (_oldTag, newTag) => {
+          setSelectedTag(newTag);
+          await refreshVault();
+          if (activeNote) {
+            const refreshed = await api.getNote(activeNote.path);
+            setActiveNote(refreshed);
+            setDraft(refreshed.content);
+            latestMtimeRef.current = refreshed.mtime;
+          }
+        }}
+      />
+
+      <GlobalReplaceModal
+        open={globalReplaceOpen}
+        initialQuery={searchQuery}
+        onClose={() => setGlobalReplaceOpen(false)}
+        onApplied={async () => {
+          await refreshVault();
+          if (activeNote) {
+            const refreshed = await api.getNote(activeNote.path);
+            setActiveNote(refreshed);
+            setDraft(refreshed.content);
+            latestMtimeRef.current = refreshed.mtime;
+          }
+        }}
+      />
+
+      <QuickCaptureModal
+        open={quickCaptureOpen}
+        targetPath={(() => {
+          const custom = settings.quickCaptureTarget.trim();
+          if (custom) return custom.toLowerCase().endsWith('.md') ? custom : `${custom}.md`;
+          const now = new Date();
+          const yyyy = now.getFullYear();
+          const mm = String(now.getMonth() + 1).padStart(2, '0');
+          const dd = String(now.getDate()).padStart(2, '0');
+          const dateStr = `${yyyy}-${mm}-${dd}`;
+          const folder = settings.dailyFolder.trim().replace(/^\/+|\/+$/g, '') || 'Daily';
+          return settings.dailyDateFormat === 'YYYY/MM/YYYY-MM-DD'
+            ? `${folder}/${yyyy}/${mm}/${dateStr}.md`
+            : `${folder}/${dateStr}.md`;
+        })()}
+        onClose={() => setQuickCaptureOpen(false)}
+        onSubmit={async (text, options) => {
+          const now = new Date();
+          const yyyy = now.getFullYear();
+          const mm = String(now.getMonth() + 1).padStart(2, '0');
+          const dd = String(now.getDate()).padStart(2, '0');
+          const hh = String(now.getHours()).padStart(2, '0');
+          const min = String(now.getMinutes()).padStart(2, '0');
+          const dateStr = `${yyyy}-${mm}-${dd}`;
+          const custom = settings.quickCaptureTarget.trim();
+          const folder = settings.dailyFolder.trim().replace(/^\/+|\/+$/g, '') || 'Daily';
+          const targetPath = custom
+            ? custom.toLowerCase().endsWith('.md')
+              ? custom
+              : `${custom}.md`
+            : settings.dailyDateFormat === 'YYYY/MM/YYYY-MM-DD'
+              ? `${folder}/${yyyy}/${mm}/${dateStr}.md`
+              : `${folder}/${dateStr}.md`;
+          const prefix = options.asTask ? '- [ ] ' : '- ';
+          const stamp = options.addTimestamp ? `${hh}:${min} ` : '';
+          const entryLine = `${prefix}${stamp}${text}`;
+
+          if (activeNote && activeNote.path.toLowerCase() === targetPath.toLowerCase()) {
+            const base = draft.endsWith('\n') || !draft ? draft : `${draft}\n`;
+            const next = `${base}${entryLine}\n`;
+            setDraft(next);
+            await flushSave(activeNote.path, next, false, latestMtimeRef.current, activeVaultRef.current);
+          } else {
+            const exists = notes.some((n) => n.path.toLowerCase() === targetPath.toLowerCase());
+            if (exists) {
+              const detail = await api.getNote(targetPath);
+              const base = detail.content.endsWith('\n') || !detail.content ? detail.content : `${detail.content}\n`;
+              await api.saveNote(detail.path, `${base}${entryLine}\n`, detail.mtime);
+            } else {
+              const header = custom
+                ? `# ${targetPath.split('/').pop()?.replace(/\.md$/i, '') ?? 'Inbox'}\n\n`
+                : `---\ntags: [daily]\ndate: ${dateStr}\n---\n# ${dateStr}\n\n## Notes\n`;
+              await api.createNote(targetPath, `${header}${entryLine}\n`);
+            }
+            await refreshVault();
+          }
+          setStatusError(null);
+        }}
+      />
+
+      <TemplatePickerModal
+        open={templatePickerOpen}
+        templates={templates}
+        noteTitle={activeNote?.title ?? ''}
+        noteFolder={activeNote?.folder ?? ''}
+        onClose={() => setTemplatePickerOpen(false)}
+        onInsert={(rendered) => {
+          setEditorInsertRequest({ text: rendered, seq: Date.now() });
+        }}
+      />
+
       <MoveToModal
         open={movePicker !== null}
         sources={movePicker?.sources ?? []}

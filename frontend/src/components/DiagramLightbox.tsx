@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import DOMPurify from 'dompurify';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
@@ -95,6 +96,7 @@ function slugifyTitle(title: string): string {
 }
 
 export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
+  const { t } = useTranslation();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     pointerId: number;
@@ -341,8 +343,8 @@ export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
             disabled={scale <= MIN_SCALE}
             className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-40"
             style={{ color: 'var(--text-secondary)' }}
-            title="Zoom out (-)"
-            aria-label="Zoom out"
+            title={t('lightbox.zoomOutHint')}
+            aria-label={t('lightbox.zoomOut')}
           >
             <ZoomOut size={14} />
           </button>
@@ -352,8 +354,8 @@ export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
             onClick={fitToView}
             className="min-w-[46px] rounded-md px-1.5 py-1 text-center font-mono text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-primary)' }}
-            title="Fit to view (0)"
-            aria-label="Reset zoom to fit"
+            title={t('lightbox.fitToView')}
+            aria-label={t('lightbox.resetZoom')}
           >
             {zoomPercent}%
           </button>
@@ -364,8 +366,8 @@ export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
             disabled={scale >= MAX_SCALE}
             className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-40"
             style={{ color: 'var(--text-secondary)' }}
-            title="Zoom in (+)"
-            aria-label="Zoom in"
+            title={t('lightbox.zoomInHint')}
+            aria-label={t('lightbox.zoomIn')}
           >
             <ZoomIn size={14} />
           </button>
@@ -377,10 +379,10 @@ export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
             onClick={fitToView}
             className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-secondary)' }}
-            title="Fit to view (0)"
+            title={t('lightbox.fitToView')}
           >
             <Maximize2 size={13} />
-            <span className="hidden sm:inline">Fit</span>
+            <span className="hidden sm:inline">{t('lightbox.fit')}</span>
           </button>
 
           <button
@@ -388,7 +390,7 @@ export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
             onClick={resetToActualSize}
             className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-secondary)' }}
-            title="Actual size (100%)"
+            title={t('lightbox.actualSize')}
           >
             <RotateCcw size={13} />
             <span className="hidden sm:inline">100%</span>
@@ -405,10 +407,10 @@ export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
               color: showSource ? 'var(--accent-fg)' : 'var(--text-secondary)',
             }}
             aria-pressed={showSource}
-            title="Toggle Mermaid source"
+            title={t('lightbox.toggleSource')}
           >
             <Code2 size={13} />
-            <span className="hidden sm:inline">Source</span>
+            <span className="hidden sm:inline">{t('lightbox.source')}</span>
           </button>
 
           <button
@@ -416,7 +418,7 @@ export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
             onClick={handleDownloadSvg}
             className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-secondary)' }}
-            title="Download SVG"
+            title={t('lightbox.downloadSvg')}
           >
             <Download size={13} />
             <span className="hidden sm:inline">SVG</span>
@@ -427,8 +429,8 @@ export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
             onClick={onClose}
             className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-secondary)' }}
-            title="Close (Esc)"
-            aria-label="Close diagram preview"
+            title={t('lightbox.closeEsc')}
+            aria-label={t('lightbox.closeDiagram')}
           >
             <X size={15} />
           </button>
@@ -474,7 +476,7 @@ export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
               color: 'var(--text-muted)',
             }}
           >
-            Drag to pan · Scroll to zoom · Double-click to toggle zoom
+            {t('lightbox.panZoomHint')}
           </div>
         </div>
 
@@ -487,22 +489,22 @@ export function DiagramLightbox({ diagram, onClose }: DiagramLightboxProps) {
               borderColor: 'var(--border)',
               color: 'var(--text-primary)',
             }}
-            aria-label="Mermaid source"
+            aria-label={t('lightbox.mermaidSource')}
           >
             <div
               className="flex items-center justify-between border-b px-3 py-2 text-[11px] font-medium"
               style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
             >
-              <span>Mermaid source</span>
+              <span>{t('lightbox.mermaidSource')}</span>
               <button
                 type="button"
                 onClick={() => void handleCopySource()}
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-[var(--bg-hover)]"
                 style={{ color: copied ? 'var(--success)' : 'var(--text-secondary)' }}
-                title="Copy Mermaid source"
+                title={t('lightbox.copySource')}
               >
                 {copied ? <Check size={12} /> : <Copy size={12} />}
-                <span>{copied ? 'Copied' : 'Copy'}</span>
+                <span>{copied ? t('lightbox.copied') : t('lightbox.copy')}</span>
               </button>
             </div>
             <pre

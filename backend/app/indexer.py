@@ -3,172 +3,40 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 import threading
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-# Matches [[Target]], [[Target|Alias]], [[Target#Heading|Alias]]
-WIKILINK_RE = re.compile(r"(?<!!)\[\[([^\[\]\n]+)\]\]")
-# Matches ![[image.png]] or ![[image.png|400]]
-EMBED_RE = re.compile(r"!\[\[([^\[\]\n]+)\]\]")
-# Matches inline #tags (not inside URLs/headings)
-TAG_RE = re.compile(r"(?:^|[\s(])#([A-Za-z][A-Za-z0-9_/-]*)")
-# Fenced code blocks to strip before extracting links/tags
-FENCE_RE = re.compile(r"```[\s\S]*?```|~~~[\s\S]*?~~~")
-# Inline code spans to strip before extracting links/tags
-INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
-# YAML frontmatter at top of file
-FRONTMATTER_RE = re.compile(r"\A---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|\Z)")
-# Precompiled task and fence regexes for search/tasks aggregation
-TASK_LINE_RE = re.compile(r"^\s*[-*+]\s+\[([ xX])\]\s+(.+)$")
-TASK_ANY_RE = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s+", re.MULTILINE)
-FENCE_LINE_RE = re.compile(r"^\s*(```|~~~)")
-
-IGNORED_DIRS = {".obsidian", ".git", ".trash", ".rhyolite", "node_modules", "__pycache__"}
-SETTINGS_FILE_REL = ".rhyolite/settings.json"
-
-
-def normalize_ignored_patterns(raw: Any) -> list[str]:
-    """Normalize user-configured ignored folder names or relative paths."""
-    if not isinstance(raw, list):
-        return []
-    result: list[str] = []
-    seen: set[str] = set()
-    for item in raw:
-        if not isinstance(item, str):
-            continue
-        cleaned = normalize_rel(item.strip())
-        if not cleaned or len(cleaned) > 200:
-            continue
-        parts = [p for p in cleaned.split("/") if p]
-        if not parts or any(p in {".", ".."} for p in parts):
-            continue
-        normalized = "/".join(parts)
-        key = normalized.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        result.append(normalized)
-        if len(result) >= 100:
-            break
-    return result
-
-
-def load_vault_ignored_folders(vault_dir: Path) -> list[str]:
-    """Read ignoredFolders from vault_dir/.rhyolite/settings.json safely."""
-    path = vault_dir / SETTINGS_FILE_REL
-    if not path.is_file():
-        return []
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return normalize_ignored_patterns(data.get("ignoredFolders"))
-    except Exception:
-        pass
-    return []
-
-
-def load_vault_templates_folder(vault_dir: Path) -> str:
-    """Read templatesFolder from vault_dir/.rhyolite/settings.json safely."""
-    path = vault_dir / SETTINGS_FILE_REL
-    if not path.is_file():
-        return "Templates"
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            raw = data.get("templatesFolder")
-            if isinstance(raw, str) and raw.strip():
-                cleaned = normalize_rel(raw.strip())
-                if cleaned and ".." not in cleaned.split("/"):
-                    return cleaned
-    except Exception:
-        pass
-    return "Templates"
-
-
-def is_path_user_ignored(rel: Path, patterns: list[str]) -> bool:
-    """Return True if a relative folder or file path matches any ignoredFolders entry.
-
-    - Single folder name (no '/'): matches any directory segment at any depth (case-insensitive).
-    - Relative path (contains '/'): matches that path or any descendant (case-insensitive).
-    Note: callers may pass pre-lowercased patterns for hot loops.
-    """
-    if not patterns:
-        return False
-    parts_low = [p.lower() for p in rel.parts]
-    rel_low = "/".join(parts_low)
-    for pat in patterns:
-        pat_low = pat.lower() if any(c.isupper() for c in pat) else pat
-        if "/" in pat_low:
-            if rel_low == pat_low or rel_low.startswith(pat_low + "/"):
-                return True
-        else:
-            if pat_low in parts_low:
-                return True
-    return False
-IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif"}
-
-
-def normalize_rel(rel_path: str) -> str:
-    """Normalize relative vault path to forward slashes without leading slash."""
-    return rel_path.replace("\\", "/").strip("/")
-
-
-def strip_code(text: str) -> str:
-    """Remove fenced and inline code so links/tags inside code are ignored."""
-    text = FENCE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
-    text = INLINE_CODE_RE.sub(" ", text)
-    return text
-
-
-def parse_frontmatter(content: str) -> tuple[dict[str, Any], str]:
-    """Parse optional YAML frontmatter and return (metadata_dict, body)."""
-    m = FRONTMATTER_RE.match(content)
-    if not m:
-        return {}, content
-    raw = m.group(1)
-    try:
-        parsed = yaml.safe_load(raw)
-        meta = parsed if isinstance(parsed, dict) else {}
-    except Exception:
-        meta = {}
-    return meta, content[m.end() :]
-
-
-def parse_wikilink_target(raw_inner: str) -> tuple[str, str]:
-    """Return (target_without_heading, display_alias)."""
-    parts = raw_inner.split("|", 1)
-    target = parts[0].strip()
-    alias = parts[1].strip() if len(parts) > 1 else ""
-    if "#" in target:
-        target = target.split("#", 1)[0].strip()
-    return target, alias
-
-
-@dataclass
-class NoteRecord:
-    path: str  # relative posix path, e.g. "Projects/Rhyolite.md"
-    title: str  # filename without .md
-    folder: str  # parent relative folder or ""
-    content: str
-    frontmatter: dict[str, Any] = field(default_factory=dict)
-    tags: list[str] = field(default_factory=list)
-    aliases: list[str] = field(default_factory=list)
-    raw_links: list[str] = field(default_factory=list)
-    resolved_links: list[str] = field(default_factory=list)
-    link_snippets: dict[str, str] = field(default_factory=dict)
-    content_low: str = ""
-    clean_text: str = ""
-    has_task: bool = False
-    mtime: float = 0.0
-    size: int = 0
+from app.indexer_helpers import (
+    EMBED_RE as EMBED_RE,
+    FENCE_LINE_RE as FENCE_LINE_RE,
+    FENCE_RE as FENCE_RE,
+    FRONTMATTER_RE as FRONTMATTER_RE,
+    IGNORED_DIRS as IGNORED_DIRS,
+    IMAGE_EXTS as IMAGE_EXTS,
+    INLINE_CODE_RE as INLINE_CODE_RE,
+    SETTINGS_FILE_REL as SETTINGS_FILE_REL,
+    TAG_RE as TAG_RE,
+    TASK_ANY_RE as TASK_ANY_RE,
+    TASK_LINE_RE as TASK_LINE_RE,
+    WIKILINK_RE as WIKILINK_RE,
+    NoteRecord as NoteRecord,
+    is_path_user_ignored as is_path_user_ignored,
+    load_vault_ignored_folders as load_vault_ignored_folders,
+    load_vault_templates_folder as load_vault_templates_folder,
+    normalize_ignored_patterns as normalize_ignored_patterns,
+    normalize_rel as normalize_rel,
+    parse_frontmatter as parse_frontmatter,
+    parse_wikilink_target as parse_wikilink_target,
+    strip_code as strip_code,
+)
+from app.indexer_rewriter import (
+    rewrite_wikilinks as _rewrite_wikilinks,
+    rewrite_wikilinks_for_folder as _rewrite_wikilinks_for_folder,
+)
 
 
 class VaultIndex:
@@ -301,7 +169,8 @@ class VaultIndex:
                 raw_links.append(target)
 
         lines = content.splitlines() if raw_links else []
-        link_snippets = {t: self._find_snippet(lines, t) for t in raw_links}
+        link_contexts = {t: self._find_snippet_detail(lines, t) for t in raw_links}
+        link_snippets = {t: ctx["snippet"] for t, ctx in link_contexts.items()}
         content_low = content.lower()
         clean_text = WIKILINK_RE.sub(" ", strip_code(content))
         has_task = bool(TASK_ANY_RE.search(clean_body))
@@ -318,6 +187,7 @@ class VaultIndex:
             aliases=aliases,
             raw_links=raw_links,
             link_snippets=link_snippets,
+            link_contexts=link_contexts,
             content_low=content_low,
             clean_text=clean_text,
             has_task=has_task,
@@ -364,14 +234,17 @@ class VaultIndex:
                     if dst in resolved:
                         continue
                     resolved.append(dst)
-                    snippet = rec.link_snippets.get(target, "")
-                    backlinks.setdefault(dst, []).append(
-                        {
-                            "source": src_path,
-                            "title": rec.title,
-                            "snippet": snippet,
-                        }
-                    )
+                    ctx = rec.link_contexts.get(target)
+                    entry: dict[str, Any] = {
+                        "source": src_path,
+                        "title": rec.title,
+                        "snippet": ctx["snippet"] if ctx else rec.link_snippets.get(target, ""),
+                    }
+                    if ctx and ctx.get("line"):
+                        entry["line"] = ctx["line"]
+                    if ctx and ctx.get("context"):
+                        entry["context"] = ctx["context"]
+                    backlinks.setdefault(dst, []).append(entry)
             rec.resolved_links = resolved
 
         self.backlinks = backlinks
@@ -428,14 +301,17 @@ class VaultIndex:
                 if dst in resolved:
                     continue
                 resolved.append(dst)
-                snippet = rec.link_snippets.get(target, "")
-                self.backlinks.setdefault(dst, []).append(
-                    {
-                        "source": rec.path,
-                        "title": rec.title,
-                        "snippet": snippet,
-                    }
-                )
+                ctx = rec.link_contexts.get(target)
+                entry: dict[str, Any] = {
+                    "source": rec.path,
+                    "title": rec.title,
+                    "snippet": ctx["snippet"] if ctx else rec.link_snippets.get(target, ""),
+                }
+                if ctx and ctx.get("line"):
+                    entry["line"] = ctx["line"]
+                if ctx and ctx.get("context"):
+                    entry["context"] = ctx["context"]
+                self.backlinks.setdefault(dst, []).append(entry)
         rec.resolved_links = resolved
 
     def _refresh_unresolved_links(self) -> None:
@@ -455,14 +331,17 @@ class VaultIndex:
                 if dst not in resolved:
                     resolved.append(dst)
                     changed = True
-                    snippet = rec.link_snippets.get(target, "")
-                    self.backlinks.setdefault(dst, []).append(
-                        {
-                            "source": src_path,
-                            "title": rec.title,
-                            "snippet": snippet,
-                        }
-                    )
+                    ctx = rec.link_contexts.get(target)
+                    entry: dict[str, Any] = {
+                        "source": src_path,
+                        "title": rec.title,
+                        "snippet": ctx["snippet"] if ctx else rec.link_snippets.get(target, ""),
+                    }
+                    if ctx and ctx.get("line"):
+                        entry["line"] = ctx["line"]
+                    if ctx and ctx.get("context"):
+                        entry["context"] = ctx["context"]
+                    self.backlinks.setdefault(dst, []).append(entry)
             if changed:
                 rec.resolved_links = resolved
 
@@ -785,14 +664,30 @@ class VaultIndex:
             raise
 
     def _find_snippet(self, lines: list[str], target: str) -> str:
+        return str(self._find_snippet_detail(lines, target)["snippet"])
+
+    def _find_snippet_detail(self, lines: list[str], target: str) -> dict[str, Any]:
         t_low = target.lower()
-        for line in lines:
+        for idx, line in enumerate(lines):
             if f"[[{t_low}" in line.lower() or t_low in line.lower():
                 stripped = line.strip()
-                if len(stripped) > 180:
-                    return stripped[:177] + "..."
-                return stripped
-        return ""
+                snippet = stripped[:177] + "..." if len(stripped) > 180 else stripped
+                ctx_lines: list[str] = []
+                if idx > 0:
+                    prev_s = lines[idx - 1].strip()
+                    if prev_s:
+                        ctx_lines.append(prev_s[:160])
+                ctx_lines.append(stripped[:200])
+                if idx + 1 < len(lines):
+                    next_s = lines[idx + 1].strip()
+                    if next_s:
+                        ctx_lines.append(next_s[:160])
+                return {
+                    "snippet": snippet,
+                    "context": "\n".join(ctx_lines),
+                    "line": idx + 1,
+                }
+        return {"snippet": "", "context": "", "line": 0}
 
     def resolve_link(self, target: str) -> str | None:
         cleaned = normalize_rel(target)
@@ -1020,31 +915,57 @@ class VaultIndex:
             self.upsert_note(rel_path)
             return True
 
-    def search(self, query: str) -> list[dict[str, Any]]:
+    def search(
+        self,
+        query: str,
+        case_sensitive: bool = False,
+        whole_word: bool = False,
+    ) -> list[dict[str, Any]]:
         raw = query.strip()
         if not raw:
             return []
 
         tag_filters: list[str] = []
         path_filters: list[str] = []
+        before_date = ""
+        after_date = ""
         require_task = False
         free_tokens: list[str] = []
 
+        date_re = re.compile(r"^\d{4}-\d{2}-\d{2}$")
         for token in raw.split():
             low_tok = token.lower()
             if low_tok.startswith("tag:") and len(token) > 4:
                 tag_filters.append(token[4:].lstrip("#").lower())
             elif low_tok.startswith("path:") and len(token) > 5:
                 path_filters.append(token[5:].replace("\\", "/").lower())
+            elif low_tok.startswith("before:") and date_re.match(token[7:]):
+                before_date = token[7:]
+            elif low_tok.startswith("after:") and date_re.match(token[6:]):
+                after_date = token[6:]
             elif low_tok == "has:task":
                 require_task = True
             else:
                 free_tokens.append(token)
 
-        q = " ".join(free_tokens).strip().lower()
-        has_filters = bool(tag_filters or path_filters or require_task)
-        if not q and not has_filters:
+        q_raw = " ".join(free_tokens).strip()
+        has_filters = bool(tag_filters or path_filters or before_date or after_date or require_task)
+        if not q_raw and not has_filters:
             return []
+
+        q_flags = 0 if case_sensitive else re.IGNORECASE
+        q_pat: re.Pattern[str] | None = None
+        if q_raw:
+            escaped = re.escape(q_raw)
+            q_pat = re.compile(rf"\b{escaped}\b" if whole_word else escaped, q_flags)
+
+        def note_date_str(rec: NoteRecord) -> str:
+            fm_date = rec.frontmatter.get("date")
+            if fm_date is not None:
+                s = str(fm_date).strip()[:10]
+                if date_re.match(s):
+                    return s
+            return time.strftime("%Y-%m-%d", time.localtime(rec.mtime))
 
         with self._lock:
             results: list[dict[str, Any]] = []
@@ -1056,26 +977,36 @@ class VaultIndex:
                     continue
                 if path_filters and not all(pf in rec.path.lower() for pf in path_filters):
                     continue
+                if before_date or after_date:
+                    nds = note_date_str(rec)
+                    if before_date and nds > before_date:
+                        continue
+                    if after_date and nds < after_date:
+                        continue
                 if require_task and not rec.has_task:
                     continue
 
-                score = 10 if has_filters and not q else 0
+                score = 10 if has_filters and not q_raw else 0
                 snippet = ""
-                if q:
-                    title_low = rec.title.lower()
-                    if q == title_low:
+                match_line: int | None = None
+                if q_pat is not None:
+                    title_cmp = rec.title if case_sensitive else rec.title.lower()
+                    q_cmp = q_raw if case_sensitive else q_raw.lower()
+                    if title_cmp == q_cmp:
                         score += 100
-                    elif q in title_low:
+                    elif q_pat.search(rec.title):
                         score += 40
-                    if q in rec.path.lower():
+                    if q_pat.search(rec.path):
                         score += 15
-                    if any(q in rt for rt in rec_tags_low):
+                    if any(q_pat.search(rt) for rt in rec.tags):
                         score += 20
-                    idx = rec.content_low.find(q)
-                    if idx != -1:
-                        score += 10 + min(rec.content_low.count(q), 10)
-                        start = max(0, idx - 50)
-                        end = min(len(rec.content), idx + len(q) + 90)
+                    matches = list(q_pat.finditer(rec.content))
+                    if matches:
+                        first_m = matches[0]
+                        score += 10 + min(len(matches), 10)
+                        match_line = rec.content.count("\n", 0, first_m.start()) + 1
+                        start = max(0, first_m.start() - 50)
+                        end = min(len(rec.content), first_m.end() + 90)
                         snippet = rec.content[start:end].replace("\n", " ").strip()
                         if start > 0:
                             snippet = "..." + snippet
@@ -1092,16 +1023,19 @@ class VaultIndex:
                         snippet = joined[:137] + "..." if len(joined) > 140 else joined
 
                 if score > 0:
-                    results.append(
-                        {
-                            "path": rec.path,
-                            "title": rec.title,
-                            "folder": rec.folder,
-                            "tags": rec.tags,
-                            "snippet": snippet,
-                            "score": score,
-                        }
-                    )
+                    item: dict[str, Any] = {
+                        "path": rec.path,
+                        "title": rec.title,
+                        "folder": rec.folder,
+                        "tags": rec.tags,
+                        "snippet": snippet,
+                        "score": score,
+                    }
+                    if match_line is not None:
+                        item["line"] = match_line
+                    if q_raw:
+                        item["match_query"] = q_raw
+                    results.append(item)
             results.sort(key=lambda r: (-r["score"], r["title"].lower()))
             return results[:50]
 
@@ -1156,210 +1090,12 @@ class VaultIndex:
             return {"nodes": nodes, "edges": edges}
 
     def rewrite_wikilinks(self, old_rel: str, new_rel: str) -> int:
-        """Rewrite [[old]] wikilinks across vault notes when a note is renamed.
-
-        Preserves aliases (|alias) and headings (#heading), and skips fenced/inline code.
-        Returns the number of notes updated.
-        """
-        old_no_ext = old_rel[:-3] if old_rel.lower().endswith(".md") else old_rel
-        new_no_ext = new_rel[:-3] if new_rel.lower().endswith(".md") else new_rel
-        old_stem = Path(old_no_ext).name
-        new_stem = Path(new_no_ext).name
-
-        old_no_ext_low = old_no_ext.lower()
-        old_stem_low = old_stem.lower()
-        same_stem = old_stem_low == new_stem.lower()
-
-        # Check whether the old stem was unique across the vault
-        is_unique_stem = len(self.by_stem.get(old_stem_low, [])) <= 1
-
-        def replace_in_segment(segment: str) -> tuple[str, bool]:
-            changed = False
-
-            def _sub(match: re.Match[str]) -> str:
-                nonlocal changed
-                inner = match.group(1)
-                prefix = "!" if match.group(0).startswith("![[") else ""
-                parts = inner.split("|", 1)
-                raw_target = parts[0].strip()
-                alias_part = f"|{parts[1]}" if len(parts) > 1 else ""
-
-                if "#" in raw_target:
-                    target_path, heading = raw_target.split("#", 1)
-                    target_path = target_path.strip()
-                    heading_part = f"#{heading}"
-                else:
-                    target_path = raw_target
-                    heading_part = ""
-
-                norm_t = normalize_rel(target_path)
-                t_no_ext = norm_t[:-3] if norm_t.lower().endswith(".md") else norm_t
-                t_low = t_no_ext.lower()
-
-                matched = False
-                replacement_target = target_path
-                if t_low == old_no_ext_low:
-                    matched = True
-                    # Preserve short form if old target had no folder and new stem is unambiguous
-                    if "/" not in t_no_ext and "/" in new_no_ext:
-                        replacement_target = new_no_ext
-                    elif "/" not in t_no_ext:
-                        replacement_target = new_stem
-                    else:
-                        replacement_target = new_no_ext
-                elif is_unique_stem and t_low == old_stem_low and not same_stem:
-                    matched = True
-                    replacement_target = new_stem if "/" not in new_no_ext else new_no_ext
-
-                if not matched:
-                    return match.group(0)
-                changed = True
-                return f"{prefix}[[{replacement_target}{heading_part}{alias_part}]]"
-
-            link_or_embed_re = re.compile(r"!?\[\[([^\[\]\n]+)\]\]")
-            updated = link_or_embed_re.sub(_sub, segment)
-            return updated, changed
-
-        def rewrite_content(content: str) -> tuple[str, bool]:
-            # Split around fenced code blocks and inline code so code stays untouched
-            code_re = re.compile(r"(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)")
-            parts = code_re.split(content)
-            any_changed = False
-            for i in range(0, len(parts), 2):
-                parts[i], ch = replace_in_segment(parts[i])
-                if ch:
-                    any_changed = True
-            return "".join(parts), any_changed
-
-        # Compute changed content under the lock, then write files outside it
-        # so API reads and polling are not blocked by disk writes.
-        changes: list[tuple[str, Path, str]] = []
-        with self._lock:
-            for rel_str, rec in list(self.notes.items()):
-                if rel_str == old_rel or rel_str == new_rel:
-                    continue
-                new_content, changed = rewrite_content(rec.content)
-                if not changed:
-                    continue
-                full = (self.vault_dir / rel_str).resolve()
-                if not full.is_file() or self.vault_dir not in full.parents:
-                    continue
-                changes.append((rel_str, full, new_content))
-
-        updated_count = 0
-        written: list[tuple[str, Path]] = []
-        for rel_str, full, new_content in changes:
-            try:
-                tmp = full.with_suffix(full.suffix + ".rhyolite-tmp")
-                tmp.write_text(new_content, encoding="utf-8")
-                os.replace(tmp, full)
-            except OSError:
-                continue
-            written.append((rel_str, full))
-            updated_count += 1
-
-        if written:
-            with self._lock:
-                for rel_str, full in written:
-                    rec = self._parse_file(full)
-                    if rec is not None:
-                        old = self.notes.get(rel_str)
-                        if old is not None:
-                            self._remove_note_relations(old)
-                        self.notes[rel_str] = rec
-                        self._add_note_relations(rec)
-        return updated_count
+        """Rewrite [[old]] wikilinks across vault notes when a note is renamed."""
+        return _rewrite_wikilinks(self, old_rel, new_rel)
 
     def rewrite_wikilinks_for_folder(self, old_rel: str, new_rel: str) -> int:
-        """Rewrite folder-qualified wikilinks ([[Old/Note]]) after a folder move.
-
-        Call before renaming the folder on disk so moved notes can still be read
-        and rewritten in place. Returns the number of notes updated.
-        """
-        old_base = normalize_rel(old_rel).rstrip("/")
-        new_base = normalize_rel(new_rel).rstrip("/")
-        if not old_base or old_base == new_base:
-            return 0
-        old_prefix_low = old_base.lower() + "/"
-        old_base_low = old_base.lower()
-        code_re = re.compile(r"(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)")
-        link_or_embed_re = re.compile(r"!?\[\[([^\[\]\n]+)\]\]")
-
-        def replace_in_segment(segment: str) -> tuple[str, bool]:
-            changed = False
-
-            def _sub(match: re.Match[str]) -> str:
-                nonlocal changed
-                inner = match.group(1)
-                prefix = "!" if match.group(0).startswith("![[") else ""
-                parts = inner.split("|", 1)
-                raw_target = parts[0].strip()
-                alias_part = f"|{parts[1]}" if len(parts) > 1 else ""
-                if "#" in raw_target:
-                    target_path, heading = raw_target.split("#", 1)
-                    target_path = target_path.strip()
-                    heading_part = f"#{heading}"
-                else:
-                    target_path = raw_target
-                    heading_part = ""
-                norm_t = normalize_rel(target_path)
-                t_no_ext = norm_t[:-3] if norm_t.lower().endswith(".md") else norm_t
-                t_low = t_no_ext.lower()
-                if t_low == old_base_low:
-                    replacement = new_base
-                elif t_low.startswith(old_prefix_low):
-                    replacement = new_base + t_no_ext[len(old_base):]
-                else:
-                    return match.group(0)
-                changed = True
-                return f"{prefix}[[{replacement}{heading_part}{alias_part}]]"
-
-            updated = link_or_embed_re.sub(_sub, segment)
-            return updated, changed
-
-        def rewrite_content(content: str) -> tuple[str, bool]:
-            parts = code_re.split(content)
-            any_changed = False
-            for i in range(0, len(parts), 2):
-                parts[i], ch = replace_in_segment(parts[i])
-                if ch:
-                    any_changed = True
-            return "".join(parts), any_changed
-
-        changes: list[tuple[str, Path, str]] = []
-        with self._lock:
-            for rel_str, rec in list(self.notes.items()):
-                new_content, changed = rewrite_content(rec.content)
-                if not changed:
-                    continue
-                full = (self.vault_dir / rel_str).resolve()
-                if not full.is_file() or self.vault_dir not in full.parents:
-                    continue
-                changes.append((rel_str, full, new_content))
-
-        updated_count = 0
-        written: list[tuple[str, Path]] = []
-        for rel_str, full, new_content in changes:
-            try:
-                tmp = full.with_suffix(full.suffix + ".rhyolite-tmp")
-                tmp.write_text(new_content, encoding="utf-8")
-                os.replace(tmp, full)
-            except OSError:
-                continue
-            written.append((rel_str, full))
-            updated_count += 1
-
-        if written:
-            with self._lock:
-                for rel_str, full in written:
-                    rec = self._parse_file(full)
-                    if rec is not None:
-                        old = self.notes.get(rel_str)
-                        if old is not None:
-                            self._remove_note_relations(old)
-                        self.notes[rel_str] = rec
-                        self._add_note_relations(rec)
-        return updated_count
+        """Rewrite folder-qualified wikilinks ([[Old/Note]]) after a folder move."""
+        return _rewrite_wikilinks_for_folder(self, old_rel, new_rel)
 
     def list_templates(self) -> list[dict[str, str]]:
         """List Markdown template notes under configured templates folder (default Templates/)."""

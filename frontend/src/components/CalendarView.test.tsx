@@ -56,7 +56,7 @@ describe('CalendarView', () => {
 
     expect(screen.getByText(/day streak/i)).toBeInTheDocument();
     expect(screen.getByText(/Updated on this day \(1\)/i)).toBeInTheDocument();
-    expect(screen.getByText('Project')).toBeInTheDocument();
+    expect(screen.getAllByText('Project').length).toBeGreaterThanOrEqual(1);
 
     await waitFor(() => {
       expect(screen.getByText(/Morning coffee and planning the sprint/i)).toBeInTheDocument();

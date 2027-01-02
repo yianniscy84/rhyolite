@@ -497,19 +497,29 @@ def test_settings_search_tags_graph_templates_and_reindex(make_client):
 def test_upload_collision_and_missing_attachment(make_client):
     with make_client() as client:
         data = b"\x89PNG\r\n\x1a\n" + b"1" * 16
+        data2 = b"\x89PNG\r\n\x1a\n" + b"2" * 16
         r1 = client.post(
             "/api/upload",
             files={"file": ("dup.png", data, "image/png")},
             data={"folder": "Attachments"},
         )
+        r_dedup = client.post(
+            "/api/upload",
+            files={"file": ("dup-copy.png", data, "image/png")},
+            data={"folder": "Attachments"},
+        )
         r2 = client.post(
             "/api/upload",
-            files={"file": ("dup.png", data, "image/png")},
+            files={"file": ("dup.png", data2, "image/png")},
             data={"folder": "Attachments"},
         )
         assert r1.status_code == 200
+        assert r_dedup.status_code == 200
         assert r2.status_code == 200
+        assert r_dedup.json()["path"] == r1.json()["path"]
+        assert r_dedup.json()["deduped"] is True
         assert r1.json()["path"] != r2.json()["path"]
+        assert r2.json()["deduped"] is False
 
         assert client.get("/api/attachment", params={"path": "missing.png"}).status_code == 404
 

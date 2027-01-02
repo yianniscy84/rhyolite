@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FileText, X } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -34,6 +35,7 @@ interface AppModalProps {
 }
 
 export function AppModal({ modal, onClose }: AppModalProps) {
+  const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(Boolean(modal), dialogRef);
   const [value, setValue] = useState('');
@@ -94,7 +96,7 @@ export function AppModal({ modal, onClose }: AppModalProps) {
           </div>
           <button
             type="button"
-            aria-label="Close dialog"
+            aria-label={t('lightbox.closeDialog')}
             onClick={onClose}
             className="rounded p-1 transition-colors hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-muted)' }}

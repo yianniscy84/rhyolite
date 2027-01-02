@@ -232,10 +232,10 @@ export function QuickSwitcher({
             id="quick-switcher-input"
             name="quickSwitcher"
             type="text"
-            aria-label="Find a note or run a command"
+            aria-label={t('quickSwitcherExtra.searchAria')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Find a note or run a command..."
+            placeholder={t('quickSwitcherExtra.searchPlaceholder')}
             className="w-full bg-transparent text-sm outline-none"
             style={{ color: 'var(--text-primary)' }}
           />

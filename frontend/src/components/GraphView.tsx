@@ -10,16 +10,12 @@ import {
   forceY,
   type Simulation,
   type SimulationLinkDatum,
-  type SimulationNodeDatum,
 } from 'd3-force';
 import {
-  ChevronDown,
-  ChevronRight,
   Globe,
   Maximize2,
   Pause,
   Play,
-  RotateCcw,
   Search,
   Settings2,
   Target,
@@ -28,191 +24,25 @@ import {
 import { api } from '../api';
 import type { GraphData } from '../types';
 import { nodeMatchesGraphFilter, parseGraphFilterQuery } from '../utils/graphFilter';
-
-interface SimNode extends SimulationNodeDatum {
-  id: string;
-  title: string;
-  folder: string;
-  tags: string[];
-  group: string;
-  color: string;
-  degree: number;
-  mtime: number;
-  x: number;
-  y: number;
-}
-
-interface SimEdge extends SimulationLinkDatum<SimNode> {
-  source: SimNode;
-  target: SimNode;
-}
+import { GraphFilterDrawer } from './graph/GraphFilterDrawer';
+import {
+  DEFAULT_GRAPH_PREFS,
+  GROUP_COLORS_DARK,
+  GROUP_COLORS_LIGHT,
+  formatDate,
+  loadGraphPrefs,
+  saveGraphPrefs,
+  topFolder,
+  type GraphPrefs,
+  type SimEdge,
+  type SimNode,
+} from './graph/graphPrefs';
 
 interface GraphViewProps {
   activePath: string | null;
   dailyFolder?: string;
   onSelectNote: (path: string, inBackground?: boolean) => void;
   theme: 'dark' | 'light';
-}
-
-interface GraphPrefs {
-  drawerOpen: boolean;
-  showOrphans: boolean;
-  hideDailyNotes: boolean;
-  filterQuery: string;
-  arrows: boolean;
-  textFade: number; // -2 to 2 (higher fades labels out earlier when zoomed out)
-  nodeSize: number; // 0.5 to 2.0
-  linkThickness: number; // 0.5 to 3.0
-  centerForce: number; // 0 to 1
-  repelForce: number; // 1 to 20
-  linkForce: number; // 0 to 1
-  linkDistance: number; // 30 to 300
-}
-
-const GRAPH_PREFS_KEY = 'rhyolite_graph_prefs';
-
-const DEFAULT_GRAPH_PREFS: GraphPrefs = {
-  drawerOpen: false,
-  showOrphans: true,
-  hideDailyNotes: false,
-  filterQuery: '',
-  arrows: false,
-  textFade: 0,
-  nodeSize: 1,
-  linkThickness: 1,
-  centerForce: 0.52,
-  repelForce: 10,
-  linkForce: 0.65,
-  linkDistance: 120,
-};
-
-function loadGraphPrefs(): GraphPrefs {
-  try {
-    const raw = localStorage.getItem(GRAPH_PREFS_KEY);
-    if (!raw) return { ...DEFAULT_GRAPH_PREFS };
-    const p = JSON.parse(raw) as Partial<GraphPrefs>;
-    const num = (v: unknown, min: number, max: number, fallback: number) =>
-      typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
-    return {
-      drawerOpen: typeof p.drawerOpen === 'boolean' ? p.drawerOpen : DEFAULT_GRAPH_PREFS.drawerOpen,
-      showOrphans:
-        typeof p.showOrphans === 'boolean' ? p.showOrphans : DEFAULT_GRAPH_PREFS.showOrphans,
-      hideDailyNotes:
-        typeof p.hideDailyNotes === 'boolean'
-          ? p.hideDailyNotes
-          : DEFAULT_GRAPH_PREFS.hideDailyNotes,
-      filterQuery:
-        typeof p.filterQuery === 'string' ? p.filterQuery : DEFAULT_GRAPH_PREFS.filterQuery,
-      arrows: typeof p.arrows === 'boolean' ? p.arrows : DEFAULT_GRAPH_PREFS.arrows,
-      textFade: num(p.textFade, -2, 2, DEFAULT_GRAPH_PREFS.textFade),
-      nodeSize: num(p.nodeSize, 0.5, 2, DEFAULT_GRAPH_PREFS.nodeSize),
-      linkThickness: num(p.linkThickness, 0.5, 3, DEFAULT_GRAPH_PREFS.linkThickness),
-      centerForce: num(p.centerForce, 0, 1, DEFAULT_GRAPH_PREFS.centerForce),
-      repelForce: num(p.repelForce, 1, 20, DEFAULT_GRAPH_PREFS.repelForce),
-      linkForce: num(p.linkForce, 0, 1, DEFAULT_GRAPH_PREFS.linkForce),
-      linkDistance: num(p.linkDistance, 30, 300, DEFAULT_GRAPH_PREFS.linkDistance),
-    };
-  } catch {
-    return { ...DEFAULT_GRAPH_PREFS };
-  }
-}
-
-function saveGraphPrefs(prefs: GraphPrefs): void {
-  try {
-    localStorage.setItem(GRAPH_PREFS_KEY, JSON.stringify(prefs));
-  } catch {
-    // ignore storage errors
-  }
-}
-
-const GROUP_COLORS_DARK = [
-  '#818CF8',
-  '#34D399',
-  '#FBBF24',
-  '#38BDF8',
-  '#FB7185',
-  '#A78BFA',
-  '#2DD4BF',
-  '#F97316',
-];
-
-const GROUP_COLORS_LIGHT = [
-  '#4F46E5',
-  '#059669',
-  '#D97706',
-  '#0284C7',
-  '#E11D48',
-  '#7C3AED',
-  '#0D9488',
-  '#EA580C',
-];
-
-function topFolder(folder: string): string {
-  if (!folder) return 'Root';
-  return folder.split('/')[0] || 'Root';
-}
-
-function formatDate(unixSec: number): string {
-  if (!unixSec || !Number.isFinite(unixSec)) return '';
-  return new Date(unixSec * 1000).toISOString().slice(0, 10);
-}
-
-function SliderRow({
-  label,
-  value,
-  min,
-  max,
-  step,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <label className="block space-y-1">
-      <div className="flex items-center justify-between text-[11px]">
-        <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
-        <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-          {step >= 1 ? Math.round(value) : value.toFixed(2)}
-        </span>
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="h-1.5 w-full cursor-pointer accent-[var(--accent)]"
-      />
-    </label>
-  );
-}
-
-function SwitchRow({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <label className="flex cursor-pointer items-center justify-between py-0.5 text-[12px]">
-      <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="h-3.5 w-3.5 cursor-pointer accent-[var(--accent)]"
-      />
-    </label>
-  );
 }
 
 export function GraphView({ activePath, dailyFolder = 'Daily', onSelectNote, theme }: GraphViewProps) {
@@ -950,263 +780,27 @@ export function GraphView({ activePath, dailyFolder = 'Daily', onSelectNote, the
         </button>
 
         {prefs.drawerOpen && (
-          <div
-            className="max-h-[calc(100vh-12rem)] w-64 overflow-y-auto rounded-xl border shadow-xl"
-            style={{
-              background: 'var(--bg-sidebar)',
-              borderColor: 'var(--border)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            {/* Header */}
-            <div
-              className="flex items-center justify-between border-b px-3 py-2 text-xs font-semibold"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
-              <span>{t('graphView.filters')}</span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={resetPrefs}
-                  title={t('graphView.resetFilters')}
-                  aria-label={t('graphView.resetFilters')}
-                  className="rounded p-1 transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <RotateCcw size={12} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updatePrefs({ drawerOpen: false })}
-                  aria-label={t('settings.close')}
-                  className="rounded p-1 transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <X size={13} />
-                </button>
-              </div>
-            </div>
-
-            {/* Filters section */}
-            <div className="border-b px-3 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
-              <button
-                type="button"
-                onClick={() => setFiltersOpen((v) => !v)}
-                className="mb-1.5 flex w-full items-center gap-1 text-[11px] font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {filtersOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                {t('graphView.filters')}
-              </button>
-              {filtersOpen && (
-                <div className="space-y-2">
-                  <div
-                    className="flex items-center gap-1.5 rounded-lg border px-2 py-1 focus-within:border-[var(--accent)]"
-                    style={{ background: 'var(--bg-base)', borderColor: 'var(--border-subtle)' }}
-                  >
-                    <Search size={11} style={{ color: 'var(--text-muted)' }} />
-                    <input
-                      type="text"
-                      value={prefs.filterQuery}
-                      onChange={(e) => updatePrefs({ filterQuery: e.target.value })}
-                      placeholder={t('graphView.filterQueryPlaceholder')}
-                      aria-label={t('graphView.filterQueryPlaceholder')}
-                      className="w-full bg-transparent text-[11px] outline-none"
-                      style={{ color: 'var(--text-primary)' }}
-                    />
-                    {prefs.filterQuery && (
-                      <button
-                        type="button"
-                        onClick={() => updatePrefs({ filterQuery: '' })}
-                        aria-label={t('graphView.clearSearch')}
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <X size={11} />
-                      </button>
-                    )}
-                  </div>
-                  <SwitchRow
-                    label={t('graphView.orphans')}
-                    checked={prefs.showOrphans}
-                    onChange={(v) => updatePrefs({ showOrphans: v })}
-                  />
-                  <SwitchRow
-                    label={t('graphView.hideDailyNotes')}
-                    checked={prefs.hideDailyNotes}
-                    onChange={(v) => updatePrefs({ hideDailyNotes: v })}
-                  />
-                  {allTags.length > 0 && (
-                    <div className="pt-1">
-                      <select
-                        value={selectedTag ?? ''}
-                        onChange={(e) => setSelectedTag(e.target.value || null)}
-                        aria-label={t('graphView.tagFilter')}
-                        className="w-full rounded-lg border px-2 py-1 text-[11px] outline-none"
-                        style={{
-                          background: 'var(--bg-base)',
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-primary)',
-                        }}
-                      >
-                        <option value="">{t('graphView.allTags')}</option>
-                        {allTags.map((tg) => (
-                          <option key={tg} value={tg}>
-                            #{tg}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Groups section */}
-            {groups.length > 0 && (
-              <div className="border-b px-3 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
-                <button
-                  type="button"
-                  onClick={() => setGroupsOpen((v) => !v)}
-                  className="flex w-full items-center gap-1 text-[11px] font-semibold"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  {groupsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                  {t('graphView.groups')}
-                </button>
-                {groupsOpen && (
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {groups.map((g) => {
-                      const active = selectedGroup === g.name;
-                      const color = colorMap.get(g.name) ?? 'var(--accent)';
-                      return (
-                        <button
-                          key={g.name}
-                          type="button"
-                          onClick={() => setSelectedGroup(active ? null : g.name)}
-                          className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition-colors hover:bg-[var(--bg-hover)]"
-                          style={{
-                            background: active ? 'var(--accent-surface)' : undefined,
-                            color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                          }}
-                        >
-                          <span className="h-2 w-2 rounded-full" style={{ background: color }} />
-                          <span>{g.name}</span>
-                          <span className="opacity-60">{g.count}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Display section */}
-            <div className="border-b px-3 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
-              <button
-                type="button"
-                onClick={() => setDisplayOpen((v) => !v)}
-                className="mb-1.5 flex w-full items-center gap-1 text-[11px] font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {displayOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                {t('graphView.display')}
-              </button>
-              {displayOpen && (
-                <div className="space-y-2.5">
-                  <SwitchRow
-                    label={t('graphView.arrows')}
-                    checked={prefs.arrows}
-                    onChange={(v) => updatePrefs({ arrows: v })}
-                  />
-                  <SliderRow
-                    label={t('graphView.textFade')}
-                    value={prefs.textFade}
-                    min={-2}
-                    max={2}
-                    step={0.1}
-                    onChange={(v) => updatePrefs({ textFade: v })}
-                  />
-                  <SliderRow
-                    label={t('graphView.nodeSize')}
-                    value={prefs.nodeSize}
-                    min={0.5}
-                    max={2}
-                    step={0.05}
-                    onChange={(v) => updatePrefs({ nodeSize: v })}
-                  />
-                  <SliderRow
-                    label={t('graphView.linkThickness')}
-                    value={prefs.linkThickness}
-                    min={0.5}
-                    max={3}
-                    step={0.1}
-                    onChange={(v) => updatePrefs({ linkThickness: v })}
-                  />
-                  <button
-                    type="button"
-                    onClick={startTimelapse}
-                    className="w-full rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                    style={{
-                      background: 'var(--bg-base)',
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    {t('graphView.animate')}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Forces section */}
-            <div className="px-3 py-2">
-              <button
-                type="button"
-                onClick={() => setForcesOpen((v) => !v)}
-                className="mb-1.5 flex w-full items-center gap-1 text-[11px] font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {forcesOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                {t('graphView.forces')}
-              </button>
-              {forcesOpen && (
-                <div className="space-y-2.5">
-                  <SliderRow
-                    label={t('graphView.centerForce')}
-                    value={prefs.centerForce}
-                    min={0}
-                    max={1}
-                    step={0.02}
-                    onChange={(v) => updatePrefs({ centerForce: v })}
-                  />
-                  <SliderRow
-                    label={t('graphView.repelForce')}
-                    value={prefs.repelForce}
-                    min={1}
-                    max={20}
-                    step={0.5}
-                    onChange={(v) => updatePrefs({ repelForce: v })}
-                  />
-                  <SliderRow
-                    label={t('graphView.linkForce')}
-                    value={prefs.linkForce}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onChange={(v) => updatePrefs({ linkForce: v })}
-                  />
-                  <SliderRow
-                    label={t('graphView.linkDistance')}
-                    value={prefs.linkDistance}
-                    min={30}
-                    max={300}
-                    step={5}
-                    onChange={(v) => updatePrefs({ linkDistance: v })}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
+          <GraphFilterDrawer
+            prefs={prefs}
+            updatePrefs={updatePrefs}
+            resetPrefs={resetPrefs}
+            filtersOpen={filtersOpen}
+            setFiltersOpen={setFiltersOpen}
+            groupsOpen={groupsOpen}
+            setGroupsOpen={setGroupsOpen}
+            displayOpen={displayOpen}
+            setDisplayOpen={setDisplayOpen}
+            forcesOpen={forcesOpen}
+            setForcesOpen={setForcesOpen}
+            allTags={allTags}
+            selectedTag={selectedTag}
+            setSelectedTag={setSelectedTag}
+            groups={groups}
+            selectedGroup={selectedGroup}
+            setSelectedGroup={setSelectedGroup}
+            colorMap={colorMap}
+            startTimelapse={startTimelapse}
+          />
         )}
       </div>
 

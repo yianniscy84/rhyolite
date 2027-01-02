@@ -6,8 +6,10 @@ import type {
   CleanupResult,
   ConsistencyFixResult,
   ConsistencyReport,
+  ConvertibleImageItem,
   GraphData,
   HealthInfo,
+  ImageReplaceResult,
   ImportZipResult,
   IntegrityReport,
   NoteDetail,
@@ -137,6 +139,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ name }),
     }),
+  deleteTrashItem: (name: string) =>
+    request<{ deleted: string }>('/api/trash/delete', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
   emptyTrash: () => request<{ emptied: boolean }>('/api/trash', { method: 'DELETE' }),
   purgeTrash: (olderThanDays: number, dryRun: boolean) =>
     request<{ count: number; size: number; dry_run: boolean }>('/api/trash/purge', {
@@ -234,10 +241,56 @@ export const api = {
     return (await res.json()) as { path: string; filename: string; size: number };
   },
   tags: () => request<{ tags: TagItem[] }>('/api/tags'),
-  search: (q: string) =>
-    request<{ query: string; results: SearchResult[] }>(
-      `/api/search?q=${encodeURIComponent(q)}`,
-    ),
+  renameTag: (body: {
+    old_tag: string;
+    new_tag: string;
+    include_subtags?: boolean;
+    dry_run?: boolean;
+  }) =>
+    request<{
+      old_tag: string;
+      new_tag: string;
+      affected: Array<{ path: string; title: string; matches: number; subtag_matches: number }>;
+      total_notes: number;
+      total_matches: number;
+      total_subtag_matches: number;
+      applied: boolean;
+    }>('/api/tags/rename', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  searchReplace: (body: {
+    query: string;
+    replacement: string;
+    case_sensitive?: boolean;
+    whole_word?: boolean;
+    paths?: string[];
+    dry_run?: boolean;
+  }) =>
+    request<{
+      query: string;
+      replacement: string;
+      affected: Array<{
+        path: string;
+        title: string;
+        count: number;
+        previews: Array<{ line: number; before: string; after: string }>;
+      }>;
+      total_notes: number;
+      total_matches: number;
+      applied: boolean;
+    }>('/api/search/replace', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  search: (q: string, options?: { caseSensitive?: boolean; wholeWord?: boolean }) => {
+    const params = new URLSearchParams({ q });
+    if (options?.caseSensitive) params.set('case_sensitive', 'true');
+    if (options?.wholeWord) params.set('whole_word', 'true');
+    return request<{ query: string; results: SearchResult[] }>(
+      `/api/search?${params.toString()}`,
+    );
+  },
   graph: (center?: string, depth = 1) => {
     const params = new URLSearchParams();
     if (center) {
@@ -342,6 +395,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  listEmptyFolders: () =>
+    request<{ empty_folders: string[]; count: number }>('/api/vault/maintenance/empty-folders'),
   checkVaultConsistency: () =>
     request<ConsistencyReport>('/api/vault/maintenance/consistency'),
   fixVaultConsistency: () =>
@@ -350,6 +405,34 @@ export const api = {
     }),
   checkVaultIntegrity: () =>
     request<IntegrityReport>('/api/vault/maintenance/integrity'),
+  listConvertibleImages: () =>
+    request<{ images: ConvertibleImageItem[]; total_count: number; total_bytes: number }>(
+      '/api/vault/maintenance/images',
+    ),
+  replaceImageWithWebp: async (originalPath: string, webpBlob: Blob, filename: string) => {
+    const form = new FormData();
+    form.append('original_path', originalPath);
+    form.append('file', new File([webpBlob], filename, { type: 'image/webp' }));
+    const res = await fetch('/api/vault/maintenance/replace-image', {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: form,
+    });
+    if (!res.ok) {
+      if (res.status === 401) {
+        unauthorizedHandler?.();
+      }
+      let detail = `Replace failed (${res.status})`;
+      try {
+        const data = (await res.json()) as { detail?: string };
+        if (data.detail) detail = data.detail;
+      } catch {
+        // ignore
+      }
+      throw new Error(detail);
+    }
+    return (await res.json()) as ImageReplaceResult;
+  },
   trashMaintenanceAttachment: (path: string) =>
     request<{ trashed: string; path: string }>('/api/vault/maintenance/trash-attachment', {
       method: 'POST',

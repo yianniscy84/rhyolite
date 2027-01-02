@@ -82,20 +82,9 @@ export function AuthTab({
           authEnabled ? t('security.requireSignInOnHint') : t('security.requireSignInOffHint')
         }
         Icon={Lock}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <span
-            className="rounded-full px-2 py-0.5 text-[10px] font-medium"
-            style={{
-              background: authEnabled
-                ? 'color-mix(in srgb, var(--success) 14%, transparent)'
-                : 'var(--bg-sidebar)',
-              color: authEnabled ? 'var(--success)' : 'var(--text-muted)',
-            }}
-          >
-            {authEnabled ? t('security.enabled') : t('security.disabled')}
-          </span>
-          {!authEnabled && (
+        badge={authEnabled ? t('security.enabled') : t('security.disabled')}
+        action={
+          !authEnabled ? (
             <Button
               variant="primary"
               disabled={readOnly || secBusy}
@@ -103,15 +92,23 @@ export function AuthTab({
             >
               {t('security.turnOnLogin')}
             </Button>
-          )}
-        </div>
-
+          ) : undefined
+        }
+      >
         {authEnabled && (
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleToggleAuth(false);
+            }}
+            className="flex flex-col gap-2 sm:flex-row"
+          >
             <Input
               surface="sidebar"
               type="password"
-              autoComplete="current-password"
+              name="disable-auth-password"
+              autoComplete="new-password"
               disabled={readOnly || secBusy}
               value={disablePassword}
               onChange={(e) => setDisablePassword(e.target.value)}
@@ -119,14 +116,14 @@ export function AuthTab({
               className="min-w-0 flex-1"
             />
             <Button
+              type="submit"
               variant="danger"
               disabled={readOnly || secBusy}
-              onClick={() => void handleToggleAuth(false)}
               className="shrink-0"
             >
               {t('security.turnOffLogin')}
             </Button>
-          </div>
+          </form>
         )}
       </SettingsSection>
 
@@ -138,8 +135,7 @@ export function AuthTab({
             : t('security.allowRegistrationOffHint')
         }
         Icon={UserPlus}
-      >
-        <div className="flex items-center justify-end">
+        action={
           <Button
             variant={allowRegistration ? 'danger' : 'secondary'}
             disabled={readOnly || secBusy}
@@ -151,8 +147,8 @@ export function AuthTab({
               ? t('security.blockRegistration')
               : t('security.allowRegistrationAction')}
           </Button>
-        </div>
-      </SettingsSection>
+        }
+      />
     </div>
   );
 }

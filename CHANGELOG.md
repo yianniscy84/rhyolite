@@ -2,6 +2,25 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [0.5.0] - 2027-01-02
+
+### New Features
+- **Saved Searches & Smarter Filters:** Save frequently used searches per vault under the **Search** tab, toggle **Match case** and **Whole word**, and filter notes by date with `before:YYYY-MM-DD` and `after:YYYY-MM-DD` operators. Backlinks in the Inspector can now expand to show surrounding context lines and line numbers.
+- **Global Search & Replace:** Open the **Replace** modal from the Search panel to find and replace text across multiple notes with a per-line diff preview and selectable notes before applying.
+- **Tag Rename & Merge:** Click the edit icon on any selected tag in the **Tags** panel to rename or merge `#old` into `#new` across YAML frontmatter and inline body text, with optional subtag updates, deduplication, and a preview before applying.
+- **Template Variables & `/template` Picker:** Use `{{date}}`, `{{time}}`, `{{title}}`, `{{folder}}`, and custom `{{prompt:Field}}` placeholders inside templates. Type `/template` in the editor to open a searchable template picker that prompts for variable values before inserting.
+- **Calendar Day Navigation:** Added **Previous day**, **Today**, and **Next day** controls to the selected day panel in Calendar view.
+- **Inline PDF Viewer:** Embedded PDFs (`![[doc.pdf]]`) now render inline using the browser's built-in PDF viewer inside a framed card with **Expand / Compact** height toggle, **Open**, and **Download** actions (served inline only when requested with `?inline=1`).
+- **Quick Capture:** Press `Ctrl+Shift+C` (or click the lightning icon in the top bar) to quickly append a thought or task with an optional timestamp to today's daily note or a custom inbox note configured under **Settings > Notes & Files**.
+- **Collapsible Inline Properties:** Click the **Properties** header in Preview or Split view to collapse or expand frontmatter properties (with a count badge when collapsed and preference saved per device).
+- **Editor & Attachment Extras:** Added **Typewriter mode** (**Settings > Editor**), collapsible Markdown headings in the editor gutter, clean **HTML-to-Markdown paste** (strips scripts and styles), automatic **SHA-256 attachment deduplication** on upload, and opt-in **PNG-to-WebP compression** for large pasted PNGs (**Settings > Notes & Files**).
+- **Batch WebP Image Converter:** Added a **Convert Images to WebP** utility under **Settings > Maintenance** that converts existing `.png`, `.jpg`, and `.jpeg` attachments right in your browser (quality slider, max width option, preview with checkboxes, automatic skip if not smaller), rewrites note image links, and moves originals safely to Trash.
+- **Redesigned Appearance Settings:** Split **Appearance** into 3 focused cards (**Color mode** inline with a clean `Contrast` icon, **Background surface** with 8 presets including **Slate**, **Midnight**, and **Plum** plus a custom hex picker, and **Accent color** with a custom hex picker). All custom theme colors are device-local.
+- **Reindex Toast Notification:** Running **Reindex vault** now shows a confirmation toast with the indexed note count.
+
+### Fixes
+- **Themed CodeMirror Find/Replace Bar:** Styled the editor's built-in Find/Replace panel (`Ctrl+F` / `Ctrl+H`) to match Rhyolite's dark and light themes instead of displaying a bright white bar.
+
 ## [0.4.5] - 2027-01-02
 
 ### New Features

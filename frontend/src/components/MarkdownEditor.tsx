@@ -15,14 +15,16 @@ import {
   undoDepth,
 } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { HighlightStyle, codeFolding, foldGutter, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { openSearchPanel, searchKeymap } from '@codemirror/search';
 import { Annotation, EditorState, Transaction } from '@codemirror/state';
 import { EditorView, drawSelection, keymap, lineNumbers as cmLineNumbers } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
+import i18n from '../i18n';
 import type { NoteSummary } from '../types';
 import { TREE_DRAG_TYPE, treeDropLink } from '../utils/dropLink';
+import { hasRichHtml, htmlToMarkdown } from '../utils/htmlToMarkdown';
 import { computeTextChanges } from '../utils/textChanges';
 import { buildWikilinkCompletions } from '../utils/noteAliases';
 import {
@@ -65,6 +67,7 @@ interface MarkdownEditorProps {
   livePreview: boolean;
   spellcheck?: boolean;
   lineNumbers?: boolean;
+  typewriterMode?: boolean;
   tabSize?: 2 | 4;
   availableImages?: string[];
   onToggleLivePreview: () => void;
@@ -75,6 +78,9 @@ interface MarkdownEditorProps {
   onScrollRatio?: (ratio: number) => void;
   scrollContainerRef?: React.MutableRefObject<HTMLElement | null>;
   onCursorChange?: (line: number, col: number) => void;
+  onOpenTemplatePicker?: () => void;
+  insertRequest?: { text: string; seq: number } | null;
+  onInsertHandled?: () => void;
 }
 
 export function MarkdownEditor({
@@ -85,6 +91,7 @@ export function MarkdownEditor({
   livePreview,
   spellcheck = false,
   lineNumbers = false,
+  typewriterMode = false,
   tabSize = 2,
   availableImages = [],
   onToggleLivePreview,
@@ -95,6 +102,9 @@ export function MarkdownEditor({
   onScrollRatio,
   scrollContainerRef,
   onCursorChange,
+  onOpenTemplatePicker,
+  insertRequest,
+  onInsertHandled,
 }: MarkdownEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -105,6 +115,8 @@ export function MarkdownEditor({
   const onOpenLinkRef = useRef(onOpenWikilink);
   const onScrollRef = useRef(onScrollRatio);
   const onCursorRef = useRef(onCursorChange);
+  const onOpenTemplatePickerRef = useRef(onOpenTemplatePicker);
+  const onInsertHandledRef = useRef(onInsertHandled);
   const [dropMarker, setDropMarker] = useState<{ left: number; top: number; height: number } | null>(
     null,
   );
@@ -157,6 +169,8 @@ export function MarkdownEditor({
   onOpenLinkRef.current = onOpenWikilink;
   onScrollRef.current = onScrollRatio;
   onCursorRef.current = onCursorChange;
+  onOpenTemplatePickerRef.current = onOpenTemplatePicker;
+  onInsertHandledRef.current = onInsertHandled;
 
   const wrapSelection = (before: string, after = before, placeholder = 'text') => {
     const view = viewRef.current;
@@ -415,6 +429,18 @@ export function MarkdownEditor({
         { label: '/h3', detail: 'Heading 3', apply: '### ' },
         { label: '/hr', detail: 'Horizontal rule', apply: '\n---\n' },
         { label: '/link', detail: 'Wikilink', apply: '[[' },
+        ...(onOpenTemplatePickerRef.current
+          ? [
+              {
+                label: '/template',
+                detail: 'Insert template',
+                apply: (view: EditorView, _completion: unknown, from: number, to: number) => {
+                  view.dispatch({ changes: { from, to, insert: '' } });
+                  onOpenTemplatePickerRef.current?.();
+                },
+              },
+            ]
+          : []),
       ];
 
       const options = commands.filter(
@@ -503,6 +529,22 @@ export function MarkdownEditor({
         },
         paste(event, view) {
           if (readOnly) return false;
+          const html = event.clipboardData?.getData('text/html') ?? '';
+          const items = Array.from(event.clipboardData?.items ?? []);
+          const filesInClip = items.some((item) => item.kind === 'file');
+          if (html && hasRichHtml(html) && !filesInClip) {
+            const md = htmlToMarkdown(html);
+            if (md) {
+              event.preventDefault();
+              const { from, to } = view.state.selection.main;
+              view.dispatch({
+                changes: { from, to, insert: md },
+                selection: { anchor: from + md.length },
+              });
+              view.focus();
+              return true;
+            }
+          }
           const text = event.clipboardData?.getData('text/plain') ?? '';
           if (text) {
             const tableMarkdown = clipboardTableToMarkdown(text);
@@ -519,7 +561,6 @@ export function MarkdownEditor({
             }
           }
           if (!onUploadRef.current) return false;
-          const items = Array.from(event.clipboardData?.items ?? []);
           const files = items
             .filter((item) => item.kind === 'file')
             .map((item) => item.getAsFile())
@@ -572,6 +613,14 @@ export function MarkdownEditor({
           const line = update.state.doc.lineAt(head);
           onCursorRef.current(line.number, head - line.from + 1);
         }
+        if (typewriterMode && (update.selectionSet || update.docChanged)) {
+          const head = update.state.selection.main.head;
+          window.requestAnimationFrame(() => {
+            update.view.dispatch({
+              effects: EditorView.scrollIntoView(head, { y: 'center' }),
+            });
+          });
+        }
         if (update.docChanged) {
           const isExternalSync = update.transactions.some((tr) =>
             tr.annotation(externalSync),
@@ -585,6 +634,41 @@ export function MarkdownEditor({
 
     if (lineNumbers) {
       extensions.push(cmLineNumbers());
+    }
+    extensions.push(
+      codeFolding({
+        placeholderDOM: (_view, onclick) => {
+          const el = document.createElement('button');
+          el.type = 'button';
+          el.className = 'cm-fold-pill';
+          el.textContent = '›';
+          el.title = i18n.t('livePreview.unfoldSection');
+          el.setAttribute('aria-label', i18n.t('livePreview.unfoldSection'));
+          el.addEventListener('click', onclick);
+          return el;
+        },
+      }),
+      foldGutter({
+        markerDOM: (open) => {
+          const el = document.createElement('span');
+          el.className = open ? 'cm-fold-marker cm-fold-open' : 'cm-fold-marker cm-fold-closed';
+          el.textContent = open ? '⌄' : '›';
+          el.setAttribute(
+            'aria-label',
+            open ? i18n.t('livePreview.foldSection') : i18n.t('livePreview.unfoldSection'),
+          );
+          return el;
+        },
+      }),
+    );
+    if (typewriterMode) {
+      extensions.push(
+        EditorView.theme({
+          '.cm-content': {
+            paddingBottom: '45vh',
+          },
+        }),
+      );
     }
     if (livePreview) {
       const noteFolder = notePath?.includes('/')
@@ -627,7 +711,7 @@ export function MarkdownEditor({
     };
     // Recreate editor cleanly when switching notes or core editor options
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notePath, readOnly, livePreview, spellcheck, lineNumbers, tabSize]);
+  }, [notePath, readOnly, livePreview, spellcheck, lineNumbers, typewriterMode, tabSize]);
 
   // Keep external updates (like checkbox toggling in preview) synced into the editor
   useEffect(() => {
@@ -644,6 +728,21 @@ export function MarkdownEditor({
       }
     }
   }, [value]);
+
+  const lastInsertSeqRef = useRef<number>(0);
+  useEffect(() => {
+    if (!insertRequest || insertRequest.seq === lastInsertSeqRef.current) return;
+    lastInsertSeqRef.current = insertRequest.seq;
+    const view = viewRef.current;
+    if (!view) return;
+    const { from, to } = view.state.selection.main;
+    view.dispatch({
+      changes: { from, to, insert: insertRequest.text },
+      selection: { anchor: from + insertRequest.text.length },
+    });
+    view.focus();
+    onInsertHandledRef.current?.();
+  }, [insertRequest]);
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">

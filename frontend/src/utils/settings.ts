@@ -1,9 +1,96 @@
 import type { ViewMode } from '../types';
 
-export const APP_VERSION = '0.4.5';
+import {
+  DEFAULT_CUSTOM_ACCENT_COLOR,
+  DEFAULT_CUSTOM_SURFACE_COLOR,
+  normalizeHex,
+} from './themeColors';
+
+export const APP_VERSION = '0.5.0';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
-export type ThemePalette = 'indigo' | 'emerald' | 'sky' | 'violet' | 'rose' | 'amber';
+export type ThemeSurface =
+  | 'default'
+  | 'espresso'
+  | 'forest'
+  | 'nord'
+  | 'slate'
+  | 'midnight'
+  | 'plum'
+  | 'amoled'
+  | 'custom';
+export type ThemePalette =
+  | 'indigo'
+  | 'emerald'
+  | 'sky'
+  | 'violet'
+  | 'rose'
+  | 'amber'
+  | 'terracotta'
+  | 'custom';
+
+export interface SurfaceOption {
+  id: ThemeSurface;
+  label: string;
+  dark: { base: string; sidebar: string; border: string; line: string; muted: string };
+  light: { base: string; sidebar: string; border: string; line: string; muted: string };
+}
+
+export const THEME_SURFACES: SurfaceOption[] = [
+  {
+    id: 'default',
+    label: 'Default',
+    dark: { base: '#0C0D12', sidebar: '#16171F', border: '#2A2D3A', line: '#F0F0F5', muted: '#8A8F9E' },
+    light: { base: '#F8F9FB', sidebar: '#FFFFFF', border: '#E8ECF1', line: '#0F172A', muted: '#94A3B8' },
+  },
+  {
+    id: 'espresso',
+    label: 'Espresso',
+    dark: { base: '#181310', sidebar: '#221B17', border: '#3D3028', line: '#F2E8DC', muted: '#9E8B78' },
+    light: { base: '#F5EFE6', sidebar: '#FBF7F0', border: '#E0D3BF', line: '#2D221B', muted: '#846E5E' },
+  },
+  {
+    id: 'forest',
+    label: 'Forest',
+    dark: { base: '#101714', sidebar: '#17211C', border: '#2C3D35', line: '#E7F2EC', muted: '#829B8E' },
+    light: { base: '#F1F5F2', sidebar: '#F9FCFA', border: '#D2E0D5', line: '#17261E', muted: '#62786C' },
+  },
+  {
+    id: 'nord',
+    label: 'Nord',
+    dark: { base: '#1E242E', sidebar: '#252C38', border: '#3B4659', line: '#ECEFF4', muted: '#8F9BB0' },
+    light: { base: '#EDF2F7', sidebar: '#F7FAFC', border: '#CFD9E6', line: '#1E293B', muted: '#64748B' },
+  },
+  {
+    id: 'slate',
+    label: 'Slate',
+    dark: { base: '#14171D', sidebar: '#1C2029', border: '#2E3442', line: '#E5E9F0', muted: '#8C95A6' },
+    light: { base: '#F1F5F9', sidebar: '#F8FAFC', border: '#CBD5E1', line: '#0F172A', muted: '#64748B' },
+  },
+  {
+    id: 'midnight',
+    label: 'Midnight',
+    dark: { base: '#0B1020', sidebar: '#121931', border: '#263256', line: '#E6ECFF', muted: '#8896C0' },
+    light: { base: '#EEF2FA', sidebar: '#F7F9FE', border: '#CFD8EE', line: '#142042', muted: '#5D6E96' },
+  },
+  {
+    id: 'plum',
+    label: 'Plum',
+    dark: { base: '#19121C', sidebar: '#231A27', border: '#3E2F44', line: '#F2EAF6', muted: '#A390AB' },
+    light: { base: '#F6F1F8', sidebar: '#FBF8FC', border: '#DFD2E6', line: '#291A30', muted: '#7A6484' },
+  },
+  {
+    id: 'amoled',
+    label: 'AMOLED',
+    dark: { base: '#000000', sidebar: '#0B0B0E', border: '#26262E', line: '#F4F4F5', muted: '#858590' },
+    light: { base: '#FFFFFF', sidebar: '#FAFAFB', border: '#E5E7EB', line: '#09090B', muted: '#71717A' },
+  },
+];
+
+const VALID_SURFACES = new Set<ThemeSurface>([
+  ...THEME_SURFACES.map((s) => s.id),
+  'custom',
+]);
 export type EditorFontFamily = 'sans' | 'serif' | 'mono';
 export type EditorLineHeight = 'compact' | 'normal' | 'relaxed';
 export type DailyDateFormat = 'YYYY-MM-DD' | 'YYYY/MM/YYYY-MM-DD';
@@ -22,14 +109,21 @@ export const THEME_PALETTES: PaletteOption[] = [
   { id: 'violet', label: 'Violet', lightSwatch: '#7C3AED', darkSwatch: '#A78BFA' },
   { id: 'rose', label: 'Rose', lightSwatch: '#E11D48', darkSwatch: '#FB7185' },
   { id: 'amber', label: 'Amber', lightSwatch: '#D97706', darkSwatch: '#FBBF24' },
+  { id: 'terracotta', label: 'Terracotta', lightSwatch: '#C2613A', darkSwatch: '#E08A63' },
 ];
 
-const VALID_PALETTES = new Set<ThemePalette>(THEME_PALETTES.map((p) => p.id));
+const VALID_PALETTES = new Set<ThemePalette>([
+  ...THEME_PALETTES.map((p) => p.id),
+  'custom',
+]);
 
 export interface RhyoliteSettings {
   // Device-local (stored in localStorage only)
   theme: ThemePreference;
+  surface: ThemeSurface;
   palette: ThemePalette;
+  customSurfaceColor: string;
+  customAccentColor: string;
   language: string;
   editorFontSize: number;
   contentMaxWidth: string;
@@ -60,11 +154,26 @@ export interface RhyoliteSettings {
   folderNotesAutoCreate: boolean;
   ignoredFolders: string[];
   vaultNickname: string;
+  savedSearches: SavedSearchItem[];
+  quickCaptureTarget: string;
+  typewriterMode: boolean;
+  compressPastedImages: boolean;
+}
+
+export interface SavedSearchItem {
+  id: string;
+  name: string;
+  query: string;
+  caseSensitive?: boolean;
+  wholeWord?: boolean;
 }
 
 export const DEVICE_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
   'theme',
+  'surface',
   'palette',
+  'customSurfaceColor',
+  'customAccentColor',
   'language',
   'editorFontSize',
   'contentMaxWidth',
@@ -96,13 +205,20 @@ export const VAULT_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
   'folderNotesAutoCreate',
   'ignoredFolders',
   'vaultNickname',
+  'savedSearches',
+  'quickCaptureTarget',
+  'typewriterMode',
+  'compressPastedImages',
 ];
 
 export const SETTINGS_CACHE_KEY = 'rhyolite_settings';
 
 export const DEFAULT_SETTINGS: RhyoliteSettings = {
   theme: 'dark',
+  surface: 'default',
   palette: 'indigo',
+  customSurfaceColor: DEFAULT_CUSTOM_SURFACE_COLOR,
+  customAccentColor: DEFAULT_CUSTOM_ACCENT_COLOR,
   language: 'system',
   editorFontSize: 14.5,
   contentMaxWidth: '780px',
@@ -131,6 +247,10 @@ export const DEFAULT_SETTINGS: RhyoliteSettings = {
   folderNotesAutoCreate: false,
   ignoredFolders: [],
   vaultNickname: '',
+  savedSearches: [],
+  quickCaptureTarget: '',
+  typewriterMode: false,
+  compressPastedImages: false,
 };
 
 export function splitSettings(settings: RhyoliteSettings): {
@@ -174,10 +294,22 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
     raw.theme === 'light' || raw.theme === 'dark' || raw.theme === 'system'
       ? raw.theme
       : DEFAULT_SETTINGS.theme;
+  const surface: ThemeSurface =
+    typeof raw.surface === 'string' && VALID_SURFACES.has(raw.surface as ThemeSurface)
+      ? (raw.surface as ThemeSurface)
+      : DEFAULT_SETTINGS.surface;
   const palette: ThemePalette =
     typeof raw.palette === 'string' && VALID_PALETTES.has(raw.palette as ThemePalette)
       ? (raw.palette as ThemePalette)
       : DEFAULT_SETTINGS.palette;
+  const customSurfaceColor = normalizeHex(
+    raw.customSurfaceColor,
+    DEFAULT_SETTINGS.customSurfaceColor,
+  );
+  const customAccentColor = normalizeHex(
+    raw.customAccentColor,
+    DEFAULT_SETTINGS.customAccentColor,
+  );
   const viewMode =
     raw.defaultViewMode === 'edit' ||
     raw.defaultViewMode === 'split' ||
@@ -239,7 +371,10 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
 
   return {
     theme,
+    surface,
     palette,
+    customSurfaceColor,
+    customAccentColor,
     language,
     editorFontSize: fontSize,
     contentMaxWidth: maxWidth,
@@ -290,7 +425,42 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
       typeof raw.vaultNickname === 'string'
         ? raw.vaultNickname.slice(0, 48)
         : DEFAULT_SETTINGS.vaultNickname,
+    savedSearches: normalizeSavedSearches(raw.savedSearches),
+    quickCaptureTarget:
+      typeof raw.quickCaptureTarget === 'string'
+        ? raw.quickCaptureTarget.trim().replace(/\\/g, '/').replace(/^\/+/, '').slice(0, 200)
+        : DEFAULT_SETTINGS.quickCaptureTarget,
+    typewriterMode:
+      typeof raw.typewriterMode === 'boolean' ? raw.typewriterMode : DEFAULT_SETTINGS.typewriterMode,
+    compressPastedImages:
+      typeof raw.compressPastedImages === 'boolean'
+        ? raw.compressPastedImages
+        : DEFAULT_SETTINGS.compressPastedImages,
   };
+}
+
+export function normalizeSavedSearches(raw: unknown): SavedSearchItem[] {
+  if (!Array.isArray(raw)) return [];
+  const result: SavedSearchItem[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const id = typeof obj.id === 'string' ? obj.id.trim().slice(0, 64) : '';
+    const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 80) : '';
+    const query = typeof obj.query === 'string' ? obj.query.trim().slice(0, 300) : '';
+    if (!id || !name || !query || seen.has(id)) continue;
+    seen.add(id);
+    result.push({
+      id,
+      name,
+      query,
+      ...(obj.caseSensitive === true ? { caseSensitive: true } : {}),
+      ...(obj.wholeWord === true ? { wholeWord: true } : {}),
+    });
+    if (result.length >= 50) break;
+  }
+  return result;
 }
 
 /** Merge incoming vault-synced settings while keeping device-local keys untouched. */

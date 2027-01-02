@@ -101,6 +101,10 @@ describe('SettingsModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Emerald' }));
     expect(props.onUpdate).toHaveBeenCalledWith({ palette: 'emerald' });
 
+    fireEvent.click(screen.getByRole('button', { name: 'Espresso' }));
+    expect(props.onUpdate).toHaveBeenCalledWith({ surface: 'espresso' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
     fireEvent.change(screen.getByLabelText('Default view mode'), {
       target: { value: 'preview' },
     });
@@ -213,7 +217,7 @@ describe('SettingsModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit admin' }));
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Save' }).length).toBeGreaterThanOrEqual(2);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
 

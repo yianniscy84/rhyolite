@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -23,7 +24,7 @@ interface RightInspectorProps {
   draft: string;
   readOnly?: boolean;
   outlineReorderEnabled?: boolean;
-  onSelectNote: (path: string) => void;
+  onSelectNote: (path: string, line?: number) => void;
   onOpenWikilink: (target: string, resolvedPath?: string) => void;
   onSelectTag: (tag: string) => void;
   onLinkMention?: (sourcePath: string, title: string) => void;
@@ -45,10 +46,12 @@ export function RightInspector({
   onReorderOutline,
   onSetProperty,
 }: RightInspectorProps) {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<InspectorTab>('links');
   const [backlinksOpen, setBacklinksOpen] = useState(true);
   const [unlinkedOpen, setUnlinkedOpen] = useState(true);
   const [outgoingOpen, setOutgoingOpen] = useState(true);
+  const [expandedBacklinks, setExpandedBacklinks] = useState<Record<string, boolean>>({});
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const outline = useMemo(() => extractOutlineSections(draft), [draft]);
@@ -94,9 +97,9 @@ export function RightInspector({
   const infoCount = fmEntries.length + displayTags.length;
 
   const tabs: Array<{ id: InspectorTab; label: string; count: number; Icon: typeof Link2 }> = [
-    { id: 'links', label: 'Links', count: linksCount, Icon: Link2 },
-    { id: 'outline', label: 'Outline', count: outline.length, Icon: ListTree },
-    { id: 'info', label: 'Info', count: infoCount, Icon: SlidersHorizontal },
+    { id: 'links', label: t('inspector.links'), count: linksCount, Icon: Link2 },
+    { id: 'outline', label: t('inspector.outline'), count: outline.length, Icon: ListTree },
+    { id: 'info', label: t('inspector.info'), count: infoCount, Icon: SlidersHorizontal },
   ];
 
   return (
@@ -119,19 +122,20 @@ export function RightInspector({
               <button
                 key={id}
                 type="button"
+                title={count > 0 ? `${label} (${count})` : label}
+                aria-label={count > 0 ? `${label} (${count})` : label}
+                aria-pressed={active}
                 onClick={() => setTab(id)}
-                className="flex flex-col items-center justify-center gap-0.5 rounded-md py-1.5 font-medium transition-all"
+                className="relative flex items-center justify-center gap-1 rounded-md py-2 font-medium transition-all hover:text-[var(--text-primary)]"
                 style={{
-                  background: active ? 'var(--bg-sidebar)' : undefined,
-                  color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                  boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.08)' : undefined,
+                  background: active ? 'var(--accent-surface)' : undefined,
+                  color: active ? 'var(--accent-fg)' : 'var(--text-muted)',
                 }}
               >
-                <Icon size={13} />
-                <span className="flex items-center gap-1">
-                  {label}
-                  {count > 0 && <span className="text-[10px] opacity-60">{count}</span>}
-                </span>
+                <Icon size={15} />
+                {count > 0 && (
+                  <span className="text-[10px] tabular-nums opacity-75">{count}</span>
+                )}
               </button>
             );
           })}
@@ -151,9 +155,10 @@ export function RightInspector({
                 style={{ color: 'var(--text-muted)' }}
                 aria-expanded={backlinksOpen}
               >
-                <span className="flex items-center gap-1.5">
-                  {backlinksOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                  <ArrowDownLeft size={12} /> Backlinks
+                <span className="flex min-w-0 items-center gap-1.5 text-left">
+                  {backlinksOpen ? <ChevronDown size={12} className="shrink-0" /> : <ChevronRight size={12} className="shrink-0" />}
+                  <ArrowDownLeft size={12} className="shrink-0" />
+                  <span className="truncate">{t('inspector.backlinks')}</span>
                 </span>
                 <span
                   className="rounded-full px-1.5 py-0.5 text-[10px]"
@@ -165,34 +170,72 @@ export function RightInspector({
               {backlinksOpen &&
                 (note.backlinks.length === 0 ? (
                   <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    No notes link here yet.
+                    {t('inspector.noBacklinks')}
                   </p>
                 ) : (
                   <div className="space-y-1.5">
-                    {note.backlinks.map((bl) => (
-                      <button
-                        key={bl.source}
-                        type="button"
-                        onClick={() => onSelectNote(bl.source)}
-                        className="w-full rounded-lg border p-2.5 text-left transition-colors hover:border-[var(--accent)]"
-                        style={{
-                          background: 'var(--bg-elevated)',
-                          borderColor: 'var(--border-subtle)',
-                        }}
-                      >
-                        <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                          {bl.title}
-                        </div>
-                        {bl.snippet && (
-                          <div
-                            className="mt-1 line-clamp-2 text-[11px] leading-relaxed"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
-                            {bl.snippet}
+                    {note.backlinks.map((bl) => {
+                      const hasExtraContext = Boolean(bl.context && bl.context !== bl.snippet);
+                      const isExpanded = Boolean(expandedBacklinks[bl.source]);
+                      return (
+                        <div
+                          key={bl.source}
+                          className="w-full rounded-lg border p-2.5 text-left transition-colors hover:border-[var(--accent)]"
+                          style={{
+                            background: 'var(--bg-elevated)',
+                            borderColor: 'var(--border-subtle)',
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onSelectNote(bl.source, bl.line)}
+                              className="min-w-0 flex-1 truncate text-left font-medium hover:underline"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              {bl.title}
+                              {bl.line ? (
+                                <span
+                                  className="ml-1.5 text-[10px] font-normal"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  :{bl.line}
+                                </span>
+                              ) : null}
+                            </button>
+                            {hasExtraContext && (
+                              <button
+                                type="button"
+                                aria-expanded={isExpanded}
+                                aria-label={isExpanded ? 'Collapse context' : 'Expand context'}
+                                onClick={() =>
+                                  setExpandedBacklinks((prev) => ({
+                                    ...prev,
+                                    [bl.source]: !prev[bl.source],
+                                  }))
+                                }
+                                className="shrink-0 rounded p-0.5 hover:bg-[var(--bg-hover)]"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                              </button>
+                            )}
                           </div>
-                        )}
-                      </button>
-                    ))}
+                          {(bl.snippet || bl.context) && (
+                            <button
+                              type="button"
+                              onClick={() => onSelectNote(bl.source, bl.line)}
+                              className={`mt-1 block w-full text-left text-[11px] leading-relaxed ${
+                                isExpanded ? 'whitespace-pre-line' : 'line-clamp-2'
+                              }`}
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {isExpanded && bl.context ? bl.context : bl.snippet}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 ))}
             </section>
@@ -207,9 +250,10 @@ export function RightInspector({
                   style={{ color: 'var(--text-muted)' }}
                   aria-expanded={unlinkedOpen}
                 >
-                  <span className="flex items-center gap-1.5">
-                    {unlinkedOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                    <Unlink size={12} /> Unlinked Mentions
+                  <span className="flex min-w-0 items-center gap-1.5 text-left">
+                    {unlinkedOpen ? <ChevronDown size={12} className="shrink-0" /> : <ChevronRight size={12} className="shrink-0" />}
+                    <Unlink size={12} className="shrink-0" />
+                    <span className="truncate">{t('inspector.unlinkedMentions')}</span>
                   </span>
                   <span
                     className="rounded-full px-1.5 py-0.5 text-[10px]"
@@ -242,14 +286,14 @@ export function RightInspector({
                             <button
                               type="button"
                               onClick={() => onLinkMention(m.source, note.title)}
-                              title={`Wrap "${note.title}" in [[...]]`}
+                              title={t('inspector.linkMentionTitle', { title: note.title })}
                               className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-85"
                               style={{
                                 background: 'var(--accent-surface)',
                                 color: 'var(--accent-fg)',
                               }}
                             >
-                              <Link2 size={10} /> Link
+                              <Link2 size={10} /> {t('inspector.linkAction')}
                             </button>
                           )}
                         </div>
@@ -277,9 +321,10 @@ export function RightInspector({
                 style={{ color: 'var(--text-muted)' }}
                 aria-expanded={outgoingOpen}
               >
-                <span className="flex items-center gap-1.5">
-                  {outgoingOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                  <ArrowUpRight size={12} /> Outgoing Links
+                <span className="flex min-w-0 items-center gap-1.5 text-left">
+                  {outgoingOpen ? <ChevronDown size={12} className="shrink-0" /> : <ChevronRight size={12} className="shrink-0" />}
+                  <ArrowUpRight size={12} className="shrink-0" />
+                  <span className="truncate">{t('inspector.outgoingLinks')}</span>
                 </span>
                 <span
                   className="rounded-full px-1.5 py-0.5 text-[10px]"
@@ -291,7 +336,7 @@ export function RightInspector({
               {outgoingOpen &&
                 (note.outgoing.length === 0 ? (
                   <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    No outgoing wikilinks.
+                    {t('inspector.noOutgoing')}
                   </p>
                 ) : (
                   <div className="space-y-1">
@@ -315,7 +360,7 @@ export function RightInspector({
                             className="ml-2 shrink-0 rounded px-1 py-0.5 text-[10px]"
                             style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
                           >
-                            create
+                            {t('inspector.createBadge')}
                           </span>
                         )}
                       </button>
@@ -330,7 +375,7 @@ export function RightInspector({
           <section>
             {outline.length === 0 ? (
               <p className="px-1 py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                No H1 to H3 headings in this note.
+                {t('inspector.noHeadings')}
               </p>
             ) : (
               <div className="space-y-0.5">
@@ -411,11 +456,11 @@ export function RightInspector({
                 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
                 style={{ color: 'var(--text-muted)' }}
               >
-                <Hash size={12} /> Tags
+                <Hash size={12} /> {t('inspector.tags')}
               </div>
               {displayTags.length === 0 ? (
                 <p className="px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  No tags in this note.
+                  {t('inspector.noTags')}
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
@@ -440,7 +485,7 @@ export function RightInspector({
                 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
                 style={{ color: 'var(--text-muted)' }}
               >
-                <SlidersHorizontal size={12} /> Properties
+                <SlidersHorizontal size={12} /> {t('inspector.properties')}
               </div>
               <PropertiesEditor
                 key={note.path}

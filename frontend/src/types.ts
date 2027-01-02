@@ -21,6 +21,8 @@ export interface BacklinkItem {
   source: string;
   title: string;
   snippet: string;
+  context?: string;
+  line?: number;
 }
 
 export interface OutgoingLinkItem {
@@ -71,6 +73,16 @@ export interface SearchResult {
   tags: string[];
   snippet: string;
   score: number;
+  line?: number;
+  match_query?: string;
+}
+
+export interface SavedSearch {
+  id: string;
+  name: string;
+  query: string;
+  caseSensitive?: boolean;
+  wholeWord?: boolean;
 }
 
 export interface GraphNode {
@@ -277,6 +289,23 @@ export interface IntegrityReport {
   checked_files: number;
   checked_at: number;
   issues: IntegrityIssue[];
+}
+
+export interface ConvertibleImageItem {
+  path: string;
+  name: string;
+  ext: string;
+  size: number;
+  ref_count: number;
+}
+
+export interface ImageReplaceResult {
+  original_path: string;
+  new_path: string;
+  original_size: number;
+  new_size: number;
+  updated_notes: number;
+  trashed_name: string;
 }
 
 export type ViewMode = 'edit' | 'split' | 'preview';
