@@ -181,7 +181,9 @@ export function renderMarkdown(
       return `<audio controls preload="metadata" src="${src}" data-attachment="${escapeAttr(resolvedPath)}"></audio>`;
     }
     if (ext === 'pdf') {
-      return `<a href="${src}" data-attachment="${escapeAttr(resolvedPath)}">${escapeHtml(filePath)}</a>`;
+      const inlineSrc = `${src}&inline=1`;
+      const baseName = filePath.split('/').pop() ?? filePath;
+      return `<div class="pdf-embed-card" data-attachment="${escapeAttr(resolvedPath)}"><div class="pdf-embed-header"><span class="pdf-embed-name" title="${escapeAttr(filePath)}">${escapeHtml(baseName)}</span><div class="pdf-embed-actions"><button type="button" class="pdf-embed-btn" data-pdf-toggle="height" title="Toggle viewer height">Expand</button><a class="pdf-embed-btn" href="${inlineSrc}" target="_blank" rel="noopener noreferrer">Open</a><a class="pdf-embed-btn" href="${src}" download="${escapeAttr(baseName)}">Download</a></div></div><iframe class="pdf-embed-frame" src="${inlineSrc}" title="${escapeAttr(baseName)}" loading="lazy"></iframe></div>\n\n`;
     }
     // Note embeds and anything else: render as a normal wikilink so it stays clickable.
     const target = filePath.replace(/\.md$/i, '');
@@ -368,7 +370,7 @@ export function renderMarkdown(
     }
   }
 
-  return DOMPurify.sanitize(doc.body.innerHTML, {
+  const sanitized = DOMPurify.sanitize(doc.body.innerHTML, {
     ADD_ATTR: [
       'id',
       'role',
@@ -386,11 +388,27 @@ export function renderMarkdown(
       'data-callout-collapsed',
       'data-footnote-ref',
       'data-footnote-backref',
+      'data-pdf-toggle',
+      'data-attachment',
+      'data-expanded',
+      'download',
+      'loading',
       'title',
       'checked',
     ],
-    ADD_TAGS: ['button', 'section', 'sup'],
+    ADD_TAGS: ['button', 'section', 'sup', 'iframe'],
   });
+  // Only allow same-origin attachment PDF iframes.
+  const verifyDoc = new DOMParser().parseFromString(sanitized, 'text/html');
+  let removedUnsafeIframe = false;
+  for (const frame of Array.from(verifyDoc.querySelectorAll('iframe'))) {
+    const src = frame.getAttribute('src') ?? '';
+    if (!src.startsWith('/api/attachment?')) {
+      frame.remove();
+      removedUnsafeIframe = true;
+    }
+  }
+  return removedUnsafeIframe ? verifyDoc.body.innerHTML : sanitized;
 }
 
 /**

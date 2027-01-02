@@ -1145,15 +1145,20 @@ def get_graph(
 
 
 @app.get("/api/attachment")
-def get_attachment(request: Request, path: str = Query(...)) -> FileResponse:
+def get_attachment(
+    request: Request,
+    path: str = Query(...),
+    inline: bool = Query(False),
+) -> FileResponse:
     found = _get_index(request).find_attachment(path)
     if not found:
         raise HTTPException(status_code=404, detail="Attachment not found")
     ext = found.suffix.lower()
     media_type, _ = mimetypes.guess_type(str(found))
     headers = {"X-Content-Type-Options": "nosniff"}
-    disposition = "inline" if ext in INLINE_SAFE_IMAGE_EXTS else "attachment"
-    if ext not in INLINE_SAFE_IMAGE_EXTS:
+    allow_inline = ext in INLINE_SAFE_IMAGE_EXTS or (inline and ext == ".pdf")
+    disposition = "inline" if allow_inline else "attachment"
+    if not allow_inline:
         headers["Content-Security-Policy"] = "sandbox"
     return FileResponse(
         found,

@@ -67,13 +67,20 @@ describe('renderMarkdown', () => {
     expect(html).toContain('src="/api/attachment?path=Projects%2Fimg%2Fa.jpg"');
   });
 
-  it('renders PDF embeds as links and note embeds as wikilinks, not broken images', () => {
+  it('renders PDF embeds with inline viewer iframe and download link, not broken images', () => {
     const pdf = renderMarkdown('![[docs/manual.pdf]]', NOTES);
     expect(pdf).not.toContain('<img');
+    expect(pdf).toContain('pdf-embed-card');
+    expect(pdf).toContain('src="/api/attachment?path=docs%2Fmanual.pdf&amp;inline=1"');
     expect(pdf).toContain('href="/api/attachment?path=docs%2Fmanual.pdf"');
     const note = renderMarkdown('![[Welcome]]', NOTES);
     expect(note).not.toContain('<img');
     expect(note).toContain('data-wikilink="Welcome"');
+  });
+
+  it('strips unsafe external iframes during sanitization', () => {
+    const html = renderMarkdown('<iframe src="https://evil.example/x"></iframe>', NOTES);
+    expect(html).not.toContain('<iframe');
   });
 
   it('parses WxH embed sizes', () => {

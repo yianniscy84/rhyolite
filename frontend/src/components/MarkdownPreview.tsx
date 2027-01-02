@@ -258,6 +258,17 @@ export function MarkdownPreview({
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
 
+    const pdfToggle = target.closest('[data-pdf-toggle="height"]') as HTMLButtonElement | null;
+    if (pdfToggle) {
+      const card = pdfToggle.closest('.pdf-embed-card');
+      if (card) {
+        const nextExpanded = card.getAttribute('data-expanded') !== 'true';
+        card.setAttribute('data-expanded', nextExpanded ? 'true' : 'false');
+        pdfToggle.textContent = nextExpanded ? 'Compact' : 'Expand';
+      }
+      return;
+    }
+
     const calloutToggle = target.closest('.callout-toggle') as HTMLButtonElement | null;
     if (calloutToggle) {
       e.preventDefault();
