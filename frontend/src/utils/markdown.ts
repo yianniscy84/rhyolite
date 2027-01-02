@@ -109,6 +109,56 @@ export function renderMarkdown(
   body = body.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, stash);
   body = body.replace(/`[^`\n]+`/g, stash);
 
+  // Extract Markdown footnote definitions: [^id]: text (plus optional indented continuations)
+  const footnoteDefs = new Map<string, string>();
+  const footnoteLines = body.split(/\r?\n/);
+  const bodyWithoutFootnotes: string[] = [];
+  for (let i = 0; i < footnoteLines.length; i += 1) {
+    const m = footnoteLines[i].match(/^\[\^([^\]\s]+)\]:[ \t]*(.*)$/);
+    if (!m) {
+      bodyWithoutFootnotes.push(footnoteLines[i]);
+      continue;
+    }
+    const id = m[1];
+    const parts = [m[2]];
+    while (i + 1 < footnoteLines.length) {
+      const next = footnoteLines[i + 1];
+      if (/^(?:[ \t]{2,}|\t)/.test(next)) {
+        parts.push(next.replace(/^(?:[ \t]{2,4}|\t)/, ''));
+        i += 1;
+      } else {
+        break;
+      }
+    }
+    footnoteDefs.set(id, parts.join('\n').trim());
+  }
+  body = bodyWithoutFootnotes.join('\n');
+
+  // Replace inline footnote references [^id] when defined
+  const footnoteOrder: string[] = [];
+  const footnoteNum = new Map<string, number>();
+  const footnoteRefCounts = new Map<string, number>();
+  const footnoteBackrefs = new Map<string, string[]>();
+  if (footnoteDefs.size > 0) {
+    body = body.replace(/\[\^([^\]\s]+)\]/g, (match, id: string) => {
+      if (!footnoteDefs.has(id)) return match;
+      let num = footnoteNum.get(id);
+      if (num === undefined) {
+        footnoteOrder.push(id);
+        num = footnoteOrder.length;
+        footnoteNum.set(id, num);
+      }
+      const refIdx = (footnoteRefCounts.get(id) ?? 0) + 1;
+      footnoteRefCounts.set(id, refIdx);
+      const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const refDomId = refIdx === 1 ? `fnref-${safeId}` : `fnref-${safeId}-${refIdx}`;
+      const list = footnoteBackrefs.get(id) ?? [];
+      list.push(refDomId);
+      footnoteBackrefs.set(id, list);
+      return `<sup class="footnote-ref"><a href="#fn-${escapeAttr(safeId)}" id="${escapeAttr(refDomId)}" data-footnote-ref="${escapeAttr(`fn-${safeId}`)}">${num}</a></sup>`;
+    });
+  }
+
   // Obsidian embeds: ![[image.png]] or ![[image.png|400]] / ![[image.png|400x300]]
   body = body.replace(/!\[\[([^[\]\n]+)\]\]/g, (_match, inner: string) => {
     const parts = inner.split('|');
@@ -206,21 +256,36 @@ export function renderMarkdown(
     const firstP = bq.querySelector('p');
     if (!firstP) continue;
     const text = firstP.innerHTML;
-    const m = text.match(/^\[!([a-zA-Z]+)\](?:[+-])?(?:[ \t]+([^\n<]*))?(?:<br\s*\/?>|\n)?([\s\S]*)$/);
+    const m = text.match(/^\[!([a-zA-Z]+)\]([+-])?(?:[ \t]+([^\n<]*))?(?:<br\s*\/?>|\n)?([\s\S]*)$/);
     if (!m) continue;
 
     const kind = m[1].toLowerCase();
-    const customTitle = m[2]?.trim();
-    const rest = m[3] ?? '';
+    const fold = m[2] ?? '';
+    const customTitle = m[3]?.trim();
+    const rest = m[4] ?? '';
     const title = customTitle || CALLOUT_LABELS[kind] || kind.charAt(0).toUpperCase() + kind.slice(1);
+    const isCollapsible = fold === '+' || fold === '-';
+    const isCollapsed = fold === '-';
 
     const callout = doc.createElement('div');
-    callout.className = `callout callout-${kind}`;
+    callout.className = `callout callout-${kind}${isCollapsible ? ' callout-collapsible' : ''}`;
+    if (isCollapsible) {
+      callout.setAttribute('data-callout-collapsed', isCollapsed ? 'true' : 'false');
+    }
 
-    const titleEl = doc.createElement('div');
-    titleEl.className = 'callout-title';
-    titleEl.textContent = title;
-    callout.appendChild(titleEl);
+    if (isCollapsible) {
+      const titleBtn = doc.createElement('button');
+      titleBtn.type = 'button';
+      titleBtn.className = 'callout-title callout-toggle';
+      titleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+      titleBtn.textContent = title;
+      callout.appendChild(titleBtn);
+    } else {
+      const titleEl = doc.createElement('div');
+      titleEl.className = 'callout-title';
+      titleEl.textContent = title;
+      callout.appendChild(titleEl);
+    }
 
     const bodyEl = doc.createElement('div');
     bodyEl.className = 'callout-body';
@@ -236,6 +301,40 @@ export function renderMarkdown(
     }
     callout.appendChild(bodyEl);
     bq.replaceWith(callout);
+  }
+
+  // Append rendered footnotes section with back-link jumps
+  if (footnoteOrder.length > 0) {
+    const section = doc.createElement('section');
+    section.className = 'footnotes';
+    section.setAttribute('role', 'doc-endnotes');
+    const hr = doc.createElement('hr');
+    section.appendChild(hr);
+    const ol = doc.createElement('ol');
+    for (const id of footnoteOrder) {
+      const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const rawDef = footnoteDefs.get(id) ?? '';
+      const defHtml = marked.parseInline(rawDef, { gfm: true, async: false }) as string;
+      const li = doc.createElement('li');
+      li.id = `fn-${safeId}`;
+      const contentSpan = doc.createElement('span');
+      contentSpan.innerHTML = defHtml;
+      li.appendChild(contentSpan);
+      const refs = footnoteBackrefs.get(id) ?? [`fnref-${safeId}`];
+      for (const refDomId of refs) {
+        const back = doc.createElement('a');
+        back.href = `#${refDomId}`;
+        back.className = 'footnote-backref';
+        back.setAttribute('data-footnote-backref', refDomId);
+        back.setAttribute('aria-label', i18n.t('preview.backToReference'));
+        back.textContent = '↩';
+        li.appendChild(doc.createTextNode(' '));
+        li.appendChild(back);
+      }
+      ol.appendChild(li);
+    }
+    section.appendChild(ol);
+    doc.body.appendChild(section);
   }
 
   // Make task list checkboxes interactive and indexed
@@ -271,6 +370,10 @@ export function renderMarkdown(
 
   return DOMPurify.sanitize(doc.body.innerHTML, {
     ADD_ATTR: [
+      'id',
+      'role',
+      'aria-label',
+      'aria-expanded',
       'target',
       'rel',
       'data-wikilink',
@@ -280,10 +383,13 @@ export function renderMarkdown(
       'data-task-index',
       'data-table-index',
       'data-col-index',
+      'data-callout-collapsed',
+      'data-footnote-ref',
+      'data-footnote-backref',
       'title',
       'checked',
     ],
-    ADD_TAGS: ['button'],
+    ADD_TAGS: ['button', 'section', 'sup'],
   });
 }
 

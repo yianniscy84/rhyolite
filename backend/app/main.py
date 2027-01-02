@@ -118,6 +118,7 @@ SETTINGS_ALLOWED_KEYS = {
     "lineNumbers",
     "tabSize",
     "tableAutoFormat",
+    "outlineReorderEnabled",
     "dailyFolder",
     "dailyDateFormat",
     "dailyTemplate",

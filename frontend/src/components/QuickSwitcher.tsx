@@ -12,6 +12,7 @@ import {
   Search,
   Settings,
   Sparkles,
+  Wand2,
 } from 'lucide-react';
 import type { NoteSummary } from '../types';
 import { getMatchedAlias, getNoteAliases, noteMatchesQuery } from '../utils/noteAliases';
@@ -20,7 +21,7 @@ export interface PaletteAction {
   id: string;
   label: string;
   detail?: string;
-  icon: 'new' | 'daily' | 'graph' | 'settings' | 'theme' | 'live' | 'tasks' | 'reindex' | 'vault';
+  icon: 'new' | 'daily' | 'graph' | 'settings' | 'theme' | 'live' | 'tasks' | 'reindex' | 'vault' | 'format';
   run: () => void;
 }
 
@@ -66,6 +67,8 @@ function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
       return <RefreshCw size={15} style={cls} />;
     case 'vault':
       return <Database size={15} style={cls} />;
+    case 'format':
+      return <Wand2 size={15} style={cls} />;
   }
 }
 

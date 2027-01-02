@@ -831,6 +831,16 @@ export function SettingsModal({
                       />
 
                       <SwitchRow
+                        label={t('settings.editor.outlineReorder')}
+                        description={t('settings.editor.outlineReorderHint')}
+                        checked={settings.outlineReorderEnabled}
+                        disabled={readOnly}
+                        onCheckedChange={(checked) =>
+                          onUpdate({ outlineReorderEnabled: checked })
+                        }
+                      />
+
+                      <SwitchRow
                         label={t('settings.editor.lineNumbers')}
                         description={t('settings.editor.lineNumbersHint')}
                         checked={settings.lineNumbers}

@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronRight,
+  GripVertical,
   Hash,
   Link2,
   ListTree,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { NoteDetail } from '../types';
 import { parseFrontmatter } from '../utils/frontmatter';
+import { extractOutlineSections } from '../utils/outline';
 import { PropertiesEditor } from './PropertiesEditor';
 
 type InspectorTab = 'links' | 'outline' | 'info';
@@ -20,65 +22,38 @@ interface RightInspectorProps {
   note: NoteDetail | null;
   draft: string;
   readOnly?: boolean;
+  outlineReorderEnabled?: boolean;
   onSelectNote: (path: string) => void;
   onOpenWikilink: (target: string, resolvedPath?: string) => void;
   onSelectTag: (tag: string) => void;
   onLinkMention?: (sourcePath: string, title: string) => void;
   onJumpToHeading?: (headingText: string) => void;
+  onReorderOutline?: (fromIndex: number, toIndex: number) => void;
   onSetProperty?: (key: string, value: unknown) => void;
-}
-
-interface OutlineItem {
-  level: number;
-  text: string;
-}
-
-function extractOutline(content: string): OutlineItem[] {
-  const items: OutlineItem[] = [];
-  let inFence = false;
-  let inFrontmatter = false;
-  const lines = content.split(/\r?\n/);
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (i === 0 && line.trim() === '---') {
-      inFrontmatter = true;
-      continue;
-    }
-    if (inFrontmatter) {
-      if (line.trim() === '---') inFrontmatter = false;
-      continue;
-    }
-    if (/^\s*(```|~~~)/.test(line)) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
-    const m = line.match(/^(#{1,3})\s+(.+?)\s*#*\s*$/);
-    if (m) {
-      items.push({ level: m[1].length, text: m[2].trim() });
-    }
-  }
-  return items;
 }
 
 export function RightInspector({
   note,
   draft,
   readOnly = false,
+  outlineReorderEnabled = false,
   onSelectNote,
   onOpenWikilink,
   onSelectTag,
   onLinkMention,
   onJumpToHeading,
+  onReorderOutline,
   onSetProperty,
 }: RightInspectorProps) {
   const [tab, setTab] = useState<InspectorTab>('links');
   const [backlinksOpen, setBacklinksOpen] = useState(true);
   const [unlinkedOpen, setUnlinkedOpen] = useState(true);
   const [outgoingOpen, setOutgoingOpen] = useState(true);
-  const outline = useMemo(() => extractOutline(draft), [draft]);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const outline = useMemo(() => extractOutlineSections(draft), [draft]);
   const draftFrontmatter = useMemo(() => parseFrontmatter(draft).data, [draft]);
+  const canReorder = outlineReorderEnabled && !readOnly && Boolean(onReorderOutline);
 
   if (!note) {
     return (
@@ -359,21 +334,70 @@ export function RightInspector({
               </p>
             ) : (
               <div className="space-y-0.5">
-                {outline.map((item, idx) => (
-                  <button
-                    key={`${item.text}-${idx}`}
-                    type="button"
-                    onClick={() => onJumpToHeading?.(item.text)}
-                    className="w-full truncate rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                    style={{
-                      paddingLeft: 8 + (item.level - 1) * 14,
-                      color: item.level === 1 ? 'var(--text-primary)' : 'var(--text-secondary)',
-                      fontWeight: item.level === 1 ? 600 : item.level === 2 ? 500 : 400,
-                    }}
-                  >
-                    {item.text}
-                  </button>
-                ))}
+                {outline.map((item, idx) => {
+                  const isDropTarget = canReorder && dropIndex === idx && dragIndex !== idx;
+                  const isDragging = dragIndex === idx;
+                  return (
+                    <button
+                      key={`${item.text}-${item.startLine}`}
+                      type="button"
+                      draggable={canReorder}
+                      onDragStart={(e) => {
+                        if (!canReorder) return;
+                        setDragIndex(idx);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', String(idx));
+                      }}
+                      onDragOver={(e) => {
+                        if (!canReorder || dragIndex === null) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dropIndex !== idx) setDropIndex(idx);
+                      }}
+                      onDragLeave={() => {
+                        if (dropIndex === idx) setDropIndex(null);
+                      }}
+                      onDrop={(e) => {
+                        if (!canReorder) return;
+                        e.preventDefault();
+                        const from =
+                          dragIndex ?? Number(e.dataTransfer.getData('text/plain'));
+                        setDragIndex(null);
+                        setDropIndex(null);
+                        if (!Number.isNaN(from) && from !== idx) {
+                          onReorderOutline?.(from, idx);
+                        }
+                      }}
+                      onDragEnd={() => {
+                        setDragIndex(null);
+                        setDropIndex(null);
+                      }}
+                      onClick={() => onJumpToHeading?.(item.text)}
+                      className={`group flex w-full items-center gap-1 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)] ${
+                        isDragging ? 'opacity-50' : ''
+                      }`}
+                      style={{
+                        paddingLeft: 8 + (item.level - 1) * 14,
+                        color: item.level === 1 ? 'var(--text-primary)' : 'var(--text-secondary)',
+                        fontWeight: item.level === 1 ? 600 : item.level === 2 ? 500 : 400,
+                        boxShadow: isDropTarget
+                          ? dragIndex !== null && dragIndex < idx
+                            ? 'inset 0 -2px 0 var(--accent)'
+                            : 'inset 0 2px 0 var(--accent)'
+                          : undefined,
+                      }}
+                    >
+                      {canReorder && (
+                        <GripVertical
+                          size={12}
+                          className="shrink-0 opacity-40 group-hover:opacity-80"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="min-w-0 flex-1 truncate">{item.text}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </section>

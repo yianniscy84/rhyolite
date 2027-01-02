@@ -128,6 +128,8 @@
       "livePreviewHint": "Hide Markdown syntax on inactive lines in the editor",
       "tableAutoFormat": "Auto-format tables on save",
       "tableAutoFormatHint": "Pad table cells so columns stay aligned in the Markdown file",
+      "outlineReorder": "Outline drag-to-reorder",
+      "outlineReorderHint": "Allow dragging headings in the Inspector Outline to reorder sections",
       "spellcheck": "Spellcheck",
       "spellcheckHint": "Enable browser spellcheck inside the Markdown editor",
       "fontFamily": "Editor font",
@@ -495,6 +497,19 @@
     "insertBlock": "Insert block",
     "table": "Table",
     "callout": "Callout",
+    "calloutFoldNone": "Static",
+    "calloutFoldOpen": "Open (+)",
+    "calloutFoldClosed": "Closed (-)",
+    "calloutTypes": {
+      "note": "Note",
+      "info": "Info",
+      "tip": "Tip",
+      "success": "Success",
+      "warning": "Warning",
+      "caution": "Caution",
+      "important": "Important",
+      "danger": "Danger"
+    },
     "mermaidDiagram": "Mermaid diagram",
     "mathBlock": "Math block",
     "divider": "Divider",
@@ -505,6 +520,9 @@
     "toggleLivePreviewTitle": "Toggle Live Preview (hides Markdown syntax on inactive lines)",
     "live": "Live",
     "source": "Source"
+  },
+  "preview": {
+    "backToReference": "Back to reference"
   },
   "tableEditor": {
     "label": "Table",
@@ -676,6 +694,8 @@
     "deleteSomeFailed_other": "{{count}} items could not be moved to Trash."
   },
   "notices": {
+    "markdownFormatted": "Markdown formatted.",
+    "markdownAlreadyClean": "Markdown is already formatted.",
     "ignoredFolder": "Ignored \"{{folder}}\" (manage in Settings > Vault)",
     "renamedUpdatedLinks_one": "Renamed and updated links in {{count}} note.",
     "renamedUpdatedLinks_other": "Renamed and updated links in {{count}} notes.",
@@ -762,6 +782,8 @@
     "switchTheme": "Switch Theme ({{theme}})",
     "enableLivePreview": "Enable Live Preview",
     "disableLivePreview": "Disable Live Preview",
+    "formatMarkdown": "Format Markdown",
+    "formatMarkdownDetail": "Fix spacing & trailing spaces",
     "openSettings": "Open Settings",
     "reindexVault": "Reindex Vault",
     "newNote": "New Note",
