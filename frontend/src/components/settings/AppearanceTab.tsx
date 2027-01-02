@@ -97,7 +97,7 @@ export function AppearanceTab({ settings, onUpdate }: AppearanceTabProps) {
       </SettingsSection>
 
       <SettingsSection title={t('settings.appearance.surface')} Icon={Layers}>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        <div className="flex flex-wrap gap-2">
           {THEME_SURFACES.map((s) => {
             const active = settings.surface === s.id;
             const colors = isDark ? s.dark : s.light;
@@ -109,29 +109,22 @@ export function AppearanceTab({ settings, onUpdate }: AppearanceTabProps) {
                 aria-label={surfaceLabel}
                 aria-pressed={active}
                 onClick={() => onUpdate({ surface: s.id })}
-                className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 style={{
-                  background: 'var(--bg-sidebar)',
+                  background: active ? 'var(--bg-elevated)' : 'var(--bg-sidebar)',
                   borderColor: active ? currentAccent : 'var(--border)',
-                  boxShadow: active ? `0 0 0 1px ${currentAccent}` : undefined,
+                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
                 }}
               >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span
-                    className="flex h-6 w-8 shrink-0 overflow-hidden rounded border"
-                    style={{ borderColor: colors.border }}
-                  >
-                    <span className="h-full w-3" style={{ background: colors.sidebar }} />
-                    <span className="h-full flex-1" style={{ background: colors.base }} />
-                  </span>
-                  <span
-                    className="truncate text-xs font-medium"
-                    style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)' }}
-                  >
-                    {surfaceLabel}
-                  </span>
+                <span
+                  className="flex h-3.5 w-5 shrink-0 overflow-hidden rounded-full border"
+                  style={{ borderColor: colors.border }}
+                >
+                  <span className="h-full w-2" style={{ background: colors.sidebar }} />
+                  <span className="h-full flex-1" style={{ background: colors.base }} />
                 </span>
-                {active && <Check size={13} className="shrink-0" style={{ color: currentAccent }} />}
+                <span>{surfaceLabel}</span>
+                {active && <Check size={12} className="shrink-0" style={{ color: currentAccent }} />}
               </button>
             );
           })}
@@ -141,41 +134,30 @@ export function AppearanceTab({ settings, onUpdate }: AppearanceTabProps) {
             aria-label={t('settings.appearance.surfaces.custom')}
             aria-pressed={settings.surface === 'custom'}
             onClick={() => onUpdate({ surface: 'custom' })}
-            className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             style={{
-              background: 'var(--bg-sidebar)',
+              background: settings.surface === 'custom' ? 'var(--bg-elevated)' : 'var(--bg-sidebar)',
               borderColor: settings.surface === 'custom' ? currentAccent : 'var(--border)',
-              boxShadow: settings.surface === 'custom' ? `0 0 0 1px ${currentAccent}` : undefined,
+              color:
+                settings.surface === 'custom' ? 'var(--text-primary)' : 'var(--text-secondary)',
             }}
           >
-            <span className="flex min-w-0 items-center gap-2">
+            <span
+              className="flex h-3.5 w-5 shrink-0 overflow-hidden rounded-full border"
+              style={{ borderColor: customSurfacePreview['--border'] }}
+            >
               <span
-                className="flex h-6 w-8 shrink-0 overflow-hidden rounded border"
-                style={{ borderColor: customSurfacePreview['--border'] }}
-              >
-                <span
-                  className="h-full w-3"
-                  style={{ background: customSurfacePreview['--bg-sidebar'] }}
-                />
-                <span
-                  className="h-full flex-1"
-                  style={{ background: customSurfacePreview['--bg-base'] }}
-                />
-              </span>
+                className="h-full w-2"
+                style={{ background: customSurfacePreview['--bg-sidebar'] }}
+              />
               <span
-                className="truncate text-xs font-medium"
-                style={{
-                  color:
-                    settings.surface === 'custom'
-                      ? 'var(--text-primary)'
-                      : 'var(--text-secondary)',
-                }}
-              >
-                {t('settings.appearance.surfaces.custom')}
-              </span>
+                className="h-full flex-1"
+                style={{ background: customSurfacePreview['--bg-base'] }}
+              />
             </span>
+            <span>{t('settings.appearance.surfaces.custom')}</span>
             {settings.surface === 'custom' && (
-              <Check size={13} className="shrink-0" style={{ color: currentAccent }} />
+              <Check size={12} className="shrink-0" style={{ color: currentAccent }} />
             )}
           </button>
         </div>
