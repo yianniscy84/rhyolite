@@ -580,7 +580,8 @@
     "statusDone": "Ολοκληρωμένο",
     "statusArchived": "Αρχειοθετημένο",
     "statusPaused": "Σε παύση",
-    "selectPlaceholder": "Επιλέξτε..."
+    "selectPlaceholder": "Επιλέξτε...",
+    "openLink": "Άνοιγμα συνδέσμου"
   },
   "fileTree": {
     "empty": "Δεν υπάρχουν ακόμη σημειώσεις. Δημιουργήστε την πρώτη σας σημείωση για να ξεκινήσετε.",
