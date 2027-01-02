@@ -436,6 +436,7 @@
   },
   "shortcuts": {
     "quickSwitcher": "Open Quick Switcher",
+    "quickCapture": "Quick capture note",
     "saveNote": "Save current note immediately",
     "bold": "Wrap selection in bold (**text**)",
     "italic": "Wrap selection in italic (*text*)",
@@ -620,6 +621,18 @@
     "back": "Back",
     "insert": "Insert",
     "fieldsShort": "fields"
+  },
+  "quickCapture": {
+    "title": "Quick capture",
+    "target": "Appends to {{path}}",
+    "placeholder": "Write a thought, link, or task... (Ctrl+Enter to save)",
+    "asTask": "As task",
+    "addTimestamp": "Add time",
+    "capture": "Capture",
+    "saving": "Saving...",
+    "error": "Could not save quick capture.",
+    "buttonTitle": "Quick capture (Ctrl+Shift+C)",
+    "savedToast": "Captured to {{path}}"
   },
   "fileTree": {
     "empty": "No notes yet. Create your first note to get started.",
