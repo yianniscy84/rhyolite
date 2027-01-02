@@ -1,10 +1,7 @@
 {
   "common": {
     "done": "Done",
-    "resetDefaults": "Reset defaults",
-    "save": "Save",
     "cancel": "Cancel",
-    "close": "Close",
     "restore": "Restore",
     "loading": "Loading..."
   },
@@ -13,8 +10,6 @@
     "toggleInspector": "Toggle inspector",
     "graphView": "Graph View",
     "calendar": "Calendar",
-    "noNoteSelected": "No note selected",
-    "readOnly": "Read-only",
     "saved": "Saved",
     "unsaved": "Unsaved",
     "saving": "Saving...",
@@ -61,7 +56,6 @@
       "trash": "Trash",
       "backup": "Backup",
       "maintenance": "Maintenance",
-      "security": "Account & Security",
       "account": "Account",
       "auth": "Authentication",
       "usersPermissions": "Users & Permissions",
@@ -77,7 +71,6 @@
       "dailyNotes": "Daily Notes",
       "templates": "Templates",
       "attachments": "Attachments",
-      "thisDevice": "This device",
       "profile": "Profile",
       "credentials": "Credentials"
     },
@@ -108,14 +101,11 @@
       "widthReadable": "Readable",
       "widthWide": "Wide",
       "widthFull": "Full",
-      "leftWidth": "Left sidebar width",
-      "rightWidth": "Right inspector width",
       "showStatusBar": "Show status bar",
       "showStatusBarHint": "Show the word count, cursor position, and saved time at the bottom of the editor"
     },
     "editor": {
       "fontSize": "Editor font size",
-      "contentWidth": "Content max width",
       "defaultViewMode": "Default view mode",
       "defaultViewModeHint": "Opening mode when you launch Rhyolite",
       "autoSave": "Auto-save delay",
@@ -188,9 +178,7 @@
       "ignoredFoldersAdd": "Add",
       "ignoredFoldersEmpty": "No ignored folders configured.",
       "removeIgnoredFolder": "Remove ignored folder {{folder}}",
-      "vaultIndex": "Vault index",
       "notesIndexed": "{{count}} notes indexed",
-      "signedInAs": "Signed in as {{username}}",
       "readOnlyTag": "Read-only",
       "readOnlyMode": "Read-only mode",
       "clickToRenameNote": "Click to rename note",
@@ -201,7 +189,6 @@
       "creatingSample": "Creating...",
       "sampleCreated": "Created sample vault \"{{name}}\".",
       "sampleCreateFailed": "Failed to create sample vault.",
-      "backupAndImport": "Backup & Import",
       "backupHint": "Download all notes and attachments in this vault as a .zip file.",
       "importHint": "Restore or migrate notes from a .zip archive into your active vault or a new vault.",
       "exportZip": "Export .zip",
@@ -246,7 +233,6 @@
       "infoTitle": "Vault Info",
       "location": "Location",
       "content": "Content",
-      "contentSummary": "{{notes}} notes, {{attachments}} attachments",
       "oldestFile": "Oldest file",
       "size": "Size",
       "trashSizeHint": "includes {{size}} in trash",
@@ -274,7 +260,6 @@
       "optRemoveEmptyFolders": "Remove empty folders",
       "optReindex": "Rebuild search and link index",
       "cleanupDone": "Removed {{trash}} trash items ({{freed}}), {{folders}} empty folders.",
-      "sectionTitle": "Maintenance",
       "consistencyTitle": "Find and fix consistency issues",
       "consistencyDesc": "Scan for broken wikilinks, missing embeds, invalid frontmatter, duplicate titles, orphan notes, empty folders, and index drift.",
       "scanButton": "Scan",
@@ -294,7 +279,6 @@
       "confirm": "Confirm",
       "movedAttachmentToTrash": "Moved \"{{name}}\" to trash.",
       "createNote": "Create note",
-      "creatingNote": "Creating...",
       "createNoteAria": "Create missing note {{target}}",
       "createdNote": "Created \"{{path}}\".",
       "noteExists": "A note already exists at {{path}}.",
@@ -316,13 +300,7 @@
     }
   },
   "calendar": {
-    "today": "Today",
-    "openNote": "Open daily note",
-    "createNote": "Create daily note",
-    "emptyNote": "Empty note.",
-    "streak": "{{count}}-day streak",
-    "notesThisMonth": "{{count}} notes this month",
-    "modifiedOnDay": "Modified on this day"
+    "today": "Today"
   },
   "auth": {
     "signInTitle": "Sign in",
@@ -371,7 +349,6 @@
     "filterTasksPlaceholder": "Filter tasks or notes...",
     "clearTaskFilter": "Clear task filter",
     "tasksCount": "{{count}} task",
-    "tasksCount_plural": "{{count}} tasks",
     "done": "Done",
     "noTasks": "No tasks found.",
     "noOpenTasks": "No open tasks found.",
@@ -462,7 +439,6 @@
     "closeModal": "Close active modal or menu",
     "focusModeDistraction": "Distraction-free writing: hide or show the sidebar and inspector",
     "reopenClosedTab": "Reopen last closed tab",
-    "moveCursorInTable": "Move between table cells in Live Preview",
     "moveTo": "Move the selected notes or the open note to a folder"
   },
   "toolbar": {
@@ -727,7 +703,6 @@
     "createVault": "Failed to create vault",
     "renameVault": "Failed to rename vault",
     "closeVault": "Failed to close vault",
-    "reopenVault": "Failed to reopen vault",
     "deleteVault": "Failed to delete vault",
     "linkMention": "Failed to link mention",
     "toggleTask": "Failed to toggle task",
@@ -754,7 +729,6 @@
     "createdVault": "Created vault \"{{name}}\"",
     "renamedVault": "Renamed vault \"{{oldName}}\" to \"{{newName}}\"",
     "closedVault": "Closed vault \"{{name}}\" (files kept on disk)",
-    "reopenedVault": "Reopened vault \"{{name}}\"",
     "deletedVault": "Deleted vault \"{{name}}\"",
     "linkedMention": "Linked mention in \"{{title}}\"",
     "copiedContents": "Copied note contents.",
@@ -849,10 +823,6 @@
   },
   "externalImport": {
     "title": "Importing files",
-    "uploading": "Uploading...",
-    "done": "Added",
-    "skipped": "Skipped: unsupported file type",
-    "failed": "Failed",
     "dismiss": "Dismiss import results"
   },
   "openFolder": {
