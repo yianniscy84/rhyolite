@@ -141,7 +141,11 @@
         "espresso": "Εσπρέσο",
         "forest": "Δάσος",
         "nord": "Nord",
-        "amoled": "AMOLED"
+        "slate": "Σχιστόλιθος",
+        "midnight": "Μεσάνυχτα",
+        "plum": "Δαμασκηνί",
+        "amoled": "AMOLED",
+        "custom": "Προσαρμοσμένο"
       },
       "palettes": {
         "indigo": "Λουλακί",
@@ -150,8 +154,17 @@
         "violet": "Βιολετί",
         "rose": "Τριανταφυλλί",
         "amber": "Κεχριμπαρί",
-        "terracotta": "Τερακότα"
+        "terracotta": "Τερακότα",
+        "custom": "Προσαρμοσμένο"
       },
+      "customColor": "Προσαρμοσμένο χρώμα",
+      "customSurfaceHint": "Βασικό hex φόντου. Η πλαϊνή μπάρα, τα περιγράμματα και το κείμενο προσαρμόζονται αυτόματα.",
+      "customAccentHint": "Hex έμφασης για κουμπιά, συνδέσμους και ενεργές καταστάσεις.",
+      "resetColor": "Επαναφορά",
+      "preview": "Ζωντανή προεπισκόπηση",
+      "previewNoteTitle": "Ημερήσια σημείωση",
+      "previewNoteBody": "Τα χρώματα του χώρου εργασίας ενημερώνονται άμεσα καθώς επιλέγετε θέμα ή",
+      "previewButton": "Άνοιγμα",
       "fontSizeCompact": "Συμπαγές",
       "fontSizeDefault": "Προεπιλογή",
       "fontSizeLarge": "Μεγάλο",

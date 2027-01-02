@@ -1,10 +1,33 @@
 import type { ViewMode } from '../types';
 
+import {
+  DEFAULT_CUSTOM_ACCENT_COLOR,
+  DEFAULT_CUSTOM_SURFACE_COLOR,
+  normalizeHex,
+} from './themeColors';
+
 export const APP_VERSION = '0.5.0';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
-export type ThemeSurface = 'default' | 'espresso' | 'forest' | 'nord' | 'amoled';
-export type ThemePalette = 'indigo' | 'emerald' | 'sky' | 'violet' | 'rose' | 'amber' | 'terracotta';
+export type ThemeSurface =
+  | 'default'
+  | 'espresso'
+  | 'forest'
+  | 'nord'
+  | 'slate'
+  | 'midnight'
+  | 'plum'
+  | 'amoled'
+  | 'custom';
+export type ThemePalette =
+  | 'indigo'
+  | 'emerald'
+  | 'sky'
+  | 'violet'
+  | 'rose'
+  | 'amber'
+  | 'terracotta'
+  | 'custom';
 
 export interface SurfaceOption {
   id: ThemeSurface;
@@ -39,6 +62,24 @@ export const THEME_SURFACES: SurfaceOption[] = [
     light: { base: '#EDF2F7', sidebar: '#F7FAFC', border: '#CFD9E6', line: '#1E293B', muted: '#64748B' },
   },
   {
+    id: 'slate',
+    label: 'Slate',
+    dark: { base: '#14171D', sidebar: '#1C2029', border: '#2E3442', line: '#E5E9F0', muted: '#8C95A6' },
+    light: { base: '#F1F5F9', sidebar: '#F8FAFC', border: '#CBD5E1', line: '#0F172A', muted: '#64748B' },
+  },
+  {
+    id: 'midnight',
+    label: 'Midnight',
+    dark: { base: '#0B1020', sidebar: '#121931', border: '#263256', line: '#E6ECFF', muted: '#8896C0' },
+    light: { base: '#EEF2FA', sidebar: '#F7F9FE', border: '#CFD8EE', line: '#142042', muted: '#5D6E96' },
+  },
+  {
+    id: 'plum',
+    label: 'Plum',
+    dark: { base: '#19121C', sidebar: '#231A27', border: '#3E2F44', line: '#F2EAF6', muted: '#A390AB' },
+    light: { base: '#F6F1F8', sidebar: '#FBF8FC', border: '#DFD2E6', line: '#291A30', muted: '#7A6484' },
+  },
+  {
     id: 'amoled',
     label: 'AMOLED',
     dark: { base: '#000000', sidebar: '#0B0B0E', border: '#26262E', line: '#F4F4F5', muted: '#858590' },
@@ -46,7 +87,10 @@ export const THEME_SURFACES: SurfaceOption[] = [
   },
 ];
 
-const VALID_SURFACES = new Set<ThemeSurface>(THEME_SURFACES.map((s) => s.id));
+const VALID_SURFACES = new Set<ThemeSurface>([
+  ...THEME_SURFACES.map((s) => s.id),
+  'custom',
+]);
 export type EditorFontFamily = 'sans' | 'serif' | 'mono';
 export type EditorLineHeight = 'compact' | 'normal' | 'relaxed';
 export type DailyDateFormat = 'YYYY-MM-DD' | 'YYYY/MM/YYYY-MM-DD';
@@ -68,13 +112,18 @@ export const THEME_PALETTES: PaletteOption[] = [
   { id: 'terracotta', label: 'Terracotta', lightSwatch: '#C2613A', darkSwatch: '#E08A63' },
 ];
 
-const VALID_PALETTES = new Set<ThemePalette>(THEME_PALETTES.map((p) => p.id));
+const VALID_PALETTES = new Set<ThemePalette>([
+  ...THEME_PALETTES.map((p) => p.id),
+  'custom',
+]);
 
 export interface RhyoliteSettings {
   // Device-local (stored in localStorage only)
   theme: ThemePreference;
   surface: ThemeSurface;
   palette: ThemePalette;
+  customSurfaceColor: string;
+  customAccentColor: string;
   language: string;
   editorFontSize: number;
   contentMaxWidth: string;
@@ -123,6 +172,8 @@ export const DEVICE_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
   'theme',
   'surface',
   'palette',
+  'customSurfaceColor',
+  'customAccentColor',
   'language',
   'editorFontSize',
   'contentMaxWidth',
@@ -166,6 +217,8 @@ export const DEFAULT_SETTINGS: RhyoliteSettings = {
   theme: 'dark',
   surface: 'default',
   palette: 'indigo',
+  customSurfaceColor: DEFAULT_CUSTOM_SURFACE_COLOR,
+  customAccentColor: DEFAULT_CUSTOM_ACCENT_COLOR,
   language: 'system',
   editorFontSize: 14.5,
   contentMaxWidth: '780px',
@@ -249,6 +302,14 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
     typeof raw.palette === 'string' && VALID_PALETTES.has(raw.palette as ThemePalette)
       ? (raw.palette as ThemePalette)
       : DEFAULT_SETTINGS.palette;
+  const customSurfaceColor = normalizeHex(
+    raw.customSurfaceColor,
+    DEFAULT_SETTINGS.customSurfaceColor,
+  );
+  const customAccentColor = normalizeHex(
+    raw.customAccentColor,
+    DEFAULT_SETTINGS.customAccentColor,
+  );
   const viewMode =
     raw.defaultViewMode === 'edit' ||
     raw.defaultViewMode === 'split' ||
@@ -312,6 +373,8 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
     theme,
     surface,
     palette,
+    customSurfaceColor,
+    customAccentColor,
     language,
     editorFontSize: fontSize,
     contentMaxWidth: maxWidth,

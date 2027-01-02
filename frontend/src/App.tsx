@@ -122,6 +122,7 @@ import {
   splitSettings,
   type RhyoliteSettings,
 } from './utils/settings';
+import { applyCustomThemeVars } from './utils/themeColors';
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 
@@ -346,6 +347,7 @@ export default function App() {
       document.documentElement.classList.toggle('dark', next === 'dark');
       document.documentElement.dataset.surface = settings.surface;
       document.documentElement.dataset.palette = settings.palette;
+      applyCustomThemeVars(settings, next);
     };
     apply();
     cacheSettings(settings);

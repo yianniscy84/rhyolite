@@ -141,7 +141,11 @@
         "espresso": "Espresso",
         "forest": "Forest",
         "nord": "Nord",
-        "amoled": "AMOLED"
+        "slate": "Slate",
+        "midnight": "Midnight",
+        "plum": "Plum",
+        "amoled": "AMOLED",
+        "custom": "Custom"
       },
       "palettes": {
         "indigo": "Indigo",
@@ -150,8 +154,17 @@
         "violet": "Violet",
         "rose": "Rose",
         "amber": "Amber",
-        "terracotta": "Terracotta"
+        "terracotta": "Terracotta",
+        "custom": "Custom"
       },
+      "customColor": "Custom color",
+      "customSurfaceHint": "Base background hex. Sidebar, borders, and text adapt automatically.",
+      "customAccentHint": "Accent hex for buttons, links, and active states.",
+      "resetColor": "Reset",
+      "preview": "Live preview",
+      "previewNoteTitle": "Daily Note",
+      "previewNoteBody": "Your workspace colors update instantly as you pick a theme or",
+      "previewButton": "Open note",
       "fontSizeCompact": "Compact",
       "fontSizeDefault": "Default",
       "fontSizeLarge": "Large",
