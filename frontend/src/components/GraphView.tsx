@@ -14,10 +14,13 @@ import {
 import {
   Globe,
   Maximize2,
+  Minus,
   Pause,
   Play,
+  Plus,
+  RotateCcw,
   Search,
-  Settings2,
+  Settings,
   Target,
   X,
 } from 'lucide-react';
@@ -50,6 +53,8 @@ export function GraphView({ activePath, dailyFolder = 'Daily', onSelectNote, the
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fitViewRef = useRef<(() => void) | null>(null);
+  const zoomByRef = useRef<((factor: number) => void) | null>(null);
+  const resetZoomRef = useRef<(() => void) | null>(null);
   const focusNodeRef = useRef<((nodeId: string) => void) | null>(null);
   const drawRef = useRef<(() => void) | null>(null);
   const simRef = useRef<Simulation<SimNode, SimulationLinkDatum<SimNode>> | null>(null);
@@ -351,6 +356,16 @@ export function GraphView({ activePath, dailyFolder = 'Daily', onSelectNote, the
       draw();
     };
     fitViewRef.current = fitToView;
+    zoomByRef.current = (factor: number) => {
+      zoom = Math.max(0.15, Math.min(3.5, zoom * factor));
+      draw();
+    };
+    resetZoomRef.current = () => {
+      zoom = 1;
+      camX = 0;
+      camY = 0;
+      draw();
+    };
 
     let hovered: SimNode | null = null;
     let dragged: SimNode | null = null;
@@ -684,16 +699,6 @@ export function GraphView({ activePath, dailyFolder = 'Daily', onSelectNote, the
           </select>
         )}
         <span className="mx-0.5 h-4 w-px" style={{ background: 'var(--border)' }} />
-        <button
-          type="button"
-          title={t('graphView.fitToView')}
-          aria-label={t('graphView.fitToView')}
-          onClick={() => fitViewRef.current?.()}
-          className="rounded-lg p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          <Maximize2 size={12} />
-        </button>
         <div
           className="flex items-center gap-1 rounded-lg border px-2 py-0.5 focus-within:border-[var(--accent)]"
           style={{ background: 'var(--bg-base)', borderColor: 'var(--border-subtle)' }}
@@ -753,55 +758,104 @@ export function GraphView({ activePath, dailyFolder = 'Daily', onSelectNote, the
         </div>
       )}
 
-      {/* Top-right Obsidian-style settings drawer */}
-      <div className="absolute right-4 top-4 z-20 flex flex-col items-end gap-2">
-        <button
-          type="button"
-          onClick={() => updatePrefs({ drawerOpen: !prefs.drawerOpen })}
-          aria-expanded={prefs.drawerOpen}
-          aria-label={t('graphView.filters')}
-          className="flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium shadow-sm transition-colors hover:bg-[var(--bg-hover)]"
-          style={{
-            background: prefs.drawerOpen ? 'var(--accent-surface)' : 'var(--bg-sidebar)',
-            borderColor: prefs.drawerOpen ? 'var(--accent)' : 'var(--border)',
-            color: prefs.drawerOpen ? 'var(--accent-fg)' : 'var(--text-secondary)',
-          }}
-        >
-          <Settings2 size={13} />
-          <span>{t('graphView.filters')}</span>
-          {activeFilterCount > 0 && (
-            <span
-              className="rounded-full px-1.5 py-0 text-[10px] font-semibold"
-              style={{ background: 'var(--accent)', color: '#fff' }}
-            >
-              {activeFilterCount}
-            </span>
-          )}
-        </button>
+      {/* Top-right vertical control rail (matching Canvas) */}
+      <div className="absolute right-3 top-3 z-20 flex flex-col items-end gap-2">
+        <div className="relative">
+          <button
+            type="button"
+            title={t('graphView.filters')}
+            aria-expanded={prefs.drawerOpen}
+            aria-label={t('graphView.filters')}
+            onClick={() => updatePrefs({ drawerOpen: !prefs.drawerOpen })}
+            className="relative flex h-8 w-8 items-center justify-center rounded-lg border shadow-md transition-colors hover:bg-[var(--bg-hover)]"
+            style={{
+              background: prefs.drawerOpen ? 'var(--accent-surface)' : 'var(--bg-sidebar)',
+              borderColor: prefs.drawerOpen ? 'var(--accent)' : 'var(--border)',
+              color: prefs.drawerOpen ? 'var(--accent-fg)' : 'var(--text-primary)',
+            }}
+          >
+            <Settings size={14} />
+            {activeFilterCount > 0 && (
+              <span
+                className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold text-white"
+                style={{ background: 'var(--accent)' }}
+              >
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
 
-        {prefs.drawerOpen && (
-          <GraphFilterDrawer
-            prefs={prefs}
-            updatePrefs={updatePrefs}
-            resetPrefs={resetPrefs}
-            filtersOpen={filtersOpen}
-            setFiltersOpen={setFiltersOpen}
-            groupsOpen={groupsOpen}
-            setGroupsOpen={setGroupsOpen}
-            displayOpen={displayOpen}
-            setDisplayOpen={setDisplayOpen}
-            forcesOpen={forcesOpen}
-            setForcesOpen={setForcesOpen}
-            allTags={allTags}
-            selectedTag={selectedTag}
-            setSelectedTag={setSelectedTag}
-            groups={groups}
-            selectedGroup={selectedGroup}
-            setSelectedGroup={setSelectedGroup}
-            colorMap={colorMap}
-            startTimelapse={startTimelapse}
-          />
-        )}
+          {prefs.drawerOpen && (
+            <div className="absolute right-10 top-0 z-40">
+              <GraphFilterDrawer
+                prefs={prefs}
+                updatePrefs={updatePrefs}
+                resetPrefs={resetPrefs}
+                filtersOpen={filtersOpen}
+                setFiltersOpen={setFiltersOpen}
+                groupsOpen={groupsOpen}
+                setGroupsOpen={setGroupsOpen}
+                displayOpen={displayOpen}
+                setDisplayOpen={setDisplayOpen}
+                forcesOpen={forcesOpen}
+                setForcesOpen={setForcesOpen}
+                allTags={allTags}
+                selectedTag={selectedTag}
+                setSelectedTag={setSelectedTag}
+                groups={groups}
+                selectedGroup={selectedGroup}
+                setSelectedGroup={setSelectedGroup}
+                colorMap={colorMap}
+                startTimelapse={startTimelapse}
+              />
+            </div>
+          )}
+        </div>
+
+        <div
+          className="flex flex-col overflow-hidden rounded-lg border shadow-md"
+          style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
+        >
+          <button
+            type="button"
+            title={t('canvasView.zoomIn')}
+            aria-label={t('canvasView.zoomIn')}
+            onClick={() => zoomByRef.current?.(1.2)}
+            className="flex h-8 w-8 items-center justify-center border-b hover:bg-[var(--bg-hover)]"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <Plus size={14} />
+          </button>
+          <button
+            type="button"
+            title={t('canvasView.resetZoom')}
+            aria-label={t('canvasView.resetZoom')}
+            onClick={() => resetZoomRef.current?.()}
+            className="flex h-8 w-8 items-center justify-center border-b hover:bg-[var(--bg-hover)]"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <RotateCcw size={13} />
+          </button>
+          <button
+            type="button"
+            title={t('graphView.fitToView')}
+            aria-label={t('graphView.fitToView')}
+            onClick={() => fitViewRef.current?.()}
+            className="flex h-8 w-8 items-center justify-center border-b hover:bg-[var(--bg-hover)]"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <Maximize2 size={13} />
+          </button>
+          <button
+            type="button"
+            title={t('canvasView.zoomOut')}
+            aria-label={t('canvasView.zoomOut')}
+            onClick={() => zoomByRef.current?.(1 / 1.2)}
+            className="flex h-8 w-8 items-center justify-center hover:bg-[var(--bg-hover)]"
+          >
+            <Minus size={14} />
+          </button>
+        </div>
       </div>
 
       {/* Timelapse playback bar */}
