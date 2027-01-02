@@ -4,6 +4,8 @@ import {
   AlignLeft,
   Calendar,
   CheckSquare,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
   List,
   Plus,
@@ -366,6 +368,24 @@ export function PropertiesEditor({
   const { t } = useTranslation();
   const [newKey, setNewKey] = useState('');
   const [addingOpen, setAddingOpen] = useState(false);
+  const [inlineCollapsed, setInlineCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('rhyolite_properties_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const toggleInlineCollapsed = () => {
+    setInlineCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('rhyolite_properties_collapsed', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
   const entries = Object.entries(frontmatter);
   const keysLower = new Set(entries.map(([key]) => key.toLowerCase()));
   const missingStandard = STANDARD_KEYS.filter((key) => !keysLower.has(key));
@@ -394,13 +414,27 @@ export function PropertiesEditor({
   if (variant === 'inline') {
     return (
       <div className="mb-6">
-        <div
-          className="mb-2 text-xs font-semibold tracking-wide"
+        <button
+          type="button"
+          onClick={toggleInlineCollapsed}
+          aria-expanded={!inlineCollapsed}
+          className="mb-2 inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-xs font-semibold tracking-wide transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
           style={{ color: 'var(--text-secondary)' }}
         >
-          {t('inspector.properties')}
-        </div>
+          {inlineCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+          <span>{t('inspector.properties')}</span>
+          {inlineCollapsed && (
+            <span
+              className="rounded-full px-1.5 py-0 text-[10px] font-medium"
+              style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+            >
+              {entries.length}
+            </span>
+          )}
+        </button>
 
+        {!inlineCollapsed && (
+        <>
         <div className="space-y-0.5">
           {entries.map(([key, value]) => (
             <div
@@ -525,6 +559,8 @@ export function PropertiesEditor({
               </div>
             )}
           </div>
+        )}
+        </>
         )}
       </div>
     );
