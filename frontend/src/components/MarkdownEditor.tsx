@@ -75,6 +75,8 @@ interface MarkdownEditorProps {
   onScrollRatio?: (ratio: number) => void;
   scrollContainerRef?: React.MutableRefObject<HTMLElement | null>;
   onCursorChange?: (line: number, col: number) => void;
+  onOpenTemplatePicker?: () => void;
+  insertRequest?: { text: string; seq: number } | null;
 }
 
 export function MarkdownEditor({
@@ -95,6 +97,8 @@ export function MarkdownEditor({
   onScrollRatio,
   scrollContainerRef,
   onCursorChange,
+  onOpenTemplatePicker,
+  insertRequest,
 }: MarkdownEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -105,6 +109,7 @@ export function MarkdownEditor({
   const onOpenLinkRef = useRef(onOpenWikilink);
   const onScrollRef = useRef(onScrollRatio);
   const onCursorRef = useRef(onCursorChange);
+  const onOpenTemplatePickerRef = useRef(onOpenTemplatePicker);
   const [dropMarker, setDropMarker] = useState<{ left: number; top: number; height: number } | null>(
     null,
   );
@@ -157,6 +162,7 @@ export function MarkdownEditor({
   onOpenLinkRef.current = onOpenWikilink;
   onScrollRef.current = onScrollRatio;
   onCursorRef.current = onCursorChange;
+  onOpenTemplatePickerRef.current = onOpenTemplatePicker;
 
   const wrapSelection = (before: string, after = before, placeholder = 'text') => {
     const view = viewRef.current;
@@ -415,6 +421,18 @@ export function MarkdownEditor({
         { label: '/h3', detail: 'Heading 3', apply: '### ' },
         { label: '/hr', detail: 'Horizontal rule', apply: '\n---\n' },
         { label: '/link', detail: 'Wikilink', apply: '[[' },
+        ...(onOpenTemplatePickerRef.current
+          ? [
+              {
+                label: '/template',
+                detail: 'Insert template',
+                apply: (view: EditorView, _completion: unknown, from: number, to: number) => {
+                  view.dispatch({ changes: { from, to, insert: '' } });
+                  onOpenTemplatePickerRef.current?.();
+                },
+              },
+            ]
+          : []),
       ];
 
       const options = commands.filter(
@@ -644,6 +662,20 @@ export function MarkdownEditor({
       }
     }
   }, [value]);
+
+  const lastInsertSeqRef = useRef<number>(0);
+  useEffect(() => {
+    if (!insertRequest || insertRequest.seq === lastInsertSeqRef.current) return;
+    lastInsertSeqRef.current = insertRequest.seq;
+    const view = viewRef.current;
+    if (!view) return;
+    const { from, to } = view.state.selection.main;
+    view.dispatch({
+      changes: { from, to, insert: insertRequest.text },
+      selection: { anchor: from + insertRequest.text.length },
+    });
+    view.focus();
+  }, [insertRequest]);
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">

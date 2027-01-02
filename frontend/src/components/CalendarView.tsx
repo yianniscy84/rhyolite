@@ -555,8 +555,41 @@ export function CalendarView({
               borderColor: 'var(--border)',
             }}
           >
-            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              {selectedDate === todayStr ? t('calendar.today') : selectedDate}
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                {selectedDate === todayStr ? t('calendar.today') : selectedDate}
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  title="Previous day"
+                  aria-label="Previous day"
+                  onClick={() => selectDateAndSync(addDays(selectedDate, -1))}
+                  className="rounded-md border p-1 transition-colors hover:border-[var(--accent)] hover:bg-[var(--bg-hover)]"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                >
+                  <ChevronLeft size={12} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectDateAndSync(todayStr)}
+                  disabled={selectedDate === todayStr}
+                  className="rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition-colors hover:border-[var(--accent)] hover:bg-[var(--bg-hover)] disabled:opacity-45"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                >
+                  {t('calendar.today')}
+                </button>
+                <button
+                  type="button"
+                  title="Next day"
+                  aria-label="Next day"
+                  onClick={() => selectDateAndSync(addDays(selectedDate, 1))}
+                  className="rounded-md border p-1 transition-colors hover:border-[var(--accent)] hover:bg-[var(--bg-hover)]"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                >
+                  <ChevronRight size={12} />
+                </button>
+              </div>
             </div>
             <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
               {formatReadableDate(selectedDate, locale)}
