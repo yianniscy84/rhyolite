@@ -15,6 +15,8 @@ All notable updates and improvements to Rhyolite are listed here.
 - **Collapsible Inline Properties:** Click the **Properties** header in Preview or Split view to collapse or expand frontmatter properties (with a count badge when collapsed and preference saved per device).
 - **Editor & Attachment Extras:** Added **Typewriter mode** (**Settings > Editor**), collapsible Markdown headings in the editor gutter, clean **HTML-to-Markdown paste** (strips scripts and styles), automatic **SHA-256 attachment deduplication** on upload, and opt-in **PNG-to-WebP compression** for large pasted PNGs (**Settings > Notes & Files**).
 - **Batch WebP Image Converter:** Added a **Convert Images to WebP** utility under **Settings > Maintenance** that converts existing `.png`, `.jpg`, and `.jpeg` attachments right in your browser (quality slider, max width option, preview with checkboxes, automatic skip if not smaller), rewrites note image links, and moves originals safely to Trash.
+- **Redesigned Appearance Settings:** Split **Appearance** into 3 focused cards (**Color mode** inline with a clean `Contrast` icon, **Background surface** with 8 presets including **Slate**, **Midnight**, and **Plum** plus a custom hex picker, and **Accent color** with a custom hex picker). All custom theme colors are device-local.
+- **Reindex Toast Notification:** Running **Reindex vault** now shows a confirmation toast with the indexed note count.
 
 ### Fixes
 - **Themed CodeMirror Find/Replace Bar:** Styled the editor's built-in Find/Replace panel (`Ctrl+F` / `Ctrl+H`) to match Rhyolite's dark and light themes instead of displaying a bright white bar.
