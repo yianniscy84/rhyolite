@@ -353,7 +353,16 @@
     "noTasks": "Δεν βρέθηκαν εργασίες.",
     "noOpenTasks": "Δεν βρέθηκαν ανοιχτές εργασίες.",
     "noTags": "Δεν υπάρχουν ακόμα ετικέτες.",
-    "notesWithTag": "Σημειώσεις με #{{tag}}"
+    "notesWithTag": "Σημειώσεις με #{{tag}}",
+    "matchCase": "Διάκριση πεζών/κεφαλαίων",
+    "wholeWord": "Ολόκληρη λέξη",
+    "saveSearch": "Αποθήκευση αναζήτησης",
+    "savedSearches": "Αποθηκευμένες αναζητήσεις",
+    "savedSearchNamePlaceholder": "Όνομα αναζήτησης",
+    "deleteSavedSearch": "Διαγραφή αποθηκευμένης αναζήτησης",
+    "openReplace": "Καθολική εύρεση και αντικατάσταση",
+    "replaceShort": "Αντικατάσταση",
+    "renameTag": "Μετονομασία ή συγχώνευση ετικέτας"
   },
   "security": {
     "requireSignIn": "Απαίτηση σύνδεσης",

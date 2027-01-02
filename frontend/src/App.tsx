@@ -217,6 +217,8 @@ export default function App() {
   const [revealFolder, setRevealFolder] = useState<{ path: string; seq: number } | null>(null);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchCaseSensitive, setSearchCaseSensitive] = useState(false);
+  const [searchWholeWord, setSearchWholeWord] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [tasksList, setTasksList] = useState<TaskItem[]>([]);
   const [showCompletedTasks, setShowCompletedTasks] = useState(false);
@@ -1031,12 +1033,15 @@ export default function App() {
     }
     const timer = window.setTimeout(() => {
       api
-        .search(q)
+        .search(q, {
+          caseSensitive: searchCaseSensitive,
+          wholeWord: searchWholeWord,
+        })
         .then((res) => setSearchResults(res.results))
         .catch(() => setSearchResults([]));
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [searchQuery, sidebarTab]);
+  }, [searchQuery, searchCaseSensitive, searchWholeWord, sidebarTab]);
 
   const handleDraftChange = useCallback(
     (next: string) => {
@@ -2685,7 +2690,38 @@ export default function App() {
                 query={searchQuery}
                 results={searchResults}
                 activeIndex={searchActiveIdx}
+                caseSensitive={searchCaseSensitive}
+                wholeWord={searchWholeWord}
+                savedSearches={settings.savedSearches}
+                readOnly={readOnly}
                 onQueryChange={setSearchQuery}
+                onCaseSensitiveChange={setSearchCaseSensitive}
+                onWholeWordChange={setSearchWholeWord}
+                onSaveSearch={(name) => {
+                  const id = `ss_${Date.now().toString(36)}`;
+                  const next = [
+                    ...settings.savedSearches,
+                    {
+                      id,
+                      name,
+                      query: searchQuery.trim(),
+                      ...(searchCaseSensitive ? { caseSensitive: true } : {}),
+                      ...(searchWholeWord ? { wholeWord: true } : {}),
+                    },
+                  ];
+                  updateSettings({ savedSearches: next });
+                }}
+                onDeleteSavedSearch={(id) => {
+                  updateSettings({
+                    savedSearches: settings.savedSearches.filter((s) => s.id !== id),
+                  });
+                }}
+                onApplySavedSearch={(item) => {
+                  setSearchQuery(item.query);
+                  setSearchCaseSensitive(Boolean(item.caseSensitive));
+                  setSearchWholeWord(Boolean(item.wholeWord));
+                  setSearchActiveIdx(0);
+                }}
                 onClear={() => {
                   setSearchQuery('');
                   setSearchResults([]);

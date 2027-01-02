@@ -23,7 +23,7 @@ interface RightInspectorProps {
   draft: string;
   readOnly?: boolean;
   outlineReorderEnabled?: boolean;
-  onSelectNote: (path: string) => void;
+  onSelectNote: (path: string, line?: number) => void;
   onOpenWikilink: (target: string, resolvedPath?: string) => void;
   onSelectTag: (tag: string) => void;
   onLinkMention?: (sourcePath: string, title: string) => void;
@@ -49,6 +49,7 @@ export function RightInspector({
   const [backlinksOpen, setBacklinksOpen] = useState(true);
   const [unlinkedOpen, setUnlinkedOpen] = useState(true);
   const [outgoingOpen, setOutgoingOpen] = useState(true);
+  const [expandedBacklinks, setExpandedBacklinks] = useState<Record<string, boolean>>({});
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const outline = useMemo(() => extractOutlineSections(draft), [draft]);
@@ -169,30 +170,68 @@ export function RightInspector({
                   </p>
                 ) : (
                   <div className="space-y-1.5">
-                    {note.backlinks.map((bl) => (
-                      <button
-                        key={bl.source}
-                        type="button"
-                        onClick={() => onSelectNote(bl.source)}
-                        className="w-full rounded-lg border p-2.5 text-left transition-colors hover:border-[var(--accent)]"
-                        style={{
-                          background: 'var(--bg-elevated)',
-                          borderColor: 'var(--border-subtle)',
-                        }}
-                      >
-                        <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                          {bl.title}
-                        </div>
-                        {bl.snippet && (
-                          <div
-                            className="mt-1 line-clamp-2 text-[11px] leading-relaxed"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
-                            {bl.snippet}
+                    {note.backlinks.map((bl) => {
+                      const hasExtraContext = Boolean(bl.context && bl.context !== bl.snippet);
+                      const isExpanded = Boolean(expandedBacklinks[bl.source]);
+                      return (
+                        <div
+                          key={bl.source}
+                          className="w-full rounded-lg border p-2.5 text-left transition-colors hover:border-[var(--accent)]"
+                          style={{
+                            background: 'var(--bg-elevated)',
+                            borderColor: 'var(--border-subtle)',
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onSelectNote(bl.source, bl.line)}
+                              className="min-w-0 flex-1 truncate text-left font-medium hover:underline"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              {bl.title}
+                              {bl.line ? (
+                                <span
+                                  className="ml-1.5 text-[10px] font-normal"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  :{bl.line}
+                                </span>
+                              ) : null}
+                            </button>
+                            {hasExtraContext && (
+                              <button
+                                type="button"
+                                aria-expanded={isExpanded}
+                                aria-label={isExpanded ? 'Collapse context' : 'Expand context'}
+                                onClick={() =>
+                                  setExpandedBacklinks((prev) => ({
+                                    ...prev,
+                                    [bl.source]: !prev[bl.source],
+                                  }))
+                                }
+                                className="shrink-0 rounded p-0.5 hover:bg-[var(--bg-hover)]"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                              </button>
+                            )}
                           </div>
-                        )}
-                      </button>
-                    ))}
+                          {(bl.snippet || bl.context) && (
+                            <button
+                              type="button"
+                              onClick={() => onSelectNote(bl.source, bl.line)}
+                              className={`mt-1 block w-full text-left text-[11px] leading-relaxed ${
+                                isExpanded ? 'whitespace-pre-line' : 'line-clamp-2'
+                              }`}
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {isExpanded && bl.context ? bl.context : bl.snippet}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 ))}
             </section>
