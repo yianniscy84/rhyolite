@@ -1209,6 +1209,39 @@ export default function App() {
     [refreshVault, openNote, t],
   );
 
+  const handleDuplicateNote = useCallback(
+    async (node: TreeNode) => {
+      if (readOnly || node.type !== 'note') return;
+      try {
+        const source = await api.getNote(node.path);
+        const lastSlash = node.path.lastIndexOf('/');
+        const folder = lastSlash >= 0 ? node.path.slice(0, lastSlash) : '';
+        const fileName = lastSlash >= 0 ? node.path.slice(lastSlash + 1) : node.path;
+        const stem = fileName.replace(/\.md$/i, '');
+        const existing = new Set(notes.map((n) => n.path.toLowerCase()));
+        let copyPath = '';
+        for (let i = 1; i <= 50; i += 1) {
+          const suffix = i === 1 ? ' copy' : ` copy ${i}`;
+          const candidate = folder ? `${folder}/${stem}${suffix}.md` : `${stem}${suffix}.md`;
+          if (!existing.has(candidate.toLowerCase())) {
+            copyPath = candidate;
+            break;
+          }
+        }
+        if (!copyPath) {
+          copyPath = folder ? `${folder}/${stem} ${Date.now()}.md` : `${stem} ${Date.now()}.md`;
+        }
+        await api.createNote(copyPath, source.content);
+        await refreshVault();
+        await openNote(copyPath);
+        notify(t('notices.duplicatedNote', { path: copyPath }));
+      } catch (err) {
+        setStatusError(err instanceof Error ? err.message : t('errors.duplicateNote'));
+      }
+    },
+    [notes, notify, openNote, readOnly, refreshVault, t],
+  );
+
   const handleRename = useCallback(
     (node: TreeNode) => {
       setModal({
@@ -2632,6 +2665,7 @@ export default function App() {
                     </div>
                   }
                   onRename={(n) => void handleRename(n)}
+                  onDuplicate={(n) => void handleDuplicateNote(n)}
                   onDelete={(n) => void handleDelete(n)}
                   onIgnoreFolder={handleIgnoreFolder}
                   onMove={(src, folder) => void handleMove(src, folder)}

@@ -643,6 +643,7 @@
       "createFolderNote": "Create folder note",
       "toggleFolder": "Toggle folder",
       "rename": "Rename",
+      "duplicate": "Duplicate",
       "moveTo": "Move to...",
       "moveMany": "Move {{count}} items to...",
       "copyPath": "Copy path",
@@ -709,6 +710,7 @@
     "breadcrumb": "Note path"
   },
   "errors": {
+    "duplicateNote": "Failed to duplicate note.",
     "openNote": "Failed to open note",
     "saveNote": "Failed to save note",
     "loadVault": "Failed to load vault",
@@ -739,6 +741,7 @@
     "deleteSomeFailed_other": "{{count}} items could not be moved to Trash."
   },
   "notices": {
+    "duplicatedNote": "Duplicated as {{path}}.",
     "markdownFormatted": "Markdown formatted.",
     "markdownAlreadyClean": "Markdown is already formatted.",
     "ignoredFolder": "Ignored \"{{folder}}\" (manage in Settings > Vault)",
