@@ -79,6 +79,7 @@ export interface GraphNode {
   folder: string;
   tags: string[];
   degree: number;
+  mtime?: number;
 }
 
 export interface GraphEdge {

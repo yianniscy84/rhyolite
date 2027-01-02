@@ -68,6 +68,18 @@ export interface EditorToolbarProps {
 type OpenMenu = 'heading' | 'image' | 'insert' | null;
 
 const CODE_LANGUAGES = ['yaml', 'json', 'bash', 'python', 'javascript', 'typescript', 'sql'];
+const CALLOUT_TYPES = [
+  'note',
+  'info',
+  'tip',
+  'success',
+  'warning',
+  'caution',
+  'important',
+  'danger',
+] as const;
+
+type CalloutFold = '' | '+' | '-';
 
 export function EditorToolbar({
   livePreview,
@@ -88,6 +100,8 @@ export function EditorToolbar({
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [menuPos, setMenuPos] = useState({ left: 0, top: 0 });
   const [imageFilter, setImageFilter] = useState('');
+  const [calloutPickerOpen, setCalloutPickerOpen] = useState(false);
+  const [calloutFold, setCalloutFold] = useState<CalloutFold>('');
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -524,14 +538,73 @@ export function EditorToolbar({
               <button
                 type="button"
                 className={menuItemClass}
-                onClick={() => {
-                  onInsertSnippet('\n> [!note] Title\n> Content here.\n');
-                  setOpenMenu(null);
-                }}
+                aria-expanded={calloutPickerOpen}
+                onClick={() => setCalloutPickerOpen((v) => !v)}
               >
                 <Info size={13} style={{ color: 'var(--text-muted)' }} />
-                <span>{t('toolbar.callout')}</span>
+                <span className="flex-1">{t('toolbar.callout')}</span>
+                <ChevronDown
+                  size={12}
+                  className={`transition-transform ${calloutPickerOpen ? 'rotate-180' : ''}`}
+                  style={{ color: 'var(--text-muted)' }}
+                />
               </button>
+              {calloutPickerOpen && (
+                <div
+                  className="mx-1 mb-1 rounded-md border p-1.5"
+                  style={{
+                    background: 'var(--bg-base)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="mb-1.5 grid grid-cols-2 gap-1">
+                    {CALLOUT_TYPES.map((kind) => {
+                      const label = t(`toolbar.calloutTypes.${kind}`);
+                      return (
+                        <button
+                          key={kind}
+                          type="button"
+                          onClick={() => {
+                            onInsertSnippet(`\n> [!${kind}${calloutFold}] ${label}\n> Content here.\n`);
+                            setCalloutPickerOpen(false);
+                            setOpenMenu(null);
+                          }}
+                          className="rounded px-1.5 py-1 text-left text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--accent)]"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div
+                    className="flex items-center gap-1 border-t pt-1.5"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    {(
+                      [
+                        ['', 'toolbar.calloutFoldNone'],
+                        ['+', 'toolbar.calloutFoldOpen'],
+                        ['-', 'toolbar.calloutFoldClosed'],
+                      ] as Array<[CalloutFold, string]>
+                    ).map(([fold, labelKey]) => (
+                      <button
+                        key={fold || 'static'}
+                        type="button"
+                        onClick={() => setCalloutFold(fold)}
+                        aria-pressed={calloutFold === fold}
+                        className="flex-1 rounded px-1 py-0.5 text-[10px] font-medium transition-colors"
+                        style={{
+                          background: calloutFold === fold ? 'var(--accent-soft)' : undefined,
+                          color: calloutFold === fold ? 'var(--accent)' : 'var(--text-muted)',
+                        }}
+                      >
+                        {t(labelKey)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <button
                 type="button"
                 className={menuItemClass}

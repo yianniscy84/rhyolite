@@ -1,10 +1,7 @@
 {
   "common": {
     "done": "Done",
-    "resetDefaults": "Reset defaults",
-    "save": "Save",
     "cancel": "Cancel",
-    "close": "Close",
     "restore": "Restore",
     "loading": "Loading..."
   },
@@ -13,8 +10,6 @@
     "toggleInspector": "Toggle inspector",
     "graphView": "Graph View",
     "calendar": "Calendar",
-    "noNoteSelected": "No note selected",
-    "readOnly": "Read-only",
     "saved": "Saved",
     "unsaved": "Unsaved",
     "saving": "Saving...",
@@ -41,20 +36,29 @@
     "searchPlaceholder": "Search settings...",
     "noSearchMatches": "No matching settings.",
     "groups": {
-      "workspace": "Workspace",
-      "vault": "Vault & Data",
+      "device": "This Device",
+      "vault": "Vault",
       "access": "Access"
+    },
+    "reset": {
+      "device": "Reset device defaults",
+      "vault": "Reset vault defaults",
+      "confirmDevice": "Reset all device preferences to defaults?",
+      "confirmVault": "Reset all settings for this vault to defaults?",
+      "confirmAction": "Reset"
     },
     "tabs": {
       "appearance": "Appearance",
       "editor": "Editor",
-      "vault": "General",
+      "vault": "Vault",
       "notesFiles": "Notes & Files",
       "fileTree": "File Tree",
       "trash": "Trash",
       "backup": "Backup",
       "maintenance": "Maintenance",
-      "security": "Account & Security",
+      "account": "Account",
+      "auth": "Authentication",
+      "usersPermissions": "Users & Permissions",
       "shortcuts": "Shortcuts"
     },
     "sections": {
@@ -67,7 +71,8 @@
       "dailyNotes": "Daily Notes",
       "templates": "Templates",
       "attachments": "Attachments",
-      "thisDevice": "This device"
+      "profile": "Profile",
+      "credentials": "Credentials"
     },
     "appearance": {
       "displayName": "Display name",
@@ -96,14 +101,11 @@
       "widthReadable": "Readable",
       "widthWide": "Wide",
       "widthFull": "Full",
-      "leftWidth": "Left sidebar width",
-      "rightWidth": "Right inspector width",
       "showStatusBar": "Show status bar",
       "showStatusBarHint": "Show the word count, cursor position, and saved time at the bottom of the editor"
     },
     "editor": {
       "fontSize": "Editor font size",
-      "contentWidth": "Content max width",
       "defaultViewMode": "Default view mode",
       "defaultViewModeHint": "Opening mode when you launch Rhyolite",
       "autoSave": "Auto-save delay",
@@ -116,6 +118,8 @@
       "livePreviewHint": "Hide Markdown syntax on inactive lines in the editor",
       "tableAutoFormat": "Auto-format tables on save",
       "tableAutoFormatHint": "Pad table cells so columns stay aligned in the Markdown file",
+      "outlineReorder": "Outline drag-to-reorder",
+      "outlineReorderHint": "Allow dragging headings in the Inspector Outline to reorder sections",
       "spellcheck": "Spellcheck",
       "spellcheckHint": "Enable browser spellcheck inside the Markdown editor",
       "fontFamily": "Editor font",
@@ -135,6 +139,20 @@
       "lineNumbersHint": "Show line numbers in the editor gutter"
     },
     "vault": {
+      "externalBadge": "External folder",
+      "managedBadge": "Managed vault",
+      "switchVault": "Switch vault",
+      "copyPath": "Copy path",
+      "pathCopied": "Copied",
+      "lastIndexed": "Last indexed",
+      "contentSummaryFolders": "{{notes}} notes, {{attachments}} attachments, {{folders}} folders",
+      "actionsTitle": "Vault Management",
+      "actionsHint": "Rename, close, delete, create a new vault, or open an external folder.",
+      "renameVault": "Rename vault",
+      "closeVault": "Close vault",
+      "deleteVault": "Delete vault",
+      "newVault": "New vault",
+      "openFolder": "Open folder",
       "nickname": "Vault nickname",
       "nicknamePlaceholder": "Leave blank to use folder name",
       "nicknameHint": "Display name shown in the vault switcher without renaming the folder on disk.",
@@ -160,9 +178,7 @@
       "ignoredFoldersAdd": "Add",
       "ignoredFoldersEmpty": "No ignored folders configured.",
       "removeIgnoredFolder": "Remove ignored folder {{folder}}",
-      "vaultIndex": "Vault index",
       "notesIndexed": "{{count}} notes indexed",
-      "signedInAs": "Signed in as {{username}}",
       "readOnlyTag": "Read-only",
       "readOnlyMode": "Read-only mode",
       "clickToRenameNote": "Click to rename note",
@@ -173,7 +189,6 @@
       "creatingSample": "Creating...",
       "sampleCreated": "Created sample vault \"{{name}}\".",
       "sampleCreateFailed": "Failed to create sample vault.",
-      "backupAndImport": "Backup & Import",
       "backupHint": "Download all notes and attachments in this vault as a .zip file.",
       "importHint": "Restore or migrate notes from a .zip archive into your active vault or a new vault.",
       "exportZip": "Export .zip",
@@ -218,7 +233,6 @@
       "infoTitle": "Vault Info",
       "location": "Location",
       "content": "Content",
-      "contentSummary": "{{notes}} notes, {{attachments}} attachments",
       "oldestFile": "Oldest file",
       "size": "Size",
       "trashSizeHint": "includes {{size}} in trash",
@@ -246,7 +260,6 @@
       "optRemoveEmptyFolders": "Remove empty folders",
       "optReindex": "Rebuild search and link index",
       "cleanupDone": "Removed {{trash}} trash items ({{freed}}), {{folders}} empty folders.",
-      "sectionTitle": "Maintenance",
       "consistencyTitle": "Find and fix consistency issues",
       "consistencyDesc": "Scan for broken wikilinks, missing embeds, invalid frontmatter, duplicate titles, orphan notes, empty folders, and index drift.",
       "scanButton": "Scan",
@@ -266,7 +279,6 @@
       "confirm": "Confirm",
       "movedAttachmentToTrash": "Moved \"{{name}}\" to trash.",
       "createNote": "Create note",
-      "creatingNote": "Creating...",
       "createNoteAria": "Create missing note {{target}}",
       "createdNote": "Created \"{{path}}\".",
       "noteExists": "A note already exists at {{path}}.",
@@ -288,13 +300,7 @@
     }
   },
   "calendar": {
-    "today": "Today",
-    "openNote": "Open daily note",
-    "createNote": "Create daily note",
-    "emptyNote": "Empty note.",
-    "streak": "{{count}}-day streak",
-    "notesThisMonth": "{{count}} notes this month",
-    "modifiedOnDay": "Modified on this day"
+    "today": "Today"
   },
   "auth": {
     "signInTitle": "Sign in",
@@ -343,7 +349,6 @@
     "filterTasksPlaceholder": "Filter tasks or notes...",
     "clearTaskFilter": "Clear task filter",
     "tasksCount": "{{count}} task",
-    "tasksCount_plural": "{{count}} tasks",
     "done": "Done",
     "noTasks": "No tasks found.",
     "noOpenTasks": "No open tasks found.",
@@ -386,6 +391,9 @@
     "vaultAccessNone": "Hidden",
     "vaultAccessRead": "Read only",
     "vaultAccessWrite": "Read & write",
+    "localSession": "Local session",
+    "localSessionHint": "Sign-in is turned off. Changes are saved to the active vault.",
+    "signedInHint": "Signed in as {{username}}",
     "localVaultPlaceholder": "Local Vault",
     "editUserAria": "Edit {{username}}",
     "removeUserAria": "Remove {{username}}",
@@ -431,7 +439,6 @@
     "closeModal": "Close active modal or menu",
     "focusModeDistraction": "Distraction-free writing: hide or show the sidebar and inspector",
     "reopenClosedTab": "Reopen last closed tab",
-    "moveCursorInTable": "Move between table cells in Live Preview",
     "moveTo": "Move the selected notes or the open note to a folder"
   },
   "toolbar": {
@@ -466,6 +473,19 @@
     "insertBlock": "Insert block",
     "table": "Table",
     "callout": "Callout",
+    "calloutFoldNone": "Static",
+    "calloutFoldOpen": "Open (+)",
+    "calloutFoldClosed": "Closed (-)",
+    "calloutTypes": {
+      "note": "Note",
+      "info": "Info",
+      "tip": "Tip",
+      "success": "Success",
+      "warning": "Warning",
+      "caution": "Caution",
+      "important": "Important",
+      "danger": "Danger"
+    },
     "mermaidDiagram": "Mermaid diagram",
     "mathBlock": "Math block",
     "divider": "Divider",
@@ -476,6 +496,53 @@
     "toggleLivePreviewTitle": "Toggle Live Preview (hides Markdown syntax on inactive lines)",
     "live": "Live",
     "source": "Source"
+  },
+  "preview": {
+    "backToReference": "Back to reference"
+  },
+  "localGraph": {
+    "title": "Local graph",
+    "toggle": "Toggle local graph",
+    "settings": "Local graph settings",
+    "depth": "Depth",
+    "incoming": "Incoming links",
+    "outgoing": "Outgoing links",
+    "openFullGraph": "Open full graph",
+    "selectNote": "Select a note to see its local connections.",
+    "noLinks": "No linked notes yet."
+  },
+  "graphView": {
+    "global": "Global",
+    "local": "Local",
+    "hops_one": "{{count}} hop",
+    "hops_other": "{{count}} hops",
+    "filters": "Filters",
+    "resetFilters": "Reset filters",
+    "filterQueryPlaceholder": "-path:\"99 - Meta\" tag:#work",
+    "orphans": "Orphans",
+    "hideDailyNotes": "Hide daily notes",
+    "tagFilter": "Filter by tag",
+    "allTags": "All tags",
+    "groups": "Groups",
+    "display": "Display",
+    "arrows": "Arrows",
+    "textFade": "Text fade threshold",
+    "nodeSize": "Node size",
+    "linkThickness": "Link thickness",
+    "animate": "Animate",
+    "forces": "Forces",
+    "centerForce": "Center force",
+    "repelForce": "Repel force",
+    "linkForce": "Link force",
+    "linkDistance": "Link distance",
+    "fitToView": "Fit graph to view",
+    "searchPlaceholder": "Find node...",
+    "clearSearch": "Clear graph search",
+    "empty": "No notes to display in the graph yet.",
+    "timelapse": "Graph timelapse",
+    "play": "Play timelapse",
+    "pause": "Pause timelapse",
+    "closeTimelapse": "Close timelapse"
   },
   "tableEditor": {
     "label": "Table",
@@ -533,7 +600,8 @@
     "statusDone": "Done",
     "statusArchived": "Archived",
     "statusPaused": "Paused",
-    "selectPlaceholder": "Select..."
+    "selectPlaceholder": "Select...",
+    "openLink": "Open link"
   },
   "fileTree": {
     "empty": "No notes yet. Create your first note to get started.",
@@ -551,6 +619,7 @@
       "createFolderNote": "Create folder note",
       "toggleFolder": "Toggle folder",
       "rename": "Rename",
+      "duplicate": "Duplicate",
       "moveTo": "Move to...",
       "moveMany": "Move {{count}} items to...",
       "copyPath": "Copy path",
@@ -617,6 +686,7 @@
     "breadcrumb": "Note path"
   },
   "errors": {
+    "duplicateNote": "Failed to duplicate note.",
     "openNote": "Failed to open note",
     "saveNote": "Failed to save note",
     "loadVault": "Failed to load vault",
@@ -633,7 +703,6 @@
     "createVault": "Failed to create vault",
     "renameVault": "Failed to rename vault",
     "closeVault": "Failed to close vault",
-    "reopenVault": "Failed to reopen vault",
     "deleteVault": "Failed to delete vault",
     "linkMention": "Failed to link mention",
     "toggleTask": "Failed to toggle task",
@@ -647,6 +716,9 @@
     "deleteSomeFailed_other": "{{count}} items could not be moved to Trash."
   },
   "notices": {
+    "duplicatedNote": "Duplicated as {{path}}.",
+    "markdownFormatted": "Markdown formatted.",
+    "markdownAlreadyClean": "Markdown is already formatted.",
     "ignoredFolder": "Ignored \"{{folder}}\" (manage in Settings > Vault)",
     "renamedUpdatedLinks_one": "Renamed and updated links in {{count}} note.",
     "renamedUpdatedLinks_other": "Renamed and updated links in {{count}} notes.",
@@ -657,7 +729,6 @@
     "createdVault": "Created vault \"{{name}}\"",
     "renamedVault": "Renamed vault \"{{oldName}}\" to \"{{newName}}\"",
     "closedVault": "Closed vault \"{{name}}\" (files kept on disk)",
-    "reopenedVault": "Reopened vault \"{{name}}\"",
     "deletedVault": "Deleted vault \"{{name}}\"",
     "linkedMention": "Linked mention in \"{{title}}\"",
     "copiedContents": "Copied note contents.",
@@ -733,6 +804,8 @@
     "switchTheme": "Switch Theme ({{theme}})",
     "enableLivePreview": "Enable Live Preview",
     "disableLivePreview": "Disable Live Preview",
+    "formatMarkdown": "Format Markdown",
+    "formatMarkdownDetail": "Fix spacing & trailing spaces",
     "openSettings": "Open Settings",
     "reindexVault": "Reindex Vault",
     "newNote": "New Note",
@@ -750,10 +823,6 @@
   },
   "externalImport": {
     "title": "Importing files",
-    "uploading": "Uploading...",
-    "done": "Added",
-    "skipped": "Skipped: unsupported file type",
-    "failed": "Failed",
     "dismiss": "Dismiss import results"
   },
   "openFolder": {

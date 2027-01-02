@@ -118,6 +118,7 @@ SETTINGS_ALLOWED_KEYS = {
     "lineNumbers",
     "tabSize",
     "tableAutoFormat",
+    "outlineReorderEnabled",
     "dailyFolder",
     "dailyDateFormat",
     "dailyTemplate",
@@ -653,7 +654,7 @@ async def lifespan(_app: FastAPI):
                 pass
 
 
-app = FastAPI(title="Rhyolite", version="0.4.4", lifespan=lifespan)
+app = FastAPI(title="Rhyolite", version="0.4.5", lifespan=lifespan)
 
 CORS_ORIGINS_RAW = os.environ.get("CORS_ORIGINS", "").strip()
 if CORS_ORIGINS_RAW:

@@ -15,6 +15,7 @@ import {
   FolderPlus,
   Image as ImageIcon,
   Copy,
+  CopyPlus,
   ExternalLink,
   FolderInput,
   Paperclip,
@@ -44,6 +45,7 @@ interface FileTreeProps {
   allFoldersCollapsed?: boolean;
   emptyState?: ReactNode;
   onRename: (node: TreeNode) => void;
+  onDuplicate?: (node: TreeNode) => void;
   onDelete: (node: TreeNode) => void;
   onIgnoreFolder?: (path: string) => void;
   onMove: (sourcePath: string, targetFolder: string) => void;
@@ -75,6 +77,7 @@ export function FileTree({
   allFoldersCollapsed = false,
   emptyState,
   onRename,
+  onDuplicate,
   onDelete,
   onIgnoreFolder,
   onMove,
@@ -416,6 +419,14 @@ export function FileTree({
         icon: <Pencil size={13} />,
         onSelect: () => onRename(node),
       });
+      if (node.type === 'note' && onDuplicate) {
+        items.push({
+          key: 'duplicate',
+          label: t('fileTree.menu.duplicate'),
+          icon: <CopyPlus size={13} />,
+          onSelect: () => onDuplicate(node),
+        });
+      }
       items.push({
         key: 'move',
         label: t('fileTree.menu.moveTo'),

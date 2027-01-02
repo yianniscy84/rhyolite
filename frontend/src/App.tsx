@@ -43,6 +43,7 @@ import { MarkdownEditor } from './components/MarkdownEditor';
 import { MarkdownPreview } from './components/MarkdownPreview';
 import { QuickSwitcher, type PaletteAction } from './components/QuickSwitcher';
 import { RightInspector } from './components/RightInspector';
+import { LocalGraphPanel } from './components/LocalGraphPanel';
 const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
 );
@@ -75,6 +76,15 @@ import {
   type SortDirection,
 } from './utils/markdownTable';
 import { parseFrontmatter, setFrontmatterProperty } from './utils/frontmatter';
+import { lintAndFormatMarkdown } from './utils/markdownFormat';
+import { reorderOutlineSection } from './utils/outline';
+import {
+  CALENDAR_TAB_ID,
+  GRAPH_TAB_ID,
+  isCalendarTab,
+  isGraphTab,
+  isSpecialTab,
+} from './utils/specialTabs';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { setAppLanguage } from './i18n';
 import { IconToggle } from './components/ui/icon-toggle';
@@ -95,6 +105,8 @@ import { folderNotePath } from './utils/folderNotes';
 import {
   APP_VERSION,
   DEFAULT_SETTINGS,
+  DEVICE_SETTING_KEYS,
+  VAULT_SETTING_KEYS,
   cacheSettings,
   loadCachedSettings,
   mergeVaultSettings,
@@ -452,10 +464,30 @@ export default function App() {
     [settings.ignoredFolders, t, updateSettings],
   );
 
-  const resetSettings = useCallback(() => {
-    updateSettings({ ...DEFAULT_SETTINGS });
-    setViewMode(DEFAULT_SETTINGS.defaultViewMode);
-  }, [updateSettings]);
+  const resetSettings = useCallback(
+    (scope?: 'device' | 'vault') => {
+      if (scope === 'device') {
+        const patch: Partial<RhyoliteSettings> = {};
+        for (const key of DEVICE_SETTING_KEYS) {
+          (patch as Record<string, unknown>)[key] = DEFAULT_SETTINGS[key];
+        }
+        updateSettings(patch);
+        setViewMode(DEFAULT_SETTINGS.defaultViewMode);
+        return;
+      }
+      if (scope === 'vault') {
+        const patch: Partial<RhyoliteSettings> = {};
+        for (const key of VAULT_SETTING_KEYS) {
+          (patch as Record<string, unknown>)[key] = DEFAULT_SETTINGS[key];
+        }
+        updateSettings(patch);
+        return;
+      }
+      updateSettings({ ...DEFAULT_SETTINGS });
+      setViewMode(DEFAULT_SETTINGS.defaultViewMode);
+    },
+    [updateSettings],
+  );
 
   const notify = useCallback((msg: string) => {
     setStatusNotice(msg);
@@ -1177,6 +1209,39 @@ export default function App() {
     [refreshVault, openNote, t],
   );
 
+  const handleDuplicateNote = useCallback(
+    async (node: TreeNode) => {
+      if (readOnly || node.type !== 'note') return;
+      try {
+        const source = await api.getNote(node.path);
+        const lastSlash = node.path.lastIndexOf('/');
+        const folder = lastSlash >= 0 ? node.path.slice(0, lastSlash) : '';
+        const fileName = lastSlash >= 0 ? node.path.slice(lastSlash + 1) : node.path;
+        const stem = fileName.replace(/\.md$/i, '');
+        const existing = new Set(notes.map((n) => n.path.toLowerCase()));
+        let copyPath = '';
+        for (let i = 1; i <= 50; i += 1) {
+          const suffix = i === 1 ? ' copy' : ` copy ${i}`;
+          const candidate = folder ? `${folder}/${stem}${suffix}.md` : `${stem}${suffix}.md`;
+          if (!existing.has(candidate.toLowerCase())) {
+            copyPath = candidate;
+            break;
+          }
+        }
+        if (!copyPath) {
+          copyPath = folder ? `${folder}/${stem} ${Date.now()}.md` : `${stem} ${Date.now()}.md`;
+        }
+        await api.createNote(copyPath, source.content);
+        await refreshVault();
+        await openNote(copyPath);
+        notify(t('notices.duplicatedNote', { path: copyPath }));
+      } catch (err) {
+        setStatusError(err instanceof Error ? err.message : t('errors.duplicateNote'));
+      }
+    },
+    [notes, notify, openNote, readOnly, refreshVault, t],
+  );
+
   const handleRename = useCallback(
     (node: TreeNode) => {
       setModal({
@@ -1676,6 +1741,19 @@ export default function App() {
 
   const handleOpenWikilink = useCallback(
     async (target: string, resolvedPath?: string, heading?: string) => {
+      // Same-note heading link: [[#Heading]]
+      if (!target.trim() && heading) {
+        const preview = document.querySelector('.markdown-preview');
+        if (preview) {
+          const headings = Array.from(preview.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+          const match = headings.find(
+            (h) => (h.textContent ?? '').trim().toLowerCase() === heading.toLowerCase(),
+          );
+          match?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        return;
+      }
+
       // Check for duplicate titles across folders when target has no folder path
       const cleaned = target.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
       const hasSlash = cleaned.includes('/');
@@ -2028,17 +2106,50 @@ export default function App() {
     }
   }, [activeNote, refreshVault]);
 
+  const openGraphTab = useCallback(() => {
+    setOpenTabs((prev) => (prev.includes(GRAPH_TAB_ID) ? prev : [...prev, GRAPH_TAB_ID]));
+    setShowCalendar(false);
+    setShowGraph(true);
+  }, []);
+
+  const openCalendarTab = useCallback(() => {
+    setOpenTabs((prev) => (prev.includes(CALENDAR_TAB_ID) ? prev : [...prev, CALENDAR_TAB_ID]));
+    setShowGraph(false);
+    setShowCalendar(true);
+  }, []);
+
+  const activateTab = useCallback(
+    (tabPath: string) => {
+      if (isGraphTab(tabPath)) {
+        openGraphTab();
+      } else if (isCalendarTab(tabPath)) {
+        openCalendarTab();
+      } else {
+        void openNote(tabPath);
+      }
+    },
+    [openCalendarTab, openGraphTab, openNote],
+  );
+
   const handleCloseTab = useCallback(
     (tabPath: string) => {
-      closedTabsRef.current = pushClosedTab(closedTabsRef.current, tabPath);
+      if (!isSpecialTab(tabPath)) {
+        closedTabsRef.current = pushClosedTab(closedTabsRef.current, tabPath);
+      }
       setOpenTabs((prev) => {
         const idx = prev.indexOf(tabPath);
         const next = prev.filter((p) => p !== tabPath);
-        if (activeNote?.path === tabPath) {
+        const wasActive =
+          (isGraphTab(tabPath) && showGraph) ||
+          (isCalendarTab(tabPath) && showCalendar) ||
+          (!showGraph && !showCalendar && activeNote?.path === tabPath);
+        if (wasActive) {
           const fallback = next[Math.max(0, idx - 1)] ?? next[0];
           if (fallback) {
-            void openNote(fallback);
+            activateTab(fallback);
           } else {
+            setShowGraph(false);
+            setShowCalendar(false);
             setActiveNote(null);
             setDraft('');
           }
@@ -2046,7 +2157,7 @@ export default function App() {
         return next;
       });
     },
-    [activeNote, openNote],
+    [activateTab, activeNote, showCalendar, showGraph],
   );
 
   const handleCloseOtherTabs = useCallback(
@@ -2201,11 +2312,33 @@ export default function App() {
     return { words, chars: stripped.length, mins: Math.max(1, Math.ceil(words / 220)) };
   }, [draft]);
 
+  const handleFormatMarkdown = useCallback(() => {
+    if (readOnly || !activeNote) return;
+    const formatted = lintAndFormatMarkdown(draft);
+    if (formatted === draft) {
+      notify(t('notices.markdownAlreadyClean'));
+      return;
+    }
+    handleDraftChange(formatted);
+    notify(t('notices.markdownFormatted'));
+  }, [activeNote, draft, handleDraftChange, notify, readOnly, t]);
+
+  const handleReorderOutline = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      if (readOnly || !activeNote) return;
+      const next = reorderOutlineSection(draft, fromIndex, toIndex);
+      if (next !== draft) {
+        handleDraftChange(next);
+      }
+    },
+    [activeNote, draft, handleDraftChange, readOnly],
+  );
+
   const paletteActions = useMemo<PaletteAction[]>(() => {
     const list: PaletteAction[] = [
       { id: 'daily', label: t('palette.openDailyNote'), detail: settings.dailyFolder, icon: 'daily', run: () => void handleOpenDailyNote() },
-      { id: 'graph', label: t('palette.toggleGraph'), icon: 'graph', run: () => { setShowCalendar(false); setShowGraph((v) => !v); } },
-      { id: 'calendar', label: t('palette.toggleCalendar'), icon: 'daily', run: () => { setShowGraph(false); setShowCalendar((v) => !v); } },
+      { id: 'graph', label: t('palette.toggleGraph'), icon: 'graph', run: openGraphTab },
+      { id: 'calendar', label: t('palette.toggleCalendar'), icon: 'daily', run: openCalendarTab },
       { id: 'tasks', label: t('palette.openTasks'), icon: 'tasks', run: () => { setSidebarTab('tasks'); setLeftOpen(true); } },
       { id: 'focus', label: t('palette.toggleFocus'), detail: 'Ctrl+\\', icon: 'live', run: () => { const open = !(leftOpen || rightOpen); setLeftOpen(open); setRightOpen(open); } },
       { id: 'theme', label: t('palette.switchTheme', { theme: settings.theme }), icon: 'theme', run: () => updateSettings({ theme: nextThemePref(settings.theme) }) },
@@ -2213,6 +2346,15 @@ export default function App() {
       { id: 'settings', label: t('palette.openSettings'), detail: 'Ctrl+,', icon: 'settings', run: () => setSettingsOpen(true) },
       { id: 'reindex', label: t('palette.reindexVault'), icon: 'reindex', run: () => void handleReindex() },
     ];
+    if (activeNote && !readOnly) {
+      list.splice(5, 0, {
+        id: 'format-markdown',
+        label: t('palette.formatMarkdown'),
+        detail: t('palette.formatMarkdownDetail'),
+        icon: 'format',
+        run: handleFormatMarkdown,
+      });
+    }
     if (!readOnly) {
       list.unshift({ id: 'new', label: t('palette.newNote'), icon: 'new', run: () => handleCreateNote() });
       if (multiVault) {
@@ -2221,12 +2363,18 @@ export default function App() {
     }
     return list;
   }, [
+    activeNote,
     handleCreateNote,
     handleCreateVault,
+    handleFormatMarkdown,
     handleOpenDailyNote,
     handleReindex,
+    leftOpen,
     multiVault,
+    openCalendarTab,
+    openGraphTab,
     readOnly,
+    rightOpen,
     settings.dailyFolder,
     settings.livePreview,
     settings.theme,
@@ -2398,8 +2546,7 @@ export default function App() {
               <IconToggle
                 pressed={showCalendar}
                 onPressedChange={() => {
-                  setShowGraph(false);
-                  setShowCalendar((v) => !v);
+                  openCalendarTab();
                   if (window.innerWidth < 768) setLeftOpen(false);
                 }}
                 label={t('sidebar.calendar')}
@@ -2410,8 +2557,7 @@ export default function App() {
               <IconToggle
                 pressed={showGraph}
                 onPressedChange={() => {
-                  setShowCalendar(false);
-                  setShowGraph((v) => !v);
+                  openGraphTab();
                   if (window.innerWidth < 768) setLeftOpen(false);
                 }}
                 label={t('sidebar.graph')}
@@ -2519,6 +2665,7 @@ export default function App() {
                     </div>
                   }
                   onRename={(n) => void handleRename(n)}
+                  onDuplicate={(n) => void handleDuplicateNote(n)}
                   onDelete={(n) => void handleDelete(n)}
                   onIgnoreFolder={handleIgnoreFolder}
                   onMove={(src, folder) => void handleMove(src, folder)}
@@ -3104,8 +3251,8 @@ export default function App() {
           </div>
         )}
 
-        {/* Open Note Tabs */}
-        {!showGraph && !showCalendar && openTabs.length > 0 && (
+        {/* Open Tabs (Notes, Graph View, Calendar) */}
+        {openTabs.length > 0 && (
           <div
             className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-2 py-1"
             style={{
@@ -3114,8 +3261,20 @@ export default function App() {
             }}
           >
             {openTabs.map((tabPath) => {
-              const title = tabPath.split('/').pop()?.replace(/\.md$/i, '') ?? tabPath;
-              const isActive = activeNote?.path === tabPath;
+              const graphTab = isGraphTab(tabPath);
+              const calendarTab = isCalendarTab(tabPath);
+              const title = graphTab
+                ? t('header.graphView')
+                : calendarTab
+                  ? t('header.calendar')
+                  : (tabPath.split('/').pop()?.replace(/\.md$/i, '') ?? tabPath);
+              const isActive = graphTab
+                ? showGraph
+                : calendarTab
+                  ? showCalendar
+                  : !showGraph && !showCalendar && activeNote?.path === tabPath;
+              const isUnsaved =
+                !graphTab && !calendarTab && isActive && (saveState === 'dirty' || saveState === 'saving');
               return (
                 <div
                   key={tabPath}
@@ -3138,16 +3297,14 @@ export default function App() {
                     setOpenTabs((prev) => reorderTabs(prev, dragged, tabPath));
                   }}
                   data-tab-path={tabPath}
-                  data-unsaved={
-                    isActive && (saveState === 'dirty' || saveState === 'saving') ? 'true' : undefined
-                  }
+                  data-unsaved={isUnsaved ? 'true' : undefined}
                   onMouseDown={(e) => {
                     if (e.button === 1) {
                       e.preventDefault();
                       handleCloseTab(tabPath);
                     }
                   }}
-                  onClick={() => void openNote(tabPath)}
+                  onClick={() => activateTab(tabPath)}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -3160,7 +3317,9 @@ export default function App() {
                     color: isActive ? 'var(--text-primary)' : 'var(--text-muted)',
                   }}
                 >
-                  {isActive && (saveState === 'dirty' || saveState === 'saving') && (
+                  {graphTab && <Network size={11} className="shrink-0" style={{ color: isActive ? 'var(--accent)' : undefined }} />}
+                  {calendarTab && <CalendarDays size={11} className="shrink-0" style={{ color: isActive ? 'var(--accent)' : undefined }} />}
+                  {isUnsaved && (
                     <span
                       data-testid="tab-unsaved-dot"
                       title={t('header.unsaved')}
@@ -3200,7 +3359,14 @@ export default function App() {
               <GraphView
                 key={activeVault}
                 activePath={activeNote?.path ?? null}
-                onSelectNote={(p) => void openNote(p)}
+                dailyFolder={settings.dailyFolder}
+                onSelectNote={(p, inBackground) => {
+                  if (inBackground) {
+                    setOpenTabs((prev) => (prev.includes(p) ? prev : [...prev, p]));
+                    return;
+                  }
+                  void openNote(p);
+                }}
                 theme={resolvedTheme}
               />
             </Suspense>
@@ -3274,6 +3440,7 @@ export default function App() {
               onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
               onOpenDiagram={setLightboxDiagram}
               onSortTable={readOnly ? undefined : handleSortTable}
+              onSetProperty={handleSetProperty}
             />
           ) : (
             <div className="grid h-full grid-cols-1 lg:grid-cols-2">
@@ -3317,6 +3484,7 @@ export default function App() {
                   onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
                   onOpenDiagram={setLightboxDiagram}
                   onSortTable={readOnly ? undefined : handleSortTable}
+                  onSetProperty={handleSetProperty}
                 />
               </div>
             </div>
@@ -3427,14 +3595,23 @@ export default function App() {
               note={activeNote}
               draft={draft}
               readOnly={readOnly}
+              outlineReorderEnabled={settings.outlineReorderEnabled}
               onSelectNote={(p) => void openNote(p)}
               onOpenWikilink={(t, r) => void handleOpenWikilink(t, r)}
               onSelectTag={handleSelectTag}
               onLinkMention={(src, title) => void handleLinkMention(src, title)}
               onJumpToHeading={handleJumpToHeading}
+              onReorderOutline={handleReorderOutline}
               onSetProperty={handleSetProperty}
             />
           </div>
+          <LocalGraphPanel
+            activePath={activeNote?.path ?? null}
+            refreshKey={activeNote?.mtime ?? 0}
+            theme={resolvedTheme}
+            onSelectNote={(p) => void openNote(p)}
+            onOpenFullGraph={openGraphTab}
+          />
         </aside>
       )}
 
@@ -3460,6 +3637,9 @@ export default function App() {
             settings={settings}
             noteCount={notes.length}
             templates={templates}
+            activeVault={activeVault}
+            vaults={vaults}
+            multiVault={multiVault}
             authUser={authUser}
             authRole={authRole}
             authEnabled={authEnabled}
@@ -3473,6 +3653,32 @@ export default function App() {
             onUpdate={updateSettings}
             onReset={resetSettings}
             onReindex={() => void handleReindex()}
+            onSelectVault={(name) => void handleSelectVault(name)}
+            onCreateVault={() => {
+              setSettingsOpen(false);
+              setSettingsInitialTab(undefined);
+              handleCreateVault();
+            }}
+            onRenameVault={(name) => {
+              setSettingsOpen(false);
+              setSettingsInitialTab(undefined);
+              handleRenameVault(name);
+            }}
+            onCloseVault={(name) => {
+              setSettingsOpen(false);
+              setSettingsInitialTab(undefined);
+              handleCloseVault(name);
+            }}
+            onOpenVaultFolder={() => {
+              setSettingsOpen(false);
+              setSettingsInitialTab(undefined);
+              setOpenFolderModal(true);
+            }}
+            onDeleteVault={(name) => {
+              setSettingsOpen(false);
+              setSettingsInitialTab(undefined);
+              handleDeleteVault(name);
+            }}
             onOpenNote={(path) => void openNote(path)}
             onAuthChange={(status) => {
               setAuthEnabled(status.enabled);
@@ -3582,30 +3788,32 @@ export default function App() {
             onSelect: () => handleReopenClosedTab(),
           });
         }
-        items.push({
-          key: 'pin',
-          label: isPinned ? t('tabMenu.unpin') : t('tabMenu.pin'),
-          icon: isPinned ? <PinOff size={13} /> : <Pin size={13} />,
-          separatorBefore: true,
-          onSelect: () => togglePinNote(tabMenu.path),
-        });
-        items.push({
-          key: 'reveal',
-          label: t('tabMenu.reveal'),
-          icon: <FolderOpen size={13} />,
-          onSelect: () => {
-            setSidebarTab('explorer');
-            setLeftOpen(true);
-            setRevealFolder((prev) => ({ path: folder, seq: (prev?.seq ?? 0) + 1 }));
-          },
-        });
-        items.push({
-          key: 'copyPath',
-          label: t('tabMenu.copyPath'),
-          icon: <Copy size={13} />,
-          onSelect: () =>
-            void copyToClipboard(tabMenu.path, 'notices.copiedPath', { path: tabMenu.path }),
-        });
+        if (!isSpecialTab(tabMenu.path)) {
+          items.push({
+            key: 'pin',
+            label: isPinned ? t('tabMenu.unpin') : t('tabMenu.pin'),
+            icon: isPinned ? <PinOff size={13} /> : <Pin size={13} />,
+            separatorBefore: true,
+            onSelect: () => togglePinNote(tabMenu.path),
+          });
+          items.push({
+            key: 'reveal',
+            label: t('tabMenu.reveal'),
+            icon: <FolderOpen size={13} />,
+            onSelect: () => {
+              setSidebarTab('explorer');
+              setLeftOpen(true);
+              setRevealFolder((prev) => ({ path: folder, seq: (prev?.seq ?? 0) + 1 }));
+            },
+          });
+          items.push({
+            key: 'copyPath',
+            label: t('tabMenu.copyPath'),
+            icon: <Copy size={13} />,
+            onSelect: () =>
+              void copyToClipboard(tabMenu.path, 'notices.copiedPath', { path: tabMenu.path }),
+          });
+        }
         return (
           <TreeContextMenu
             x={tabMenu.x}

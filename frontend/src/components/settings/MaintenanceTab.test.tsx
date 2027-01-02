@@ -52,25 +52,6 @@ describe('MaintenanceTab', () => {
     });
   });
 
-  it('loads vault info and opens backup tab when clicking backup link', async () => {
-    const onOpenBackup = vi.fn();
-    render(
-      <MaintenanceTab
-        noteCount={12}
-        authUser={null}
-        reindexing={false}
-        readOnly={false}
-        onReindex={vi.fn()}
-        onOpenBackup={onOpenBackup}
-      />,
-    );
-
-    expect(await screen.findByText('/data/vaults/Sample')).toBeInTheDocument();
-    expect(screen.getByText('12 notes, 3 attachments')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Export .zip or manage backups' }));
-    expect(onOpenBackup).toHaveBeenCalledTimes(1);
-  });
-
   it('runs space analysis and cleanup preview confirmation', async () => {
     const onReindex = vi.fn();
     mockedApi.analyzeVaultSpace.mockResolvedValue({
@@ -93,18 +74,11 @@ describe('MaintenanceTab', () => {
       note_count: 12,
     });
 
-    render(
-      <MaintenanceTab
-        noteCount={12}
-        authUser={null}
-        reindexing={false}
-        readOnly={false}
-        onReindex={onReindex}
-        onOpenBackup={vi.fn()}
-      />,
-    );
+    render(<MaintenanceTab readOnly={false} onReindex={onReindex} />);
 
-    await screen.findByText('/data/vaults/Sample');
+    // Vault info is now in VaultTab, not MaintenanceTab
+    expect(screen.queryByText('Vault Info')).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
     expect(await screen.findByText('Largest notes')).toBeInTheDocument();
     expect(screen.getByText('Welcome.md')).toBeInTheDocument();
@@ -152,18 +126,9 @@ describe('MaintenanceTab', () => {
     });
 
     render(
-      <MaintenanceTab
-        noteCount={12}
-        authUser={null}
-        reindexing={false}
-        readOnly={false}
-        onReindex={vi.fn()}
-        onOpenBackup={vi.fn()}
-        onOpenNote={onOpenNote}
-      />,
+      <MaintenanceTab readOnly={false} onReindex={vi.fn()} onOpenNote={onOpenNote} />,
     );
 
-    await screen.findByText('/data/vaults/Sample');
     fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Tour/Guide.md' }));
     expect(onOpenNote).toHaveBeenCalledWith('Tour/Guide.md');
@@ -190,18 +155,9 @@ describe('MaintenanceTab', () => {
     });
 
     render(
-      <MaintenanceTab
-        noteCount={12}
-        authUser={null}
-        reindexing={false}
-        readOnly={false}
-        onReindex={onReindex}
-        onOpenBackup={vi.fn()}
-        onOpenNote={onOpenNote}
-      />,
+      <MaintenanceTab readOnly={false} onReindex={onReindex} onOpenNote={onOpenNote} />,
     );
 
-    await screen.findByText('/data/vaults/Sample');
     fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Create missing note Missing' }));
 
@@ -218,18 +174,8 @@ describe('MaintenanceTab', () => {
     mockedApi.checkVaultConsistency.mockResolvedValue(CONSISTENCY_REPORT);
     mockedApi.createNote.mockRejectedValue(new Error('Note already exists'));
 
-    render(
-      <MaintenanceTab
-        noteCount={12}
-        authUser={null}
-        reindexing={false}
-        readOnly={false}
-        onReindex={vi.fn()}
-        onOpenBackup={vi.fn()}
-      />,
-    );
+    render(<MaintenanceTab readOnly={false} onReindex={vi.fn()} />);
 
-    await screen.findByText('/data/vaults/Sample');
     fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Create missing note Missing' }));
 
@@ -241,18 +187,8 @@ describe('MaintenanceTab', () => {
   it('hides create-note action on broken links in read-only vaults', async () => {
     mockedApi.checkVaultConsistency.mockResolvedValue(CONSISTENCY_REPORT);
 
-    render(
-      <MaintenanceTab
-        noteCount={12}
-        authUser={null}
-        reindexing={false}
-        readOnly
-        onReindex={vi.fn()}
-        onOpenBackup={vi.fn()}
-      />,
-    );
+    render(<MaintenanceTab readOnly onReindex={vi.fn()} />);
 
-    await screen.findByText('/data/vaults/Sample');
     fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
     expect(await screen.findByText('Broken wikilinks (1)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create missing note Missing' })).toBeNull();

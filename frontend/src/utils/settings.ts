@@ -1,6 +1,6 @@
 import type { ViewMode } from '../types';
 
-export const APP_VERSION = '0.4.4';
+export const APP_VERSION = '0.4.5';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
 export type ThemePalette = 'indigo' | 'emerald' | 'sky' | 'violet' | 'rose' | 'amber';
@@ -48,6 +48,7 @@ export interface RhyoliteSettings {
   lineNumbers: boolean;
   tabSize: 2 | 4;
   tableAutoFormat: boolean;
+  outlineReorderEnabled: boolean;
   dailyFolder: string;
   dailyDateFormat: DailyDateFormat;
   dailyTemplate: string;
@@ -83,6 +84,7 @@ export const VAULT_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
   'lineNumbers',
   'tabSize',
   'tableAutoFormat',
+  'outlineReorderEnabled',
   'dailyFolder',
   'dailyDateFormat',
   'dailyTemplate',
@@ -117,6 +119,7 @@ export const DEFAULT_SETTINGS: RhyoliteSettings = {
   lineNumbers: false,
   tabSize: 2,
   tableAutoFormat: true,
+  outlineReorderEnabled: false,
   dailyFolder: 'Daily',
   dailyDateFormat: 'YYYY-MM-DD',
   dailyTemplate: '',
@@ -257,6 +260,10 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
       typeof raw.tableAutoFormat === 'boolean'
         ? raw.tableAutoFormat
         : DEFAULT_SETTINGS.tableAutoFormat,
+    outlineReorderEnabled:
+      typeof raw.outlineReorderEnabled === 'boolean'
+        ? raw.outlineReorderEnabled
+        : DEFAULT_SETTINGS.outlineReorderEnabled,
     dailyFolder,
     dailyDateFormat,
     dailyTemplate,

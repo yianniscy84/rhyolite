@@ -17,8 +17,45 @@ vi.mock('../api', () => ({
     restoreTrash: vi.fn(),
     emptyTrash: vi.fn(),
     importVaultZip: vi.fn(),
+    vaultMaintenanceInfo: vi.fn(),
   },
 }));
+
+const BASE_VAULTS = [
+  { name: 'Family', active: true, note_count: 12, nickname: 'Home Notes', external: false },
+  { name: 'Work', active: false, note_count: 8, external: true, path: '/external/work' },
+];
+
+function renderSettings(overrides: Partial<Parameters<typeof SettingsModal>[0]> = {}) {
+  const props: Parameters<typeof SettingsModal>[0] = {
+    open: true,
+    settings: DEFAULT_SETTINGS,
+    noteCount: 20,
+    templates: [],
+    activeVault: 'Family',
+    vaults: BASE_VAULTS,
+    multiVault: true,
+    authUser: 'admin',
+    authRole: 'admin',
+    authEnabled: true,
+    allowRegistration: false,
+    readOnly: false,
+    reindexing: false,
+    onClose: vi.fn(),
+    onUpdate: vi.fn(),
+    onReset: vi.fn(),
+    onReindex: vi.fn(),
+    onSelectVault: vi.fn(),
+    onCreateVault: vi.fn(),
+    onRenameVault: vi.fn(),
+    onCloseVault: vi.fn(),
+    onOpenVaultFolder: vi.fn(),
+    onDeleteVault: vi.fn(),
+    onAuthChange: vi.fn(),
+    ...overrides,
+  };
+  return { ...render(<SettingsModal {...props} />), props };
+}
 
 describe('SettingsModal', () => {
   beforeEach(() => {
@@ -38,39 +75,42 @@ describe('SettingsModal', () => {
     vi.mocked(api.listTrash).mockResolvedValue({
       items: [],
     });
+    vi.mocked(api.vaultMaintenanceInfo).mockResolvedValue({
+      location: '/data/vaults/Family',
+      note_count: 12,
+      attachment_count: 3,
+      folder_count: 4,
+      trash_count: 1,
+      created_at: 1795910400,
+      total_bytes: 20480,
+      trash_bytes: 1024,
+      last_indexed: 1798720000,
+    });
   });
 
-  it('updates color palette, searches settings, and closes on Escape', async () => {
-    const onUpdate = vi.fn();
-    const onClose = vi.fn();
-    const onReset = vi.fn();
-
-    render(
-      <SettingsModal
-        open
-        settings={DEFAULT_SETTINGS}
-        noteCount={20}
-        templates={[]}
-        authUser="admin"
-        authRole="admin"
-        authEnabled
-        allowRegistration={false}
-        readOnly={false}
-        reindexing={false}
-        onClose={onClose}
-        onUpdate={onUpdate}
-        onReset={onReset}
-        onReindex={vi.fn()}
-        onAuthChange={vi.fn()}
-      />,
-    );
+  it('updates color palette and default view mode in Appearance, searches settings, and closes on Escape', async () => {
+    const { props } = renderSettings();
 
     await waitFor(() => {
       expect(api.listTrash).toHaveBeenCalled();
     });
 
+    // Active vault label shown in sidebar group
+    expect(screen.getByText('Home Notes')).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'Emerald' }));
-    expect(onUpdate).toHaveBeenCalledWith({ palette: 'emerald' });
+    expect(props.onUpdate).toHaveBeenCalledWith({ palette: 'emerald' });
+
+    fireEvent.change(screen.getByLabelText('Default view mode'), {
+      target: { value: 'preview' },
+    });
+    expect(props.onUpdate).toHaveBeenCalledWith({ defaultViewMode: 'preview' });
+
+    // Scoped reset defaults with confirmation
+    fireEvent.click(screen.getByRole('button', { name: 'Reset device defaults' }));
+    expect(screen.getByText('Reset all device preferences to defaults?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(props.onReset).toHaveBeenCalledWith('device');
 
     fireEvent.change(screen.getByPlaceholderText('Search settings...'), {
       target: { value: 'backup' },
@@ -79,12 +119,48 @@ describe('SettingsModal', () => {
     expect(screen.queryByRole('button', { name: 'Appearance' })).not.toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('manages display name, registration toggle, disabling login, and user management in Account & Security tab', async () => {
+  it('shows vault info, identity, and lifecycle actions in Vault tab', async () => {
+    const { props } = renderSettings({ initialTab: 'vault' });
+
+    expect(await screen.findByText('/data/vaults/Family')).toBeInTheDocument();
+    expect(screen.getByText('12 notes, 3 attachments, 4 folders')).toBeInTheDocument();
+    expect(screen.getByText('Managed vault')).toBeInTheDocument();
+
+    // User display name belongs in Account & Security, not Vault
+    expect(screen.queryByLabelText('Display name')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Vault nickname'), { target: { value: 'Home' } });
+    expect(props.onUpdate).toHaveBeenCalledWith({ vaultNickname: 'Home' });
+
+    fireEvent.change(screen.getByLabelText('Switch vault'), { target: { value: 'Work' } });
+    expect(props.onSelectVault).toHaveBeenCalledWith('Work');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename vault' }));
+    expect(props.onRenameVault).toHaveBeenCalledWith('Family');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close vault' }));
+    expect(props.onCloseVault).toHaveBeenCalledWith('Family');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete vault' }));
+    expect(props.onDeleteVault).toHaveBeenCalledWith('Family');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New vault' }));
+    expect(props.onCreateVault).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open folder' }));
+    expect(props.onOpenVaultFolder).toHaveBeenCalledTimes(1);
+
+    // Scoped reset defaults for vault
+    fireEvent.click(screen.getByRole('button', { name: 'Reset vault defaults' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(props.onReset).toHaveBeenCalledWith('vault');
+  });
+
+  it('manages account, authentication, and users/permissions in split Access tabs', async () => {
     const onAuthChange = vi.fn();
-    const onUpdate = vi.fn();
     vi.mocked(api.updateAuthSettings).mockResolvedValue({
       enabled: true,
       authenticated: true,
@@ -105,34 +181,18 @@ describe('SettingsModal', () => {
       users: [{ username: 'admin', role: 'admin', vault_dir: '', created_at: 1700000000 }],
     });
 
-    render(
-      <SettingsModal
-        open
-        settings={DEFAULT_SETTINGS}
-        noteCount={20}
-        templates={[]}
-        authUser="admin"
-        authRole="admin"
-        authEnabled
-        allowRegistration={false}
-        readOnly={false}
-        reindexing={false}
-        onClose={vi.fn()}
-        onUpdate={onUpdate}
-        onReset={vi.fn()}
-        onReindex={vi.fn()}
-        onAuthChange={onAuthChange}
-      />,
-    );
+    const { props } = renderSettings({ onAuthChange });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Account & Security' }));
-
+    // Account tab
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+    expect(screen.queryByRole('button', { name: /Reset/i })).not.toBeInTheDocument();
+    expect(screen.getByText('Signed in as admin')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Yiannis' } });
-    expect(onUpdate).toHaveBeenCalledWith({ displayName: 'Yiannis' });
+    expect(props.onUpdate).toHaveBeenCalledWith({ displayName: 'Yiannis' });
 
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Remove admin' })).toBeInTheDocument();
-    });
+    // Authentication tab (admin)
+    fireEvent.click(screen.getByRole('button', { name: 'Authentication' }));
+    expect(screen.queryByRole('button', { name: /Reset/i })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Turn off login' }));
     expect(screen.getByText('Enter your current password to turn authentication off.')).toBeInTheDocument();
@@ -141,6 +201,14 @@ describe('SettingsModal', () => {
     await waitFor(() => {
       expect(api.updateAuthSettings).toHaveBeenCalledWith({ allow_registration: true });
       expect(onAuthChange).toHaveBeenCalled();
+    });
+
+    // Users & Permissions tab (admin)
+    fireEvent.click(screen.getByRole('button', { name: 'Users & Permissions' }));
+    expect(screen.queryByRole('button', { name: /Reset/i })).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Remove admin' })).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit admin' }));
@@ -168,6 +236,20 @@ describe('SettingsModal', () => {
     });
   });
 
+  it('hides admin Access tabs for non-admin members', () => {
+    renderSettings({ authRole: 'member', authUser: 'bob', authEnabled: true });
+    expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Authentication' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Users & Permissions' })).not.toBeInTheDocument();
+  });
+
+  it('keeps admin Access tabs visible when authentication is disabled', () => {
+    renderSettings({ authEnabled: false, authUser: null, authRole: null });
+    expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Authentication' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Users & Permissions' })).toBeInTheDocument();
+  });
+
   it('restores items from dedicated Trash tab and exports/imports in Backup tab', async () => {
     const onReindex = vi.fn();
     vi.mocked(api.listTrash).mockResolvedValue({
@@ -183,25 +265,7 @@ describe('SettingsModal', () => {
     });
     vi.mocked(api.restoreTrash).mockResolvedValue({ restored: 'Notes/Old.md' });
 
-    render(
-      <SettingsModal
-        open
-        settings={DEFAULT_SETTINGS}
-        noteCount={5}
-        templates={[]}
-        authUser="admin"
-        authRole="admin"
-        authEnabled
-        allowRegistration={false}
-        readOnly={false}
-        reindexing={false}
-        onClose={vi.fn()}
-        onUpdate={vi.fn()}
-        onReset={vi.fn()}
-        onReindex={onReindex}
-        onAuthChange={vi.fn()}
-      />,
-    );
+    renderSettings({ noteCount: 5, onReindex });
 
     fireEvent.click(screen.getByRole('button', { name: /Trash/i }));
     await waitFor(() => {
@@ -250,25 +314,13 @@ describe('SettingsModal', () => {
 
   it('adds and removes ignored folders in the File Tree tab', async () => {
     const onUpdate = vi.fn();
-    const { rerender } = render(
-      <SettingsModal
-        open
-        settings={DEFAULT_SETTINGS}
-        noteCount={5}
-        templates={[]}
-        authUser={null}
-        authRole={null}
-        authEnabled={false}
-        allowRegistration={false}
-        readOnly={false}
-        reindexing={false}
-        onClose={vi.fn()}
-        onUpdate={onUpdate}
-        onReset={vi.fn()}
-        onReindex={vi.fn()}
-        onAuthChange={vi.fn()}
-      />,
-    );
+    const { rerender, props } = renderSettings({
+      noteCount: 5,
+      authUser: null,
+      authRole: null,
+      authEnabled: false,
+      onUpdate,
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'File Tree' }));
     const input = await screen.findByLabelText('Ignored folders');
@@ -278,21 +330,8 @@ describe('SettingsModal', () => {
 
     rerender(
       <SettingsModal
-        open
+        {...props}
         settings={{ ...DEFAULT_SETTINGS, ignoredFolders: ['_gsdata_'] }}
-        noteCount={5}
-        templates={[]}
-        authUser={null}
-        authRole={null}
-        authEnabled={false}
-        allowRegistration={false}
-        readOnly={false}
-        reindexing={false}
-        onClose={vi.fn()}
-        onUpdate={onUpdate}
-        onReset={vi.fn()}
-        onReindex={vi.fn()}
-        onAuthChange={vi.fn()}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Remove ignored folder _gsdata_' }));
@@ -300,25 +339,7 @@ describe('SettingsModal', () => {
   });
 
   it('renders nothing when closed', () => {
-    const { container } = render(
-      <SettingsModal
-        open={false}
-        settings={DEFAULT_SETTINGS}
-        noteCount={0}
-        templates={[]}
-        authUser={null}
-        authRole={null}
-        authEnabled={false}
-        allowRegistration={false}
-        readOnly={false}
-        reindexing={false}
-        onClose={vi.fn()}
-        onUpdate={vi.fn()}
-        onReset={vi.fn()}
-        onReindex={vi.fn()}
-        onAuthChange={vi.fn()}
-      />,
-    );
+    const { container } = renderSettings({ open: false, noteCount: 0 });
     expect(container.innerHTML).toBe('');
   });
 });

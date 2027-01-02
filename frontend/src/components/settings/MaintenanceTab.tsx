@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CheckCircle2, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  HardDrive,
+  Plus,
+  RefreshCw,
+  SearchCheck,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import { api } from '../../api';
 import type {
   ConsistencyReport,
@@ -9,15 +18,14 @@ import type {
   SpaceUsageReport,
   VaultMaintenanceInfo,
 } from '../../types';
+import { formatBytes } from '../../utils/format';
 import { Button } from '../ui/button';
+import { SettingsNotice } from './SettingsNotice';
+import { SettingsSection } from './SettingsSection';
 
 interface MaintenanceTabProps {
-  noteCount: number;
-  authUser: string | null;
-  reindexing: boolean;
   readOnly: boolean;
   onReindex: () => void;
-  onOpenBackup: () => void;
   onOpenNote?: (path: string) => void;
 }
 
@@ -28,28 +36,6 @@ const CATEGORY_COLORS: Record<SpaceCategoryItem['id'], string> = {
   metadata: '#a855f7',
   other: 'var(--text-muted)',
 };
-
-function formatBytes(bytes: number): string {
-  if (bytes <= 0) return '0 B';
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ['KiB', 'MiB', 'GiB', 'TiB'];
-  let value = bytes / 1024;
-  let idx = 0;
-  while (value >= 1024 && idx < units.length - 1) {
-    value /= 1024;
-    idx += 1;
-  }
-  return `${value.toFixed(value >= 100 ? 0 : 2)} ${units[idx]}`;
-}
-
-function formatDate(timestamp: number | null, locale?: string): string {
-  if (!timestamp) return '-';
-  return new Date(timestamp * 1000).toLocaleDateString(locale || undefined, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
-}
 
 /** Build the path for a missing note in the source note's folder. */
 function missingNotePath(source: string, target: string): string | null {
@@ -63,17 +49,12 @@ function missingNotePath(source: string, target: string): string | null {
 }
 
 export function MaintenanceTab({
-  noteCount,
-  authUser,
-  reindexing,
   readOnly,
   onReindex,
-  onOpenBackup,
   onOpenNote,
 }: MaintenanceTabProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [info, setInfo] = useState<VaultMaintenanceInfo | null>(null);
-  const [infoError, setInfoError] = useState<string | null>(null);
 
   const [spaceReport, setSpaceReport] = useState<SpaceUsageReport | null>(null);
   const [analyzeBusy, setAnalyzeBusy] = useState(false);
@@ -101,11 +82,12 @@ export function MaintenanceTab({
   const [actionError, setActionError] = useState<string | null>(null);
 
   const loadInfo = () => {
-    setInfoError(null);
     api
       .vaultMaintenanceInfo()
       .then((res) => setInfo(res))
-      .catch(() => setInfoError(t('settings.maintenance.loadError')));
+      .catch(() => {
+        // optional metadata used for cleanup trash count
+      });
   };
 
   useEffect(() => {
@@ -116,12 +98,12 @@ export function MaintenanceTab({
         if (active) setInfo(res);
       })
       .catch(() => {
-        if (active) setInfoError(t('settings.maintenance.loadError'));
+        // optional metadata used for cleanup trash count
       });
     return () => {
       active = false;
     };
-  }, [t]);
+  }, []);
 
   const handleAnalyze = async () => {
     setAnalyzeBusy(true);
@@ -362,160 +344,26 @@ export function MaintenanceTab({
   };
 
   return (
-    <div className="space-y-5">
-      {/* VAULT INFO */}
-      <section className="space-y-2">
-        <div
-          className="text-[11px] font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {t('settings.maintenance.infoTitle')}
-        </div>
+    <div className="space-y-4">
+      {actionError && <SettingsNotice variant="error">{actionError}</SettingsNotice>}
 
-        <div
-          className="overflow-hidden rounded-lg border"
-          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-        >
-          {infoError ? (
-            <div className="px-3.5 py-3 text-[11px]" style={{ color: 'var(--danger)' }}>
-              {infoError}
-            </div>
-          ) : (
-            <div className="divide-y divide-[var(--border-subtle)]" style={{ borderColor: 'var(--border-subtle)' }}>
-              <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
-                <span style={{ color: 'var(--text-secondary)' }}>
-                  {t('settings.maintenance.location')}
-                </span>
-                <span
-                  className="min-w-0 truncate font-mono text-[11px]"
-                  style={{ color: 'var(--text-primary)' }}
-                  title={info?.location}
-                >
-                  {info ? info.location : t('common.loading')}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
-                <span style={{ color: 'var(--text-secondary)' }}>
-                  {t('settings.maintenance.content')}
-                </span>
-                <span style={{ color: 'var(--text-primary)' }}>
-                  {info
-                    ? t('settings.maintenance.contentSummary', {
-                        notes: info.note_count,
-                        attachments: info.attachment_count,
-                      })
-                    : t('common.loading')}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
-                <span style={{ color: 'var(--text-secondary)' }}>
-                  {t('settings.maintenance.oldestFile')}
-                </span>
-                <span style={{ color: 'var(--text-primary)' }}>
-                  {info ? formatDate(info.created_at, i18n.language) : t('common.loading')}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
-                <span style={{ color: 'var(--text-secondary)' }}>
-                  {t('settings.maintenance.size')}
-                </span>
-                <span className="text-right" style={{ color: 'var(--text-primary)' }}>
-                  {info ? (
-                    <>
-                      <span>{formatBytes(info.total_bytes)}</span>
-                      {info.trash_bytes > 0 && (
-                        <span className="ml-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                          ({t('settings.maintenance.trashSizeHint', { size: formatBytes(info.trash_bytes) })})
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    t('common.loading')
-                  )}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
-                <span style={{ color: 'var(--text-secondary)' }}>
-                  {t('settings.maintenance.backup')}
-                </span>
-                <button
-                  type="button"
-                  onClick={onOpenBackup}
-                  className="text-xs font-medium underline-offset-2 hover:underline"
-                  style={{ color: 'var(--accent)' }}
-                >
-                  {t('settings.maintenance.backupLink')}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div
-          className="flex items-center justify-between rounded-lg border p-3.5"
-          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-        >
-          <div>
-            <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-              {t('settings.vault.vaultIndex')}
-            </div>
-            <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {t('settings.vault.notesIndexed', { count: noteCount })}
-              {authUser ? ` · ${t('settings.vault.signedInAs', { username: authUser })}` : ''}
-              {readOnly ? ` · ${t('settings.vault.readOnlyTag')}` : ''}
-            </div>
-          </div>
-          <Button onClick={onReindex}>
-            <RefreshCw size={12} className={reindexing ? 'animate-spin' : ''} />
-            {t('settings.vault.reindex')}
+      <SettingsSection
+        title={t('settings.maintenance.analyzeTitle')}
+        description={t('settings.maintenance.analyzeDesc')}
+        Icon={HardDrive}
+        action={
+          <Button
+            className="shrink-0"
+            disabled={analyzeBusy}
+            onClick={() => void handleAnalyze()}
+          >
+            {analyzeBusy && <RefreshCw size={12} className="animate-spin" />}
+            {analyzeBusy
+              ? t('settings.maintenance.analyzing')
+              : t('settings.maintenance.analyzeButton')}
           </Button>
-        </div>
-      </section>
-
-      {actionError && (
-        <div
-          className="flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px]"
-          style={{
-            borderColor: 'var(--danger)',
-            background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
-            color: 'var(--danger)',
-          }}
-        >
-          <AlertTriangle size={13} className="shrink-0" />
-          <span>{actionError}</span>
-        </div>
-      )}
-
-      {/* SPACE & CLEANUP */}
-      <div className="space-y-2.5">
-        <div
-          className="space-y-3 rounded-lg border p-3.5"
-          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                {t('settings.maintenance.analyzeTitle')}
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {t('settings.maintenance.analyzeDesc')}
-              </div>
-            </div>
-            <Button
-              className="shrink-0"
-              disabled={analyzeBusy}
-              onClick={() => void handleAnalyze()}
-            >
-              {analyzeBusy && <RefreshCw size={12} className="animate-spin" />}
-              {analyzeBusy
-                ? t('settings.maintenance.analyzing')
-                : t('settings.maintenance.analyzeButton')}
-            </Button>
-          </div>
+        }
+      >
 
           {spaceReport && (
             <div
@@ -634,37 +482,26 @@ export function MaintenanceTab({
               )}
             </div>
           )}
-        </div>
+      </SettingsSection>
 
-        <div
-          className="space-y-3 rounded-lg border p-3.5"
-          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                {t('settings.maintenance.cleanupTitle')}
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {t('settings.maintenance.cleanupDesc')}
-              </div>
-              {cleanupNotice && (
-                <div className="mt-1 text-[11px]" style={{ color: 'var(--accent)' }}>
-                  {cleanupNotice}
-                </div>
-              )}
-            </div>
-            <Button
-              className="shrink-0"
-              disabled={readOnly || cleanupBusy}
-              onClick={() => {
-                setCleanupNotice(null);
-                setCleanupOpen((prev) => !prev);
-              }}
-            >
-              {t('settings.maintenance.cleanupButton')}
-            </Button>
-          </div>
+      <SettingsSection
+        title={t('settings.maintenance.cleanupTitle')}
+        description={t('settings.maintenance.cleanupDesc')}
+        Icon={Trash2}
+        action={
+          <Button
+            className="shrink-0"
+            disabled={readOnly || cleanupBusy}
+            onClick={() => {
+              setCleanupNotice(null);
+              setCleanupOpen((prev) => !prev);
+            }}
+          >
+            {t('settings.maintenance.cleanupButton')}
+          </Button>
+        }
+      >
+        {cleanupNotice && <SettingsNotice variant="success">{cleanupNotice}</SettingsNotice>}
 
           {cleanupOpen && !readOnly && (
             <div
@@ -723,55 +560,38 @@ export function MaintenanceTab({
               </div>
             </div>
           )}
-        </div>
-      </div>
+      </SettingsSection>
 
-      {/* MAINTENANCE */}
-      <section className="space-y-2.5">
-        <div
-          className="text-[11px] font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {t('settings.maintenance.sectionTitle')}
-        </div>
-
-        <div
-          className="space-y-3 rounded-lg border p-3.5"
-          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                {t('settings.maintenance.consistencyTitle')}
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {t('settings.maintenance.consistencyDesc')}
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {consistency && hasAutoFixableIssues && !readOnly && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={fixBusy}
-                  onClick={() => void handleFixConsistency()}
-                >
-                  {fixBusy
-                    ? t('settings.maintenance.fixing')
-                    : t('settings.maintenance.fixButton')}
-                </Button>
-              )}
+      <SettingsSection
+        title={t('settings.maintenance.consistencyTitle')}
+        description={t('settings.maintenance.consistencyDesc')}
+        Icon={SearchCheck}
+        action={
+          <>
+            {consistency && hasAutoFixableIssues && !readOnly && (
               <Button
-                disabled={consistencyBusy}
-                onClick={() => void handleScanConsistency()}
+                size="sm"
+                variant="primary"
+                disabled={fixBusy}
+                onClick={() => void handleFixConsistency()}
               >
-                {consistencyBusy && <RefreshCw size={12} className="animate-spin" />}
-                {consistencyBusy
-                  ? t('settings.maintenance.scanning')
-                  : t('settings.maintenance.scanButton')}
+                {fixBusy
+                  ? t('settings.maintenance.fixing')
+                  : t('settings.maintenance.fixButton')}
               </Button>
-            </div>
-          </div>
+            )}
+            <Button
+              disabled={consistencyBusy}
+              onClick={() => void handleScanConsistency()}
+            >
+              {consistencyBusy && <RefreshCw size={12} className="animate-spin" />}
+              {consistencyBusy
+                ? t('settings.maintenance.scanning')
+                : t('settings.maintenance.scanButton')}
+            </Button>
+          </>
+        }
+      >
 
           {consistency && (
             <div
@@ -1109,32 +929,25 @@ export function MaintenanceTab({
               )}
             </div>
           )}
-        </div>
+      </SettingsSection>
 
-        <div
-          className="space-y-3 rounded-lg border p-3.5"
-          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                {t('settings.maintenance.integrityTitle')}
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {t('settings.maintenance.integrityDesc')}
-              </div>
-            </div>
-            <Button
-              className="shrink-0"
-              disabled={integrityBusy}
-              onClick={() => void handleCheckIntegrity()}
-            >
-              {integrityBusy && <RefreshCw size={12} className="animate-spin" />}
-              {integrityBusy
-                ? t('settings.maintenance.checking')
-                : t('settings.maintenance.integrityButton')}
-            </Button>
-          </div>
+      <SettingsSection
+        title={t('settings.maintenance.integrityTitle')}
+        description={t('settings.maintenance.integrityDesc')}
+        Icon={ShieldCheck}
+        action={
+          <Button
+            className="shrink-0"
+            disabled={integrityBusy}
+            onClick={() => void handleCheckIntegrity()}
+          >
+            {integrityBusy && <RefreshCw size={12} className="animate-spin" />}
+            {integrityBusy
+              ? t('settings.maintenance.checking')
+              : t('settings.maintenance.integrityButton')}
+          </Button>
+        }
+      >
 
           {integrity && (
             <div
@@ -1178,8 +991,7 @@ export function MaintenanceTab({
               )}
             </div>
           )}
-        </div>
-      </section>
+      </SettingsSection>
     </div>
   );
 }
