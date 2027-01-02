@@ -33,6 +33,7 @@ from app.indexer import (
 )
 from app.routers.auth import router as auth_router
 from app.routers.bulk_tools import router as bulk_tools_router
+from app.routers.canvas import router as canvas_router
 from app.routers.maintenance import router as maintenance_router
 from app.routers.trash import move_to_trash, router as trash_router
 from app.routers.vault_import import router as vault_import_router
@@ -660,7 +661,7 @@ async def lifespan(_app: FastAPI):
                 pass
 
 
-app = FastAPI(title="Rhyolite", version="0.5.0", lifespan=lifespan)
+app = FastAPI(title="Rhyolite", version="0.6.0", lifespan=lifespan)
 
 CORS_ORIGINS_RAW = os.environ.get("CORS_ORIGINS", "").strip()
 if CORS_ORIGINS_RAW:
@@ -795,6 +796,7 @@ def _ensure_md_path(rel_path: str) -> str:
 app.include_router(auth_router)
 app.include_router(maintenance_router)
 app.include_router(bulk_tools_router)
+app.include_router(canvas_router)
 app.include_router(trash_router)
 app.include_router(vault_import_router)
 app.include_router(vaults_router)

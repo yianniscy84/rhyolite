@@ -24,6 +24,9 @@ import { AppModal, type ModalState } from './components/AppModal';
 const CalendarView = lazy(() =>
   import('./components/CalendarView').then((m) => ({ default: m.CalendarView })),
 );
+const CanvasView = lazy(() =>
+  import('./components/CanvasView').then((m) => ({ default: m.CanvasView })),
+);
 import { FileTree } from './components/FileTree';
 const GraphView = lazy(() =>
   import('./components/GraphView').then((m) => ({ default: m.GraphView })),
@@ -124,6 +127,9 @@ import { OpenTabsBar } from './components/OpenTabsBar';
 import { StatusBar } from './components/StatusBar';
 import { TabContextMenu } from './components/TabContextMenu';
 import { UserMenuFooter } from './components/UserMenuFooter';
+import { PdfTabView } from './components/PdfTabView';
+import { isCanvasPath } from './utils/canvas';
+import { isPdfPath } from './utils/specialTabs';
 
 export default function App() {
   const { t } = useTranslation();
@@ -133,7 +139,13 @@ export default function App() {
   );
   const [viewMode, setViewMode] = useState<ViewMode>(() => loadCachedSettings().defaultViewMode);
   const [showGraph, setShowGraph] = useState(false);
+  const [graphScopeRequest, setGraphScopeRequest] = useState<{
+    scope: 'global' | 'local';
+    key: number;
+  }>({ scope: 'global', key: 0 });
   const [showCalendar, setShowCalendar] = useState(false);
+  const [activeCanvasPath, setActiveCanvasPath] = useState<string | null>(null);
+  const [activePdfPath, setActivePdfPath] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null);
   const [lightboxDiagram, setLightboxDiagram] = useState<DiagramLightboxData | null>(null);
   const [leftOpen, setLeftOpen] = useState(() => window.innerWidth > 900);
@@ -607,6 +619,8 @@ export default function App() {
         setLastSavedAt(detail.mtime ? detail.mtime * 1000 : null);
         setShowGraph(false);
         setShowCalendar(false);
+        setActiveCanvasPath(null);
+        setActivePdfPath(null);
         setSettingsOpen(false);
         setEditingTitle(false);
         setOpenTabs((prev) => (prev.includes(detail.path) ? prev : [...prev.slice(-7), detail.path]));
@@ -890,23 +904,48 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, authenticated]);
 
-  // Keep URL ?view=calendar|graph in sync when switching between Note, Calendar, and Graph
+  // Keep URL ?view=calendar|graph, ?canvas=..., and ?pdf=... in sync
   const isPopStateRef = useRef(false);
   useEffect(() => {
     if (!authenticated) return;
     const params = new URLSearchParams(window.location.search);
-    const desired = showGraph ? 'graph' : showCalendar ? 'calendar' : null;
-    const current = params.get('view');
-    if (current === desired) {
+    const desiredView = showGraph ? 'graph' : showCalendar ? 'calendar' : null;
+    const desiredCanvas = !desiredView ? activeCanvasPath : null;
+    const desiredPdf = !desiredView && !desiredCanvas ? activePdfPath : null;
+
+    const currentView = params.get('view');
+    const currentCanvas = params.get('canvas');
+    const currentPdf = params.get('pdf');
+    if (
+      currentView === desiredView &&
+      currentCanvas === desiredCanvas &&
+      currentPdf === desiredPdf
+    ) {
       isPopStateRef.current = false;
       return;
     }
-    if (desired) {
+
+    if (desiredView) {
       params.delete('note');
-      params.set('view', desired);
+      params.delete('canvas');
+      params.delete('pdf');
+      params.set('view', desiredView);
+    } else if (desiredCanvas) {
+      params.delete('view');
+      params.delete('note');
+      params.delete('pdf');
+      params.set('canvas', desiredCanvas);
+    } else if (desiredPdf) {
+      params.delete('view');
+      params.delete('note');
+      params.delete('canvas');
+      params.set('pdf', desiredPdf);
     } else {
       params.delete('view');
+      params.delete('canvas');
+      params.delete('pdf');
     }
+
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     if (isPopStateRef.current) {
@@ -914,7 +953,7 @@ export default function App() {
       return;
     }
     window.history.replaceState(null, '', nextUrl);
-  }, [authenticated, showCalendar, showGraph]);
+  }, [activeCanvasPath, activePdfPath, authenticated, showCalendar, showGraph]);
 
   // Browser Back/Forward support
   useEffect(() => {
@@ -922,17 +961,35 @@ export default function App() {
     const onPopState = () => {
       const params = new URLSearchParams(window.location.search);
       const viewParam = params.get('view');
+      const canvasParam = params.get('canvas');
+      const pdfParam = params.get('pdf');
       const noteParam = params.get('note');
       isPopStateRef.current = true;
       if (viewParam === 'graph') {
+        setActiveCanvasPath(null);
+        setActivePdfPath(null);
         setShowGraph(true);
         setShowCalendar(false);
       } else if (viewParam === 'calendar') {
+        setActiveCanvasPath(null);
+        setActivePdfPath(null);
         setShowCalendar(true);
         setShowGraph(false);
+      } else if (canvasParam) {
+        setShowGraph(false);
+        setShowCalendar(false);
+        setActivePdfPath(null);
+        setActiveCanvasPath(canvasParam);
+      } else if (pdfParam) {
+        setShowGraph(false);
+        setShowCalendar(false);
+        setActiveCanvasPath(null);
+        setActivePdfPath(pdfParam);
       } else {
         setShowGraph(false);
         setShowCalendar(false);
+        setActiveCanvasPath(null);
+        setActivePdfPath(null);
         if (noteParam && noteParam !== latestPathRef.current) {
           void openNote(noteParam, false);
         }
@@ -2147,31 +2204,96 @@ export default function App() {
     window.history.pushState(null, '', nextUrl);
   }, []);
 
-  const openGraphTab = useCallback(() => {
-    setOpenTabs((prev) => (prev.includes(GRAPH_TAB_ID) ? prev : [...prev, GRAPH_TAB_ID]));
-    setShowCalendar(false);
-    setShowGraph(true);
-    syncViewUrl('graph');
-  }, [syncViewUrl]);
+  const openGraphTab = useCallback(
+    (scope: 'global' | 'local' = 'global') => {
+      setGraphScopeRequest((prev) => ({ scope, key: prev.key + 1 }));
+      setOpenTabs((prev) => (prev.includes(GRAPH_TAB_ID) ? prev : [...prev, GRAPH_TAB_ID]));
+      setShowCalendar(false);
+      setActiveCanvasPath(null);
+      setActivePdfPath(null);
+      setShowGraph(true);
+      syncViewUrl('graph');
+    },
+    [syncViewUrl],
+  );
 
   const openCalendarTab = useCallback(() => {
     setOpenTabs((prev) => (prev.includes(CALENDAR_TAB_ID) ? prev : [...prev, CALENDAR_TAB_ID]));
     setShowGraph(false);
+    setActiveCanvasPath(null);
+    setActivePdfPath(null);
     setShowCalendar(true);
     syncViewUrl('calendar');
   }, [syncViewUrl]);
 
+  const openCanvasTab = useCallback((canvasPath: string) => {
+    setOpenTabs((prev) => (prev.includes(canvasPath) ? prev : [...prev, canvasPath]));
+    setShowGraph(false);
+    setShowCalendar(false);
+    setActivePdfPath(null);
+    setActiveCanvasPath(canvasPath);
+  }, []);
+
+  const openPdfTab = useCallback((pdfPath: string) => {
+    setOpenTabs((prev) => (prev.includes(pdfPath) ? prev : [...prev, pdfPath]));
+    setShowGraph(false);
+    setShowCalendar(false);
+    setActiveCanvasPath(null);
+    setActivePdfPath(pdfPath);
+  }, []);
+
+  const handleCreateCanvas = useCallback(
+    (folder?: string) => {
+      if (readOnly) return;
+      setModal({
+        kind: 'prompt',
+        title: t('canvasView.newCanvasTitle'),
+        description: folder
+          ? t('modals.insideFolder', { folder })
+          : t('modals.atVaultRoot'),
+        placeholder: t('canvasView.newCanvasPlaceholder'),
+        confirmLabel: t('modals.create'),
+        onConfirm: (rawName: string) => {
+          const clean = rawName.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+          if (!clean) return;
+          const withExt = clean.toLowerCase().endsWith('.canvas') ? clean : `${clean}.canvas`;
+          const targetPath = folder ? `${folder}/${withExt}` : withExt;
+          void api
+            .createCanvas(targetPath)
+            .then(async (res) => {
+              await refreshVault(true);
+              openCanvasTab(res.path);
+            })
+            .catch((err) => {
+              setStatusError(
+                err instanceof Error ? err.message : t('canvasView.createError'),
+              );
+            });
+        },
+      });
+    },
+    [openCanvasTab, readOnly, refreshVault, t],
+  );
+
   const activateTab = useCallback(
     (tabPath: string) => {
       if (isGraphTab(tabPath)) {
+        setActiveCanvasPath(null);
         openGraphTab();
       } else if (isCalendarTab(tabPath)) {
+        setActiveCanvasPath(null);
         openCalendarTab();
+      } else if (isCanvasPath(tabPath)) {
+        openCanvasTab(tabPath);
+      } else if (isPdfPath(tabPath)) {
+        openPdfTab(tabPath);
       } else {
+        setActiveCanvasPath(null);
+        setActivePdfPath(null);
         void openNote(tabPath);
       }
     },
-    [openCalendarTab, openGraphTab, openNote],
+    [openCalendarTab, openCanvasTab, openGraphTab, openNote, openPdfTab],
   );
 
   const handleCloseTab = useCallback(
@@ -2675,12 +2797,24 @@ export default function App() {
 
                 <FileTree
                   nodes={visibleTree}
-                  activePath={activeNote?.path ?? null}
+                  activePath={
+                    showGraph || showCalendar
+                      ? null
+                      : activeCanvasPath ?? activePdfPath ?? activeNote?.path ?? null
+                  }
                   readOnly={readOnly}
                   expandSignal={expandSignal}
                   revealFolder={revealFolder}
                   onSelectNote={(p) => void openNote(p)}
                   onOpenAttachment={(node) => {
+                    if (isCanvasPath(node.path)) {
+                      openCanvasTab(node.path);
+                      return;
+                    }
+                    if (isPdfPath(node.path)) {
+                      openPdfTab(node.path);
+                      return;
+                    }
                     const url = `/api/attachment?path=${encodeURIComponent(node.path)}`;
                     if (node.is_image) {
                       setLightboxImage({ src: url, alt: node.path });
@@ -2689,6 +2823,7 @@ export default function App() {
                     }
                   }}
                   onCreateNote={(folder) => void handleCreateNote(folder)}
+                  onCreateCanvas={(folder) => handleCreateCanvas(folder)}
                   onCreateFolder={(parent) => void handleCreateFolder(parent)}
                   folderNotes={{
                     enabled: settings.folderNotesEnabled,
@@ -2863,6 +2998,12 @@ export default function App() {
                 <span className="font-medium">{t('header.graphView')}</span>
               ) : showCalendar ? (
                 <span className="font-medium">{t('header.calendar')}</span>
+              ) : activeCanvasPath ? (
+                <span className="font-medium">
+                  {activeCanvasPath.split('/').pop()?.replace(/\.canvas$/i, '') ?? activeCanvasPath}
+                </span>
+              ) : activePdfPath ? (
+                <span className="font-medium">{activePdfPath.split('/').pop() ?? activePdfPath}</span>
               ) : activeNote ? (
                 <>
                   {activeNote.folder && (
@@ -3101,7 +3242,7 @@ export default function App() {
               </div>
             )}
 
-            {!rightOpen && (
+            {!showGraph && !showCalendar && !activeCanvasPath && !activePdfPath && !rightOpen && (
               <IconToggle
                 pressed={rightOpen}
                 onPressedChange={setRightOpen}
@@ -3218,6 +3359,8 @@ export default function App() {
         <OpenTabsBar
           openTabs={openTabs}
           activeNotePath={activeNote?.path ?? null}
+          activeCanvasPath={activeCanvasPath}
+          activePdfPath={activePdfPath}
           showGraph={showGraph}
           showCalendar={showCalendar}
           saveState={saveState}
@@ -3241,6 +3384,8 @@ export default function App() {
                 key={activeVault}
                 activePath={activeNote?.path ?? null}
                 dailyFolder={settings.dailyFolder}
+                initialScope={graphScopeRequest.scope}
+                scopeRequestKey={graphScopeRequest.key}
                 onSelectNote={(p, inBackground) => {
                   if (inBackground) {
                     setOpenTabs((prev) => (prev.includes(p) ? prev : [...prev, p]));
@@ -3251,6 +3396,29 @@ export default function App() {
                 theme={resolvedTheme}
               />
             </Suspense>
+          ) : activeCanvasPath ? (
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {t('canvasView.loading')}
+                </div>
+              }
+            >
+              <CanvasView
+                key={`${activeVault}:${activeCanvasPath}`}
+                path={activeCanvasPath}
+                notes={notes}
+                theme={resolvedTheme}
+                readOnly={readOnly}
+                onOpenNote={(p) => {
+                  setActiveCanvasPath(null);
+                  void openNote(p);
+                }}
+                onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
+              />
+            </Suspense>
+          ) : activePdfPath ? (
+            <PdfTabView path={activePdfPath} />
           ) : showCalendar ? (
             <Suspense
               fallback={
@@ -3381,7 +3549,7 @@ export default function App() {
         </div>
 
         {/* Quiet status bar */}
-        {settings.showStatusBar && !settingsOpen && !showGraph && !showCalendar && activeNote && (
+        {settings.showStatusBar && !settingsOpen && !showGraph && !showCalendar && !activeCanvasPath && !activePdfPath && activeNote && (
           <StatusBar
             words={wordStats.words}
             chars={wordStats.chars}
@@ -3394,7 +3562,7 @@ export default function App() {
       </main>
 
       {/* Right Inspector */}
-      {rightOpen && (
+      {!showGraph && !showCalendar && !activeCanvasPath && !activePdfPath && rightOpen && (
         <aside
           className="group/inspector relative hidden h-full shrink-0 flex-col border-l xl:flex"
           style={{
@@ -3453,7 +3621,7 @@ export default function App() {
             refreshKey={activeNote?.mtime ?? 0}
             theme={resolvedTheme}
             onSelectNote={(p) => void openNote(p)}
-            onOpenFullGraph={openGraphTab}
+            onOpenFullGraph={() => openGraphTab('local')}
           />
         </aside>
       )}

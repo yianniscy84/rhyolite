@@ -136,7 +136,7 @@ function parseYamlLines(lines: string[]): Record<string, unknown> {
 
 export function parseFrontmatter(content: string): ParsedFrontmatter {
   const match = FRONTMATTER_RE.exec(content);
-  if (!match) {
+  if (!match || match.index !== 0) {
     return { raw: null, body: content, data: {} };
   }
   return {
@@ -219,7 +219,7 @@ export function setFrontmatterProperty(
   value: unknown,
 ): string {
   const match = FRONTMATTER_RE.exec(content);
-  if (!match) {
+  if (!match || match.index !== 0) {
     if (value === undefined) return content;
     const lines = serializeFrontmatterProperty(key, value);
     if (lines.length === 0) return content;

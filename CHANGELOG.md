@@ -2,6 +2,22 @@
 
 All notable updates and improvements to Rhyolite are listed here.
 
+## [0.6.0] - 2027-01-02
+
+### New Features
+- **JSON Canvas (`.canvas`) Creator, Viewer & Editor:** Create, view, and edit Obsidian-compatible `.canvas` boards right inside Rhyolite. Supports text cards, Markdown note preview cards (with YAML properties collapsed by default), image cards, links, groups, color presets, directional arrows, drag-to-connect ports, resizing, Undo/Redo, and automatic fit-to-view on open.
+- **Right-Click Canvas Context Menu:** Right-click anywhere on a canvas to add a card, note, link, or group directly at the cursor position (replacing the bottom creation dock).
+- **Matching Canvas & Graph Control Rails:** Both Canvas and Graph now share the same Obsidian-style vertical top-right control rail (settings gear opening a floating `w-64` drawer, plus zoom in, reset zoom, fit to view, and zoom out). Canvas drawer adds **Snap to grid**, **Snap to objects**, **Read-only** lock, and live counts (**Cards**, **Connections**, **Zoom**).
+- **Inline PDF Tabs:** Clicking a `.pdf` file in the File Tree now opens it inline in its own tab with **Open** and **Download** controls.
+- **Settings Folder Picker Modal:** Added a searchable **Browse** modal to all 5 folder inputs in Settings (**Daily**, **Templates**, **Attachments**, **Quick capture target**, and **Ignored folders**).
+
+### Improvements & Fixes
+- **Auto-hide Inspector on Non-Note Views:** The right Inspector (and its header toggle) now hides automatically on Canvas, Calendar, Graph, and PDF tabs and restores cleanly when switching back to a Markdown note.
+- **Local Graph Expand Scope:** Clicking the expand button in the Inspector's **Local Graph** panel now opens Graph View directly in **Local** scope.
+- **Active Tree Highlight:** Clicking a `.canvas` or `.pdf` file now highlights that file in the File Tree (and Graph/Calendar clear the stale note highlight).
+- **Canvas Note Scrolling & Frontmatter:** Scrolling inside a canvas note card no longer zooms the canvas simultaneously (use `Ctrl` + scroll to zoom). Fixed `parseFrontmatter` to only match YAML frontmatter at the very start of a document so mid-body `---` blocks are never rendered as duplicate Properties panels.
+- **URL Sync:** Opening a `.canvas` or `.pdf` tab now updates the browser URL (`?canvas=...`, `?pdf=...`).
+
 ## [0.5.0] - 2027-01-02
 
 ### New Features

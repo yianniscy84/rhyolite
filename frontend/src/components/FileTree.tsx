@@ -14,6 +14,7 @@ import {
   FolderOpen,
   FolderPlus,
   Image as ImageIcon,
+  LayoutDashboard,
   Copy,
   CopyPlus,
   ExternalLink,
@@ -37,6 +38,7 @@ interface FileTreeProps {
   onSelectNote: (path: string) => void;
   onOpenAttachment?: (node: TreeNode) => void;
   onCreateNote: (folder?: string) => void;
+  onCreateCanvas?: (folder?: string) => void;
   onCreateFolder: (parent?: string) => void;
   templates?: TemplateItem[];
   onCreateFromTemplate?: (template: TemplateItem, folder?: string) => void;
@@ -69,6 +71,7 @@ export function FileTree({
   onSelectNote,
   onOpenAttachment,
   onCreateNote,
+  onCreateCanvas,
   onCreateFolder,
   templates = [],
   onCreateFromTemplate,
@@ -279,6 +282,14 @@ export function FileTree({
         icon: <FilePlus size={13} />,
         onSelect: () => onCreateNote(),
       });
+      if (onCreateCanvas) {
+        items.push({
+          key: 'newCanvas',
+          label: t('fileTree.menu.newCanvas'),
+          icon: <LayoutDashboard size={13} />,
+          onSelect: () => onCreateCanvas(),
+        });
+      }
       items.push({
         key: 'newFolder',
         label: t('app.newFolder'),
@@ -390,6 +401,17 @@ export function FileTree({
             onCreateNote(node.path);
           },
         });
+        if (onCreateCanvas) {
+          items.push({
+            key: 'newCanvas',
+            label: t('fileTree.menu.newCanvas'),
+            icon: <LayoutDashboard size={13} />,
+            onSelect: () => {
+              setExpanded((prev) => ({ ...prev, [node.path]: true }));
+              onCreateCanvas(node.path);
+            },
+          });
+        }
         items.push({
           key: 'newFolder',
           label: t('fileTree.menu.newSubfolder'),
@@ -656,7 +678,11 @@ export function FileTree({
               }
             }}
           >
-            {isImg ? (
+            {node.path.toLowerCase().endsWith('.canvas') ? (
+              <LayoutDashboard size={14} className="shrink-0 opacity-85" />
+            ) : node.path.toLowerCase().endsWith('.pdf') ? (
+              <FileText size={14} className="shrink-0 opacity-85" />
+            ) : isImg ? (
               <ImageIcon size={14} className="shrink-0 opacity-80" />
             ) : (
               <Paperclip size={13} className="shrink-0 opacity-75" />
