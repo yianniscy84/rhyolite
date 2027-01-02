@@ -21,7 +21,6 @@ import {
   Pin,
   PinOff,
   RefreshCw,
-  RotateCcw,
   Search,
   Settings,
   Sun,
@@ -58,7 +57,6 @@ import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { TagRenameModal } from './components/TagRenameModal';
 import { GlobalReplaceModal } from './components/GlobalReplaceModal';
 import { OpenFolderModal } from './components/OpenFolderModal';
-import { TreeContextMenu, type ContextMenuItem } from './components/TreeContextMenu';
 import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
 import { formatClockTime } from './utils/time';
@@ -123,51 +121,18 @@ import {
   type RhyoliteSettings,
 } from './utils/settings';
 import { applyCustomThemeVars } from './utils/themeColors';
-
-type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
-
-const LS_LEFT_WIDTH = 'rhyolite_left_width';
-const LS_RIGHT_WIDTH = 'rhyolite_right_width';
-const LS_PINNED_NOTES = 'rhyolite_pinned_notes';
-
-/** Drop paths already covered by a selected ancestor folder. */
-function normalizeSources(paths: string[]): string[] {
-  const set = new Set(paths);
-  return paths.filter((p) => {
-    let cur = p;
-    while (cur.includes('/')) {
-      cur = cur.slice(0, cur.lastIndexOf('/'));
-      if (set.has(cur)) return false;
-    }
-    return true;
-  });
-}
-
-function loadStoredList(key: string): string[] {
-  try {
-    const raw = localStorage.getItem(key);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function loadStoredWidth(key: string, fallback: number, min: number, max: number): number {
-  try {
-    const n = Number(localStorage.getItem(key));
-    if (Number.isFinite(n) && n >= min && n <= max) return Math.round(n);
-  } catch {
-    // ignore
-  }
-  return fallback;
-}
-
-const LS_LAST_NOTE = 'rhyolite_last_note';
-
-function lastNoteKey(vaultName: string): string {
-  return vaultName ? `${LS_LAST_NOTE}:${vaultName}` : LS_LAST_NOTE;
-}
+import {
+  LS_LEFT_WIDTH,
+  LS_PINNED_NOTES,
+  LS_RIGHT_WIDTH,
+  lastNoteKey,
+  loadStoredList,
+  loadStoredWidth,
+  normalizeSources,
+  type SaveState,
+} from './utils/appStorage';
+import { ImportProgressToast } from './components/ImportProgressToast';
+import { TabContextMenu } from './components/TabContextMenu';
 
 export default function App() {
   const { t } = useTranslation();
@@ -3816,137 +3781,31 @@ export default function App() {
       )}
 
       {importRows && (
-        <div
-          role="status"
-          data-testid="import-progress"
-          className="fixed bottom-4 right-4 z-50 w-72 rounded-xl border p-2.5 text-xs shadow-xl"
-          style={{
-            background: 'var(--bg-sidebar)',
-            borderColor: 'var(--border)',
-            boxShadow: 'var(--shadow-modal)',
-          }}
-        >
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {t('externalImport.title')}
-            </span>
-            <button
-              type="button"
-              aria-label={t('externalImport.dismiss')}
-              onClick={() => setImportRows(null)}
-              className="rounded p-0.5 transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <X size={12} />
-            </button>
-          </div>
-          <div className="space-y-1">
-            {importRows.map((row) => (
-              <div key={row.id} className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate" style={{ color: 'var(--text-secondary)' }}>
-                  {row.name}
-                </span>
-                <span
-                  className="shrink-0 text-[11px]"
-                  style={{
-                    color:
-                      row.status === 'done'
-                        ? 'var(--accent)'
-                        : row.status === 'uploading'
-                          ? 'var(--text-muted)'
-                          : 'var(--warning)',
-                  }}
-                >
-                  {t(`externalImport.${row.status === 'error' ? 'failed' : row.status}`)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ImportProgressToast rows={importRows} onDismiss={() => setImportRows(null)} />
       )}
 
       <ShortcutHelpModal open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} />
-      {tabMenu && (() => {
-        const idx = openTabs.indexOf(tabMenu.path);
-        const isPinned = pinnedNotes.includes(tabMenu.path);
-        const title = tabMenu.path.split('/').pop()?.replace(/\.md$/i, '') ?? tabMenu.path;
-        const folder = tabMenu.path.includes('/')
-          ? tabMenu.path.slice(0, tabMenu.path.lastIndexOf('/'))
-          : '';
-        const items: ContextMenuItem[] = [
-          {
-            key: 'close',
-            label: t('tabMenu.close'),
-            icon: <X size={13} />,
-            onSelect: () => handleCloseTab(tabMenu.path),
-          },
-        ];
-        if (openTabs.length > 1) {
-          items.push({
-            key: 'closeOthers',
-            label: t('tabMenu.closeOthers'),
-            onSelect: () => handleCloseOtherTabs(tabMenu.path),
-          });
-        }
-        if (idx !== -1 && idx < openTabs.length - 1) {
-          items.push({
-            key: 'closeRight',
-            label: t('tabMenu.closeRight'),
-            onSelect: () => handleCloseTabsToRight(tabMenu.path),
-          });
-        }
-        if (openTabs.length > 1) {
-          items.push({
-            key: 'closeAll',
-            label: t('tabMenu.closeAll'),
-            onSelect: () => handleCloseAllTabs(),
-          });
-        }
-        if (closedTabsRef.current.length > 0) {
-          items.push({
-            key: 'reopen',
-            label: t('tabMenu.reopen'),
-            icon: <RotateCcw size={13} />,
-            separatorBefore: true,
-            onSelect: () => handleReopenClosedTab(),
-          });
-        }
-        if (!isSpecialTab(tabMenu.path)) {
-          items.push({
-            key: 'pin',
-            label: isPinned ? t('tabMenu.unpin') : t('tabMenu.pin'),
-            icon: isPinned ? <PinOff size={13} /> : <Pin size={13} />,
-            separatorBefore: true,
-            onSelect: () => togglePinNote(tabMenu.path),
-          });
-          items.push({
-            key: 'reveal',
-            label: t('tabMenu.reveal'),
-            icon: <FolderOpen size={13} />,
-            onSelect: () => {
-              setSidebarTab('explorer');
-              setLeftOpen(true);
-              setRevealFolder((prev) => ({ path: folder, seq: (prev?.seq ?? 0) + 1 }));
-            },
-          });
-          items.push({
-            key: 'copyPath',
-            label: t('tabMenu.copyPath'),
-            icon: <Copy size={13} />,
-            onSelect: () =>
-              void copyToClipboard(tabMenu.path, 'notices.copiedPath', { path: tabMenu.path }),
-          });
-        }
-        return (
-          <TreeContextMenu
-            x={tabMenu.x}
-            y={tabMenu.y}
-            label={t('tabMenu.label', { title })}
-            items={items}
-            onClose={() => setTabMenu(null)}
-          />
-        );
-      })()}
+      {tabMenu && (
+        <TabContextMenu
+          menu={tabMenu}
+          openTabs={openTabs}
+          pinnedNotes={pinnedNotes}
+          hasClosedTabs={closedTabsRef.current.length > 0}
+          onCloseTab={handleCloseTab}
+          onCloseOthers={handleCloseOtherTabs}
+          onCloseRight={handleCloseTabsToRight}
+          onCloseAll={handleCloseAllTabs}
+          onReopenClosed={handleReopenClosedTab}
+          onTogglePin={togglePinNote}
+          onReveal={(folder) => {
+            setSidebarTab('explorer');
+            setLeftOpen(true);
+            setRevealFolder((prev) => ({ path: folder, seq: (prev?.seq ?? 0) + 1 }));
+          }}
+          onCopyPath={(path) => void copyToClipboard(path, 'notices.copiedPath', { path })}
+          onClose={() => setTabMenu(null)}
+        />
+      )}
       <TagRenameModal
         open={renameTagTarget !== null}
         initialTag={renameTagTarget ?? ''}
