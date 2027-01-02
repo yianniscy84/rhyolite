@@ -3230,7 +3230,7 @@ export default function App() {
               </div>
             )}
 
-            {!rightOpen && (
+            {!showGraph && !showCalendar && !activeCanvasPath && !activePdfPath && !rightOpen && (
               <IconToggle
                 pressed={rightOpen}
                 onPressedChange={setRightOpen}
@@ -3548,7 +3548,7 @@ export default function App() {
       </main>
 
       {/* Right Inspector */}
-      {rightOpen && (
+      {!showGraph && !showCalendar && !activeCanvasPath && !activePdfPath && rightOpen && (
         <aside
           className="group/inspector relative hidden h-full shrink-0 flex-col border-l xl:flex"
           style={{
