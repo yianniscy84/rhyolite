@@ -951,7 +951,12 @@
     "saving": "Saving...",
     "saved": "Saved",
     "saveError": "Save failed",
-    "searchNotes": "Search notes..."
+    "searchNotes": "Search notes...",
+    "options": "Canvas options",
+    "snapToGrid": "Snap to grid",
+    "snapToObjects": "Snap to objects",
+    "readOnly": "Read-only",
+    "resetZoom": "Reset zoom"
   },
   "pdfView": {
     "open": "Open",

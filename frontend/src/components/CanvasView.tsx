@@ -5,15 +5,21 @@ import {
   FileText,
   FolderOpen,
   Link2,
+  Lock,
   Maximize2,
   Minus,
   Plus,
   Redo2,
+  RotateCcw,
+  Settings,
   Square,
   StickyNote,
   Trash2,
   Undo2,
   X,
+  Grid3x3,
+  Magnet,
+  Check,
 } from 'lucide-react';
 import { api } from '../api';
 import type { NoteSummary } from '../types';
@@ -66,6 +72,17 @@ const SIDES: CanvasSide[] = ['top', 'right', 'bottom', 'left'];
 const MIN_ZOOM = 0.15;
 const MAX_ZOOM = 3;
 const HISTORY_LIMIT = 40;
+const GRID_STEP = 20;
+const SNAP_THRESHOLD = 8;
+
+function loadBoolPref(key: string, fallback: boolean): boolean {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? fallback : raw === 'true';
+  } catch {
+    return fallback;
+  }
+}
 
 export function CanvasView({
   path,
@@ -83,6 +100,15 @@ export function CanvasView({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [snapToGrid, setSnapToGrid] = useState(() =>
+    loadBoolPref('rhyolite_canvas_snap_grid', true),
+  );
+  const [snapToObjects, setSnapToObjects] = useState(() =>
+    loadBoolPref('rhyolite_canvas_snap_objects', true),
+  );
+  const [canvasLocked, setCanvasLocked] = useState(false);
+  const effectiveReadOnly = readOnly || canvasLocked;
 
   const [pan, setPan] = useState({ x: 80, y: 80 });
   const [zoom, setZoom] = useState(1);
@@ -109,6 +135,22 @@ export function CanvasView({
   useEffect(() => {
     canvasRef.current = canvas;
   }, [canvas]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('rhyolite_canvas_snap_grid', String(snapToGrid));
+    } catch {
+      // ignore storage errors
+    }
+  }, [snapToGrid]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('rhyolite_canvas_snap_objects', String(snapToObjects));
+    } catch {
+      // ignore storage errors
+    }
+  }, [snapToObjects]);
 
   const flushSave = useCallback(
     async (data: CanvasFile) => {
@@ -368,26 +410,56 @@ export function CanvasView({
       } else if (d.kind === 'move' && d.nodeId) {
         const dx = (e.clientX - d.startClientX) / zoom;
         const dy = (e.clientY - d.startClientY) / zoom;
+        let nextX = (d.origX ?? 0) + dx;
+        let nextY = (d.origY ?? 0) + dy;
+        const moving = canvasRef.current.nodes.find((n) => n.id === d.nodeId);
+        if (snapToObjects && moving) {
+          for (const other of canvasRef.current.nodes) {
+            if (other.id === d.nodeId) continue;
+            if (Math.abs(nextX - other.x) <= SNAP_THRESHOLD) nextX = other.x;
+            else if (Math.abs(nextX + moving.width - (other.x + other.width)) <= SNAP_THRESHOLD) {
+              nextX = other.x + other.width - moving.width;
+            } else if (
+              Math.abs(nextX + moving.width / 2 - (other.x + other.width / 2)) <= SNAP_THRESHOLD
+            ) {
+              nextX = other.x + other.width / 2 - moving.width / 2;
+            }
+            if (Math.abs(nextY - other.y) <= SNAP_THRESHOLD) nextY = other.y;
+            else if (Math.abs(nextY + moving.height - (other.y + other.height)) <= SNAP_THRESHOLD) {
+              nextY = other.y + other.height - moving.height;
+            } else if (
+              Math.abs(nextY + moving.height / 2 - (other.y + other.height / 2)) <= SNAP_THRESHOLD
+            ) {
+              nextY = other.y + other.height / 2 - moving.height / 2;
+            }
+          }
+        }
+        if (snapToGrid) {
+          nextX = Math.round(nextX / GRID_STEP) * GRID_STEP;
+          nextY = Math.round(nextY / GRID_STEP) * GRID_STEP;
+        }
         setCanvas((prev) => ({
           ...prev,
           nodes: prev.nodes.map((n) =>
             n.id === d.nodeId
-              ? { ...n, x: Math.round((d.origX ?? 0) + dx), y: Math.round((d.origY ?? 0) + dy) }
+              ? { ...n, x: Math.round(nextX), y: Math.round(nextY) }
               : n,
           ),
         }));
       } else if (d.kind === 'resize' && d.nodeId) {
         const dx = (e.clientX - d.startClientX) / zoom;
         const dy = (e.clientY - d.startClientY) / zoom;
+        let nextW = Math.max(120, (d.origW ?? 200) + dx);
+        let nextH = Math.max(70, (d.origH ?? 100) + dy);
+        if (snapToGrid) {
+          nextW = Math.max(120, Math.round(nextW / GRID_STEP) * GRID_STEP);
+          nextH = Math.max(70, Math.round(nextH / GRID_STEP) * GRID_STEP);
+        }
         setCanvas((prev) => ({
           ...prev,
           nodes: prev.nodes.map((n) =>
             n.id === d.nodeId
-              ? {
-                  ...n,
-                  width: Math.max(120, Math.round((d.origW ?? 200) + dx)),
-                  height: Math.max(70, Math.round((d.origH ?? 100) + dy)),
-                }
+              ? { ...n, width: Math.round(nextW), height: Math.round(nextH) }
               : n,
           ),
         }));
@@ -444,7 +516,7 @@ export function CanvasView({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
-  }, [clientToWorld, commit, scheduleSave, zoom]);
+  }, [clientToWorld, commit, scheduleSave, snapToGrid, snapToObjects, zoom]);
 
   const nodeMap = useMemo(() => new Map(canvas.nodes.map((n) => [n.id, n])), [canvas.nodes]);
   const groupNodes = useMemo(() => canvas.nodes.filter((n) => n.type === 'group'), [canvas.nodes]);
@@ -485,7 +557,7 @@ export function CanvasView({
   const gridSize = Math.max(12, 24 * zoom);
 
   const renderPorts = (node: CanvasNode) => {
-    if (readOnly) return null;
+    if (effectiveReadOnly) return null;
     return SIDES.map((side) => {
       const posClass =
         side === 'top'
@@ -523,7 +595,7 @@ export function CanvasView({
   };
 
   const renderResizeHandle = (node: CanvasNode) => {
-    if (readOnly) return null;
+    if (effectiveReadOnly) return null;
     return (
       <div
         role="presentation"
@@ -554,7 +626,7 @@ export function CanvasView({
     if (e.button !== 0 || editingNodeId === node.id) return;
     e.stopPropagation();
     setSelection({ kind: 'node', id: node.id });
-    if (readOnly) return;
+    if (effectiveReadOnly) return;
     setPast((p) => [...p.slice(-(HISTORY_LIMIT - 1)), canvasRef.current]);
     setFuture([]);
     dragRef.current = {
@@ -578,6 +650,7 @@ export function CanvasView({
         setEditingNodeId(null);
         setNotePickerOpen(false);
         setLinkPromptOpen(false);
+        setSettingsOpen(false);
         dragRef.current = {
           kind: 'pan',
           startClientX: e.clientX,
@@ -628,7 +701,7 @@ export function CanvasView({
             >
               <div
                 onDoubleClick={(e) => {
-                  if (readOnly) return;
+                  if (effectiveReadOnly) return;
                   e.stopPropagation();
                   setEditingNodeId(node.id);
                 }}
@@ -776,7 +849,7 @@ export function CanvasView({
               data-canvas-node={node.id}
               onPointerDown={(e) => startMove(e, node)}
               onDoubleClick={(e) => {
-                if (readOnly || node.type !== 'text') return;
+                if (effectiveReadOnly || node.type !== 'text') return;
                 e.stopPropagation();
                 setEditingNodeId(node.id);
               }}
@@ -914,7 +987,7 @@ export function CanvasView({
       )}
 
       {/* Contextual selection bar */}
-      {selection && !readOnly && (
+      {selection && !effectiveReadOnly && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
           className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-2.5 py-1.5 shadow-lg"
@@ -968,52 +1041,132 @@ export function CanvasView({
         </div>
       )}
 
-      {/* Bottom-left zoom & history toolbar */}
+      {/* Top-right Obsidian-style control rail */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute bottom-3 left-3 z-30 flex items-center gap-1 rounded-xl border p-1 text-[11px] shadow-md"
-        style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
+        className="absolute right-3 top-3 z-30 flex flex-col items-center gap-2"
       >
-        <button
-          type="button"
-          title={t('canvasView.zoomOut')}
-          aria-label={t('canvasView.zoomOut')}
-          onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.2))}
-          className="rounded-lg p-1.5 hover:bg-[var(--bg-hover)]"
+        <div className="relative">
+          <button
+            type="button"
+            title={t('canvasView.options')}
+            aria-label={t('canvasView.options')}
+            aria-expanded={settingsOpen}
+            onClick={() => setSettingsOpen((v) => !v)}
+            className="flex h-8 w-8 items-center justify-center rounded-lg border shadow-md transition-colors hover:bg-[var(--bg-hover)]"
+            style={{
+              background: settingsOpen ? 'var(--bg-elevated)' : 'var(--bg-sidebar)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <Settings size={14} />
+          </button>
+
+          {settingsOpen && (
+            <div
+              className="absolute right-10 top-0 z-40 w-48 overflow-hidden rounded-xl border p-1 text-xs shadow-2xl"
+              style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
+            >
+              <button
+                type="button"
+                onClick={() => setSnapToGrid((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--bg-hover)]"
+              >
+                <span className="flex items-center gap-2">
+                  <Grid3x3 size={13} style={{ color: 'var(--text-muted)' }} />
+                  <span>{t('canvasView.snapToGrid')}</span>
+                </span>
+                {snapToGrid && <Check size={13} style={{ color: 'var(--accent)' }} />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSnapToObjects((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--bg-hover)]"
+              >
+                <span className="flex items-center gap-2">
+                  <Magnet size={13} style={{ color: 'var(--text-muted)' }} />
+                  <span>{t('canvasView.snapToObjects')}</span>
+                </span>
+                {snapToObjects && <Check size={13} style={{ color: 'var(--accent)' }} />}
+              </button>
+              <button
+                type="button"
+                disabled={readOnly}
+                onClick={() => setCanvasLocked((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--bg-hover)] disabled:opacity-60"
+              >
+                <span className="flex items-center gap-2">
+                  <Lock size={13} style={{ color: 'var(--text-muted)' }} />
+                  <span>{t('canvasView.readOnly')}</span>
+                </span>
+                {effectiveReadOnly && <Check size={13} style={{ color: 'var(--accent)' }} />}
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div
+          className="flex flex-col overflow-hidden rounded-lg border shadow-md"
+          style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
         >
-          <Minus size={13} />
-        </button>
-        <span className="min-w-[38px] text-center font-mono text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-          {Math.round(zoom * 100)}%
-        </span>
-        <button
-          type="button"
-          title={t('canvasView.zoomIn')}
-          aria-label={t('canvasView.zoomIn')}
-          onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.2))}
-          className="rounded-lg p-1.5 hover:bg-[var(--bg-hover)]"
-        >
-          <Plus size={13} />
-        </button>
-        <button
-          type="button"
-          title={t('canvasView.fitToView')}
-          aria-label={t('canvasView.fitToView')}
-          onClick={() => fitToView(canvas.nodes)}
-          className="rounded-lg p-1.5 hover:bg-[var(--bg-hover)]"
-        >
-          <Maximize2 size={13} />
-        </button>
-        {!readOnly && (
-          <>
-            <span className="mx-0.5 h-4 w-px" style={{ background: 'var(--border)' }} />
+          <button
+            type="button"
+            title={t('canvasView.zoomIn')}
+            aria-label={t('canvasView.zoomIn')}
+            onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.2))}
+            className="flex h-8 w-8 items-center justify-center border-b hover:bg-[var(--bg-hover)]"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <Plus size={14} />
+          </button>
+          <button
+            type="button"
+            title={t('canvasView.resetZoom')}
+            aria-label={t('canvasView.resetZoom')}
+            onClick={() => {
+              setZoom(1);
+              setPan({ x: 80, y: 80 });
+            }}
+            className="flex h-8 w-8 items-center justify-center border-b hover:bg-[var(--bg-hover)]"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <RotateCcw size={13} />
+          </button>
+          <button
+            type="button"
+            title={t('canvasView.fitToView')}
+            aria-label={t('canvasView.fitToView')}
+            onClick={() => fitToView(canvas.nodes)}
+            className="flex h-8 w-8 items-center justify-center border-b hover:bg-[var(--bg-hover)]"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <Maximize2 size={13} />
+          </button>
+          <button
+            type="button"
+            title={t('canvasView.zoomOut')}
+            aria-label={t('canvasView.zoomOut')}
+            onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.2))}
+            className="flex h-8 w-8 items-center justify-center hover:bg-[var(--bg-hover)]"
+          >
+            <Minus size={14} />
+          </button>
+        </div>
+
+        {!effectiveReadOnly && (
+          <div
+            className="flex flex-col overflow-hidden rounded-lg border shadow-md"
+            style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
+          >
             <button
               type="button"
               disabled={past.length === 0}
               title={t('canvasView.undo')}
               aria-label={t('canvasView.undo')}
               onClick={undo}
-              className="rounded-lg p-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-40"
+              className="flex h-8 w-8 items-center justify-center border-b hover:bg-[var(--bg-hover)] disabled:opacity-40"
+              style={{ borderColor: 'var(--border-subtle)' }}
             >
               <Undo2 size={13} />
             </button>
@@ -1023,17 +1176,22 @@ export function CanvasView({
               title={t('canvasView.redo')}
               aria-label={t('canvasView.redo')}
               onClick={redo}
-              className="rounded-lg p-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-40"
+              className="flex h-8 w-8 items-center justify-center hover:bg-[var(--bg-hover)] disabled:opacity-40"
             >
               <Redo2 size={13} />
             </button>
-          </>
+          </div>
         )}
+      </div>
+
+      {/* Bottom-left subtle zoom % and save state */}
+      <div
+        className="pointer-events-none absolute bottom-3 left-3 z-20 flex items-center gap-2 rounded-lg border px-2 py-1 text-[10px]"
+        style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+      >
+        <span className="font-mono">{Math.round(zoom * 100)}%</span>
         {saveState !== 'idle' && (
-          <span
-            className="px-1.5 text-[10px]"
-            style={{ color: saveState === 'error' ? 'var(--danger)' : 'var(--text-muted)' }}
-          >
+          <span style={{ color: saveState === 'error' ? 'var(--danger)' : undefined }}>
             {saveState === 'saving'
               ? t('canvasView.saving')
               : saveState === 'saved'
@@ -1044,7 +1202,7 @@ export function CanvasView({
       </div>
 
       {/* Bottom-center creation dock */}
-      {!readOnly && (
+      {!effectiveReadOnly && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
           className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-xl border p-1 shadow-md"
