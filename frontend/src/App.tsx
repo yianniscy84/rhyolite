@@ -2132,18 +2132,19 @@ export default function App() {
   const handleReindex = useCallback(async () => {
     setReindexing(true);
     try {
-      await api.reindex();
+      const res = await api.reindex();
       await refreshVault(true);
       if (activeNote) {
         const refreshed = await api.getNote(activeNote.path);
         setActiveNote(refreshed);
       }
+      notify(t('notices.reindexed', { count: res.note_count }));
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : t('errors.reindexVault'));
     } finally {
       setReindexing(false);
     }
-  }, [activeNote, refreshVault]);
+  }, [activeNote, notify, refreshVault, t]);
 
   const syncViewUrl = useCallback((view: 'calendar' | 'graph') => {
     const params = new URLSearchParams(window.location.search);

@@ -910,7 +910,9 @@
     "movedMany_one": "Μετακινήθηκε {{count}} στοιχείο.",
     "movedMany_other": "Μετακινήθηκαν {{count}} στοιχεία.",
     "trashedMany_one": "Το {{count}} στοιχείο μετακινήθηκε στον κάδο.",
-    "trashedMany_other": "{{count}} στοιχεία μετακινήθηκαν στον κάδο."
+    "trashedMany_other": "{{count}} στοιχεία μετακινήθηκαν στον κάδο.",
+    "reindexed_one": "Το ευρετήριο ανανεώθηκε ({{count}} σημείωση).",
+    "reindexed_other": "Το ευρετήριο ανανεώθηκε ({{count}} σημειώσεις)."
   },
   "modals": {
     "newNoteTitle": "Νέα σημείωση",

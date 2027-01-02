@@ -910,7 +910,9 @@
     "movedMany_one": "Moved {{count}} item.",
     "movedMany_other": "Moved {{count}} items.",
     "trashedMany_one": "Moved {{count}} item to Trash.",
-    "trashedMany_other": "Moved {{count}} items to Trash."
+    "trashedMany_other": "Moved {{count}} items to Trash.",
+    "reindexed_one": "Vault reindexed ({{count}} note).",
+    "reindexed_other": "Vault reindexed ({{count}} notes)."
   },
   "modals": {
     "newNoteTitle": "New note",
