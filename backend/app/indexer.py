@@ -1144,6 +1144,7 @@ class VaultIndex:
                     "folder": self.notes[p].folder,
                     "tags": self.notes[p].tags,
                     "degree": degree.get(p, 0),
+                    "mtime": self.notes[p].mtime,
                 }
                 for p in sorted(included)
             ]
