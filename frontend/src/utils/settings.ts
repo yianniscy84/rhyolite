@@ -61,6 +61,7 @@ export interface RhyoliteSettings {
   ignoredFolders: string[];
   vaultNickname: string;
   savedSearches: SavedSearchItem[];
+  quickCaptureTarget: string;
 }
 
 export interface SavedSearchItem {
@@ -106,6 +107,7 @@ export const VAULT_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
   'ignoredFolders',
   'vaultNickname',
   'savedSearches',
+  'quickCaptureTarget',
 ];
 
 export const SETTINGS_CACHE_KEY = 'rhyolite_settings';
@@ -142,6 +144,7 @@ export const DEFAULT_SETTINGS: RhyoliteSettings = {
   ignoredFolders: [],
   vaultNickname: '',
   savedSearches: [],
+  quickCaptureTarget: '',
 };
 
 export function splitSettings(settings: RhyoliteSettings): {
@@ -302,6 +305,10 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
         ? raw.vaultNickname.slice(0, 48)
         : DEFAULT_SETTINGS.vaultNickname,
     savedSearches: normalizeSavedSearches(raw.savedSearches),
+    quickCaptureTarget:
+      typeof raw.quickCaptureTarget === 'string'
+        ? raw.quickCaptureTarget.trim().replace(/\\/g, '/').replace(/^\/+/, '').slice(0, 200)
+        : DEFAULT_SETTINGS.quickCaptureTarget,
   };
 }
 

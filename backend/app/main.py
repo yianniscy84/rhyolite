@@ -131,6 +131,7 @@ SETTINGS_ALLOWED_KEYS = {
     "ignoredFolders",
     "vaultNickname",
     "savedSearches",
+    "quickCaptureTarget",
 }
 SETTINGS_MAX_BYTES = 64 * 1024
 UPLOAD_MAX_BYTES = 25 * 1024 * 1024

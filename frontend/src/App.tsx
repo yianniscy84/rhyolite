@@ -26,6 +26,7 @@ import {
   Settings,
   Sun,
   X,
+  Zap,
 } from 'lucide-react';
 import { ConflictError, api, setUnauthorizedHandler } from './api';
 import { AppModal, type ModalState } from './components/AppModal';
@@ -52,6 +53,7 @@ import { SidebarCreateTiles } from './components/SidebarCreateTiles';
 import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { MoveToModal } from './components/MoveToModal';
 import { TemplatePickerModal } from './components/TemplatePickerModal';
+import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { OpenFolderModal } from './components/OpenFolderModal';
 import { TreeContextMenu, type ContextMenuItem } from './components/TreeContextMenu';
 import { VaultSwitcher } from './components/VaultSwitcher';
@@ -222,6 +224,7 @@ export default function App() {
   const [searchWholeWord, setSearchWholeWord] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
   const [editorInsertRequest, setEditorInsertRequest] = useState<{ text: string; seq: number } | null>(null);
   const [tasksList, setTasksList] = useState<TaskItem[]>([]);
   const [showCompletedTasks, setShowCompletedTasks] = useState(false);
@@ -989,6 +992,10 @@ export default function App() {
       } else if (!typing && e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         setShortcutHelpOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'c') {
+        if (readOnly) return;
+        e.preventDefault();
+        setQuickCaptureOpen((prev) => !prev);
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 't') {
         e.preventDefault();
         handleReopenClosedTab();
@@ -3120,6 +3127,19 @@ export default function App() {
               })}
             </div>
 
+            {!readOnly && (
+              <button
+                type="button"
+                title={t('quickCapture.buttonTitle')}
+                aria-label={t('quickCapture.buttonTitle')}
+                onClick={() => setQuickCaptureOpen(true)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <Zap size={14} />
+              </button>
+            )}
+
             {activeNote && !showGraph && !showCalendar && (
               <div ref={noteMenuRef} className="relative">
                 <button
@@ -3867,6 +3887,66 @@ export default function App() {
           />
         );
       })()}
+      <QuickCaptureModal
+        open={quickCaptureOpen}
+        targetPath={(() => {
+          const custom = settings.quickCaptureTarget.trim();
+          if (custom) return custom.toLowerCase().endsWith('.md') ? custom : `${custom}.md`;
+          const now = new Date();
+          const yyyy = now.getFullYear();
+          const mm = String(now.getMonth() + 1).padStart(2, '0');
+          const dd = String(now.getDate()).padStart(2, '0');
+          const dateStr = `${yyyy}-${mm}-${dd}`;
+          const folder = settings.dailyFolder.trim().replace(/^\/+|\/+$/g, '') || 'Daily';
+          return settings.dailyDateFormat === 'YYYY/MM/YYYY-MM-DD'
+            ? `${folder}/${yyyy}/${mm}/${dateStr}.md`
+            : `${folder}/${dateStr}.md`;
+        })()}
+        onClose={() => setQuickCaptureOpen(false)}
+        onSubmit={async (text, options) => {
+          const now = new Date();
+          const yyyy = now.getFullYear();
+          const mm = String(now.getMonth() + 1).padStart(2, '0');
+          const dd = String(now.getDate()).padStart(2, '0');
+          const hh = String(now.getHours()).padStart(2, '0');
+          const min = String(now.getMinutes()).padStart(2, '0');
+          const dateStr = `${yyyy}-${mm}-${dd}`;
+          const custom = settings.quickCaptureTarget.trim();
+          const folder = settings.dailyFolder.trim().replace(/^\/+|\/+$/g, '') || 'Daily';
+          const targetPath = custom
+            ? custom.toLowerCase().endsWith('.md')
+              ? custom
+              : `${custom}.md`
+            : settings.dailyDateFormat === 'YYYY/MM/YYYY-MM-DD'
+              ? `${folder}/${yyyy}/${mm}/${dateStr}.md`
+              : `${folder}/${dateStr}.md`;
+          const prefix = options.asTask ? '- [ ] ' : '- ';
+          const stamp = options.addTimestamp ? `${hh}:${min} ` : '';
+          const entryLine = `${prefix}${stamp}${text}`;
+
+          if (activeNote && activeNote.path.toLowerCase() === targetPath.toLowerCase()) {
+            const base = draft.endsWith('\n') || !draft ? draft : `${draft}\n`;
+            const next = `${base}${entryLine}\n`;
+            setDraft(next);
+            await flushSave(activeNote.path, next, false, latestMtimeRef.current, activeVaultRef.current);
+          } else {
+            const exists = notes.some((n) => n.path.toLowerCase() === targetPath.toLowerCase());
+            if (exists) {
+              const detail = await api.getNote(targetPath);
+              const base = detail.content.endsWith('\n') || !detail.content ? detail.content : `${detail.content}\n`;
+              await api.saveNote(detail.path, `${base}${entryLine}\n`, detail.mtime);
+            } else {
+              const header = custom
+                ? `# ${targetPath.split('/').pop()?.replace(/\.md$/i, '') ?? 'Inbox'}\n\n`
+                : `---\ntags: [daily]\ndate: ${dateStr}\n---\n# ${dateStr}\n\n## Notes\n`;
+              await api.createNote(targetPath, `${header}${entryLine}\n`);
+            }
+            await refreshVaultData();
+          }
+          setStatusError(null);
+        }}
+      />
+
       <TemplatePickerModal
         open={templatePickerOpen}
         templates={templates}
