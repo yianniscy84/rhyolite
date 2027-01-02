@@ -43,6 +43,7 @@ import { MarkdownEditor } from './components/MarkdownEditor';
 import { MarkdownPreview } from './components/MarkdownPreview';
 import { QuickSwitcher, type PaletteAction } from './components/QuickSwitcher';
 import { RightInspector } from './components/RightInspector';
+import { LocalGraphPanel } from './components/LocalGraphPanel';
 const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
 );
@@ -3511,6 +3512,16 @@ export default function App() {
               onSetProperty={handleSetProperty}
             />
           </div>
+          <LocalGraphPanel
+            activePath={activeNote?.path ?? null}
+            refreshKey={activeNote?.mtime ?? 0}
+            theme={resolvedTheme}
+            onSelectNote={(p) => void openNote(p)}
+            onOpenFullGraph={() => {
+              setShowCalendar(false);
+              setShowGraph(true);
+            }}
+          />
         </aside>
       )}
 
