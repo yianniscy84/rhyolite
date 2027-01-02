@@ -125,6 +125,9 @@ export function CanvasNoteCard({
       ) : isMd ? (
         <div
           className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-xs leading-relaxed"
+          onWheel={(e) => {
+            if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
+          }}
           onPointerDown={(e) => {
             // Allow scrolling and clicking links inside note cards without starting a card drag
             // when interacting with the body scroll area.
