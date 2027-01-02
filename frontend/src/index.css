@@ -960,11 +960,13 @@ mark.search-mark {
 /* Live Preview table editor */
 .cm-lp-table-shell {
   position: relative;
-  margin: 0.75rem 0;
+  margin: 0.9rem 0;
+  padding-top: 0.15rem;
 }
 
 .cm-lp-table-wrap {
   overflow-x: auto;
+  border-radius: 6px;
 }
 
 .cm-lp-table {
@@ -976,10 +978,11 @@ mark.search-mark {
 .cm-lp-table th,
 .cm-lp-table td {
   border: 1px solid var(--border);
-  padding: 0.25rem 0.45rem;
+  padding: 0.35rem 0.55rem;
   text-align: left;
   vertical-align: middle;
-  min-width: 5rem;
+  min-width: 5.5rem;
+  transition: box-shadow 0.12s ease, background 0.12s ease;
 }
 
 .cm-lp-table th {
@@ -987,9 +990,23 @@ mark.search-mark {
   font-weight: 650;
 }
 
+.cm-lp-table th:focus-within,
+.cm-lp-table td:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.cm-lp-table-th-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
 .cm-lp-table-input {
+  flex: 1;
   width: 100%;
-  min-width: 4rem;
+  min-width: 3rem;
   border: 0;
   outline: none;
   background: transparent;
@@ -1002,23 +1019,25 @@ mark.search-mark {
   font-weight: 650;
 }
 
-.cm-lp-table-input:focus {
-  background: var(--accent-soft);
-  border-radius: 3px;
-}
-
 .cm-lp-table-sort {
-  margin-left: 0.25rem;
+  flex-shrink: 0;
   border: 0;
+  border-radius: 4px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 0.8em;
-  padding: 0 0.15rem;
+  font-size: 0.85em;
+  line-height: 1;
+  padding: 2px 4px;
+  opacity: 0.65;
+  transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease;
 }
 
-.cm-lp-table-sort:hover {
+.cm-lp-table-sort:hover,
+.cm-lp-table-sort[data-sorted] {
+  opacity: 1;
   color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .cm-lp-table-controls {
@@ -1027,12 +1046,16 @@ mark.search-mark {
   top: -2.1rem;
   z-index: 5;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 2px;
-  padding: 3px 4px;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 3px 5px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-sidebar);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s ease;
@@ -1044,20 +1067,48 @@ mark.search-mark {
   pointer-events: auto;
 }
 
-.cm-lp-table-btn {
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--bg-base);
-  color: var(--text-secondary);
-  font-size: 10px;
-  line-height: 1.2;
-  padding: 2px 5px;
-  cursor: pointer;
+.cm-lp-table-divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  flex-shrink: 0;
+  background: var(--border);
 }
 
-.cm-lp-table-btn:hover {
-  border-color: var(--accent);
+.cm-lp-table-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 22px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 0;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.cm-lp-table-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.cm-lp-table-btn[aria-pressed='true'] {
+  background: var(--accent-soft);
   color: var(--accent);
+}
+
+.cm-lp-table-btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.cm-lp-table-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 
 .markdown-preview table th[data-col-index] {
