@@ -24,6 +24,7 @@ import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { Input } from '../ui/input';
 import { Select } from '../ui/select';
+import { SettingsNotice } from './SettingsNotice';
 import { SettingsSection } from './SettingsSection';
 
 interface VaultTabProps {
@@ -207,9 +208,7 @@ export function VaultTab({
       {/* Vault Info */}
       <SettingsSection title={t('settings.maintenance.infoTitle')} Icon={Info}>
         {infoError ? (
-          <div className="text-[11px]" style={{ color: 'var(--danger)' }}>
-            {infoError}
-          </div>
+          <SettingsNotice variant="error">{infoError}</SettingsNotice>
         ) : (
           <div
             className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-lg border"
@@ -382,18 +381,7 @@ export function VaultTab({
           title={t('settings.vault.sampleVault')}
           description={t('settings.vault.sampleVaultHint')}
           Icon={BookOpen}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              {sampleNotice && (
-                <div
-                  className="text-[11px]"
-                  style={{ color: sampleNotice.isError ? 'var(--danger)' : 'var(--accent)' }}
-                >
-                  {sampleNotice.text}
-                </div>
-              )}
-            </div>
+          action={
             <Button
               disabled={sampleBusy}
               className="shrink-0"
@@ -401,7 +389,13 @@ export function VaultTab({
             >
               {sampleBusy ? t('settings.vault.creatingSample') : t('settings.vault.createSample')}
             </Button>
-          </div>
+          }
+        >
+          {sampleNotice && (
+            <SettingsNotice variant={sampleNotice.isError ? 'error' : 'success'}>
+              {sampleNotice.text}
+            </SettingsNotice>
+          )}
         </SettingsSection>
       )}
     </div>

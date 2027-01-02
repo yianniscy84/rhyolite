@@ -62,6 +62,9 @@
       "backup": "Αντίγραφα",
       "maintenance": "Συντήρηση",
       "security": "Λογαριασμός & Ασφάλεια",
+      "account": "Λογαριασμός",
+      "auth": "Έλεγχος ταυτότητας",
+      "usersPermissions": "Χρήστες & Δικαιώματα",
       "shortcuts": "Συντομεύσεις"
     },
     "sections": {
@@ -74,7 +77,9 @@
       "dailyNotes": "Ημερήσιες σημειώσεις",
       "templates": "Πρότυπα",
       "attachments": "Συνημμένα",
-      "thisDevice": "Αυτή η συσκευή"
+      "thisDevice": "Αυτή η συσκευή",
+      "profile": "Προφίλ",
+      "credentials": "Διαπιστευτήρια"
     },
     "appearance": {
       "displayName": "Εμφανιζόμενο όνομα",
@@ -407,6 +412,9 @@
     "vaultAccessNone": "Κρυφό",
     "vaultAccessRead": "Μόνο ανάγνωση",
     "vaultAccessWrite": "Ανάγνωση & εγγραφή",
+    "localSession": "Τοπική συνεδρία",
+    "localSessionHint": "Η σύνδεση είναι απενεργοποιημένη. Οι αλλαγές αποθηκεύονται στο ενεργό vault.",
+    "signedInHint": "Συνδεδεμένος ως {{username}}",
     "localVaultPlaceholder": "Τοπικό Vault",
     "editUserAria": "Επεξεργασία {{username}}",
     "removeUserAria": "Αφαίρεση {{username}}",

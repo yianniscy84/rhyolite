@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CheckCircle2, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  HardDrive,
+  Plus,
+  RefreshCw,
+  SearchCheck,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import { api } from '../../api';
 import type {
   ConsistencyReport,
@@ -11,6 +20,8 @@ import type {
 } from '../../types';
 import { formatBytes } from '../../utils/format';
 import { Button } from '../ui/button';
+import { SettingsNotice } from './SettingsNotice';
+import { SettingsSection } from './SettingsSection';
 
 interface MaintenanceTabProps {
   readOnly: boolean;
@@ -333,47 +344,26 @@ export function MaintenanceTab({
   };
 
   return (
-    <div className="space-y-5">
-      {actionError && (
-        <div
-          className="flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px]"
-          style={{
-            borderColor: 'var(--danger)',
-            background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
-            color: 'var(--danger)',
-          }}
-        >
-          <AlertTriangle size={13} className="shrink-0" />
-          <span>{actionError}</span>
-        </div>
-      )}
+    <div className="space-y-4">
+      {actionError && <SettingsNotice variant="error">{actionError}</SettingsNotice>}
 
-      {/* SPACE & CLEANUP */}
-      <div className="space-y-2.5">
-        <div
-          className="space-y-3 rounded-lg border p-3.5"
-          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                {t('settings.maintenance.analyzeTitle')}
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {t('settings.maintenance.analyzeDesc')}
-              </div>
-            </div>
-            <Button
-              className="shrink-0"
-              disabled={analyzeBusy}
-              onClick={() => void handleAnalyze()}
-            >
-              {analyzeBusy && <RefreshCw size={12} className="animate-spin" />}
-              {analyzeBusy
-                ? t('settings.maintenance.analyzing')
-                : t('settings.maintenance.analyzeButton')}
-            </Button>
-          </div>
+      <SettingsSection
+        title={t('settings.maintenance.analyzeTitle')}
+        description={t('settings.maintenance.analyzeDesc')}
+        Icon={HardDrive}
+        action={
+          <Button
+            className="shrink-0"
+            disabled={analyzeBusy}
+            onClick={() => void handleAnalyze()}
+          >
+            {analyzeBusy && <RefreshCw size={12} className="animate-spin" />}
+            {analyzeBusy
+              ? t('settings.maintenance.analyzing')
+              : t('settings.maintenance.analyzeButton')}
+          </Button>
+        }
+      >
 
           {spaceReport && (
             <div
@@ -492,37 +482,26 @@ export function MaintenanceTab({
               )}
             </div>
           )}
-        </div>
+      </SettingsSection>
 
-        <div
-          className="space-y-3 rounded-lg border p-3.5"
-          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                {t('settings.maintenance.cleanupTitle')}
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {t('settings.maintenance.cleanupDesc')}
-              </div>
-              {cleanupNotice && (
-                <div className="mt-1 text-[11px]" style={{ color: 'var(--accent)' }}>
-                  {cleanupNotice}
-                </div>
-              )}
-            </div>
-            <Button
-              className="shrink-0"
-              disabled={readOnly || cleanupBusy}
-              onClick={() => {
-                setCleanupNotice(null);
-                setCleanupOpen((prev) => !prev);
-              }}
-            >
-              {t('settings.maintenance.cleanupButton')}
-            </Button>
-          </div>
+      <SettingsSection
+        title={t('settings.maintenance.cleanupTitle')}
+        description={t('settings.maintenance.cleanupDesc')}
+        Icon={Trash2}
+        action={
+          <Button
+            className="shrink-0"
+            disabled={readOnly || cleanupBusy}
+            onClick={() => {
+              setCleanupNotice(null);
+              setCleanupOpen((prev) => !prev);
+            }}
+          >
+            {t('settings.maintenance.cleanupButton')}
+          </Button>
+        }
+      >
+        {cleanupNotice && <SettingsNotice variant="success">{cleanupNotice}</SettingsNotice>}
 
           {cleanupOpen && !readOnly && (
             <div
@@ -581,55 +560,38 @@ export function MaintenanceTab({
               </div>
             </div>
           )}
-        </div>
-      </div>
+      </SettingsSection>
 
-      {/* MAINTENANCE */}
-      <section className="space-y-2.5">
-        <div
-          className="text-[11px] font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {t('settings.maintenance.sectionTitle')}
-        </div>
-
-        <div
-          className="space-y-3 rounded-lg border p-3.5"
-          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                {t('settings.maintenance.consistencyTitle')}
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {t('settings.maintenance.consistencyDesc')}
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {consistency && hasAutoFixableIssues && !readOnly && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={fixBusy}
-                  onClick={() => void handleFixConsistency()}
-                >
-                  {fixBusy
-                    ? t('settings.maintenance.fixing')
-                    : t('settings.maintenance.fixButton')}
-                </Button>
-              )}
+      <SettingsSection
+        title={t('settings.maintenance.consistencyTitle')}
+        description={t('settings.maintenance.consistencyDesc')}
+        Icon={SearchCheck}
+        action={
+          <>
+            {consistency && hasAutoFixableIssues && !readOnly && (
               <Button
-                disabled={consistencyBusy}
-                onClick={() => void handleScanConsistency()}
+                size="sm"
+                variant="primary"
+                disabled={fixBusy}
+                onClick={() => void handleFixConsistency()}
               >
-                {consistencyBusy && <RefreshCw size={12} className="animate-spin" />}
-                {consistencyBusy
-                  ? t('settings.maintenance.scanning')
-                  : t('settings.maintenance.scanButton')}
+                {fixBusy
+                  ? t('settings.maintenance.fixing')
+                  : t('settings.maintenance.fixButton')}
               </Button>
-            </div>
-          </div>
+            )}
+            <Button
+              disabled={consistencyBusy}
+              onClick={() => void handleScanConsistency()}
+            >
+              {consistencyBusy && <RefreshCw size={12} className="animate-spin" />}
+              {consistencyBusy
+                ? t('settings.maintenance.scanning')
+                : t('settings.maintenance.scanButton')}
+            </Button>
+          </>
+        }
+      >
 
           {consistency && (
             <div
@@ -967,32 +929,25 @@ export function MaintenanceTab({
               )}
             </div>
           )}
-        </div>
+      </SettingsSection>
 
-        <div
-          className="space-y-3 rounded-lg border p-3.5"
-          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                {t('settings.maintenance.integrityTitle')}
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {t('settings.maintenance.integrityDesc')}
-              </div>
-            </div>
-            <Button
-              className="shrink-0"
-              disabled={integrityBusy}
-              onClick={() => void handleCheckIntegrity()}
-            >
-              {integrityBusy && <RefreshCw size={12} className="animate-spin" />}
-              {integrityBusy
-                ? t('settings.maintenance.checking')
-                : t('settings.maintenance.integrityButton')}
-            </Button>
-          </div>
+      <SettingsSection
+        title={t('settings.maintenance.integrityTitle')}
+        description={t('settings.maintenance.integrityDesc')}
+        Icon={ShieldCheck}
+        action={
+          <Button
+            className="shrink-0"
+            disabled={integrityBusy}
+            onClick={() => void handleCheckIntegrity()}
+          >
+            {integrityBusy && <RefreshCw size={12} className="animate-spin" />}
+            {integrityBusy
+              ? t('settings.maintenance.checking')
+              : t('settings.maintenance.integrityButton')}
+          </Button>
+        }
+      >
 
           {integrity && (
             <div
@@ -1036,8 +991,7 @@ export function MaintenanceTab({
               )}
             </div>
           )}
-        </div>
-      </section>
+      </SettingsSection>
     </div>
   );
 }

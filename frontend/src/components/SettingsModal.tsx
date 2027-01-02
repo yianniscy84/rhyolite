@@ -10,6 +10,7 @@ import {
   Globe,
   Keyboard,
   LayoutTemplate,
+  Lock,
   Monitor,
   Moon,
   Palette,
@@ -17,11 +18,12 @@ import {
   RotateCcw,
   Save,
   Search,
-  Shield,
   SlidersHorizontal,
   Sun,
   Trash2,
   Type,
+  User,
+  Users,
   Wrench,
   X,
 } from 'lucide-react';
@@ -36,13 +38,15 @@ import {
   type RhyoliteSettings,
   type ThemePreference,
 } from '../utils/settings';
+import { AccountTab } from './settings/AccountTab';
+import { AuthTab } from './settings/AuthTab';
 import { BackupTab } from './settings/BackupTab';
 import { FileTreeTab } from './settings/FileTreeTab';
 import { MaintenanceTab } from './settings/MaintenanceTab';
 import { NotesFilesTab } from './settings/NotesFilesTab';
-import { SecurityTab } from './settings/SecurityTab';
 import { SettingsSection } from './settings/SettingsSection';
 import { TrashTab } from './settings/TrashTab';
+import { UsersPermissionsTab } from './settings/UsersPermissionsTab';
 import { VaultTab } from './settings/VaultTab';
 import { Button } from './ui/button';
 import { Field, SwitchRow } from './ui/field';
@@ -58,7 +62,9 @@ type SettingsTab =
   | 'trash'
   | 'backup'
   | 'maintenance'
-  | 'security';
+  | 'account'
+  | 'auth'
+  | 'usersPermissions';
 
 interface SettingsModalProps {
   open: boolean;
@@ -178,6 +184,14 @@ export function SettingsModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
+  const isAdmin = !authEnabled || authRole === 'admin';
+
+  useEffect(() => {
+    if (!isAdmin && (tab === 'auth' || tab === 'usersPermissions')) {
+      setTab('account');
+    }
+  }, [isAdmin, tab]);
+
   const activeVaultItem = vaults.find((v) => v.active || v.name === activeVault);
   const activeVaultLabel =
     settings.vaultNickname.trim() || activeVaultItem?.nickname?.trim() || activeVault || '';
@@ -259,15 +273,31 @@ export function SettingsModal({
         subtitle: undefined as string | undefined,
         items: [
           {
-            id: 'security' as SettingsTab,
-            label: t('settings.tabs.security'),
-            Icon: Shield,
-            keywords: 'security account display name nickname login password users roles permissions registration',
+            id: 'account' as SettingsTab,
+            label: t('settings.tabs.account'),
+            Icon: User,
+            keywords: 'account profile display name nickname username password credentials',
           },
+          ...(isAdmin
+            ? [
+                {
+                  id: 'auth' as SettingsTab,
+                  label: t('settings.tabs.auth'),
+                  Icon: Lock,
+                  keywords: 'authentication sign in login registration security',
+                },
+                {
+                  id: 'usersPermissions' as SettingsTab,
+                  label: t('settings.tabs.usersPermissions'),
+                  Icon: Users,
+                  keywords: 'users members roles permissions access vault admin',
+                },
+              ]
+            : []),
         ],
       },
     ],
-    [t, trashCount, activeVaultLabel],
+    [t, trashCount, activeVaultLabel, isAdmin],
   );
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -343,7 +373,7 @@ export function SettingsModal({
             type="button"
             aria-label={t('settings.close')}
             onClick={onClose}
-            className="rounded-lg p-1.5 transition-colors hover:bg-[var(--bg-hover)]"
+            className="rounded-lg p-1.5 transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             style={{ color: 'var(--text-muted)' }}
           >
             <X size={16} />
@@ -414,7 +444,7 @@ export function SettingsModal({
                           key={id}
                           type="button"
                           onClick={() => setTab(id)}
-                          className="flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors"
+                          className="flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                           style={{
                             background: active ? 'var(--accent-surface)' : undefined,
                             color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
@@ -445,7 +475,7 @@ export function SettingsModal({
           </nav>
 
           <div className="min-h-0 flex-1 overflow-y-auto p-6">
-            <div className="space-y-5 text-xs">
+            <div className="space-y-4 text-xs">
               {tab === 'appearance' && (
                 <div className="min-w-0 space-y-4">
                   <SettingsSection title={t('settings.sections.language')} Icon={Globe}>
@@ -518,7 +548,7 @@ export function SettingsModal({
                             aria-label={paletteLabel}
                             aria-pressed={active}
                             onClick={() => onUpdate({ palette: p.id })}
-                            className="group flex flex-col gap-2.5 rounded-xl border p-2.5 text-left transition-all"
+                            className="group flex flex-col gap-2.5 rounded-lg border p-2.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                             style={{
                               background: 'var(--bg-sidebar)',
                               borderColor: active ? accent : 'var(--border)',
@@ -878,12 +908,20 @@ export function SettingsModal({
                 />
               )}
 
-              {tab === 'security' && (
-                <SecurityTab
+              {tab === 'account' && (
+                <AccountTab
                   displayName={settings.displayName}
                   onDisplayNameChange={(val) => onUpdate({ displayName: val })}
                   authUser={authUser}
                   authRole={authRole}
+                  authEnabled={authEnabled}
+                  readOnly={readOnly}
+                  onAuthChange={onAuthChange}
+                />
+              )}
+
+              {tab === 'auth' && isAdmin && (
+                <AuthTab
                   authEnabled={authEnabled}
                   allowRegistration={allowRegistration}
                   readOnly={readOnly}
@@ -891,31 +929,36 @@ export function SettingsModal({
                 />
               )}
 
+              {tab === 'usersPermissions' && isAdmin && (
+                <UsersPermissionsTab authEnabled={authEnabled} readOnly={readOnly} />
+              )}
+
               {tab === 'shortcuts' && (
-                <div className="space-y-2">
-                  {SHORTCUTS.map((s) => (
-                    <div
-                      key={s.keys}
-                      className="flex items-center justify-between rounded-lg border px-3 py-2.5"
-                      style={{
-                        background: 'var(--bg-base)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
-                    >
-                      <span style={{ color: 'var(--text-secondary)' }}>{t(s.descKey)}</span>
-                      <kbd
-                        className="rounded-md border px-2 py-0.5 text-[11px] font-medium"
-                        style={{
-                          background: 'var(--bg-sidebar)',
-                          borderColor: 'var(--border)',
-                          color: 'var(--text-primary)',
-                        }}
+                <SettingsSection title={t('settings.tabs.shortcuts')} Icon={Keyboard}>
+                  <div
+                    className="divide-y divide-[var(--border-subtle)]"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    {SHORTCUTS.map((s) => (
+                      <div
+                        key={s.keys}
+                        className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
                       >
-                        {s.keys}
-                      </kbd>
-                    </div>
-                  ))}
-                </div>
+                        <span style={{ color: 'var(--text-secondary)' }}>{t(s.descKey)}</span>
+                        <kbd
+                          className="shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-medium"
+                          style={{
+                            background: 'var(--bg-sidebar)',
+                            borderColor: 'var(--border)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          {s.keys}
+                        </kbd>
+                      </div>
+                    ))}
+                  </div>
+                </SettingsSection>
               )}
             </div>
           </div>

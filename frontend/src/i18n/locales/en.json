@@ -62,6 +62,9 @@
       "backup": "Backup",
       "maintenance": "Maintenance",
       "security": "Account & Security",
+      "account": "Account",
+      "auth": "Authentication",
+      "usersPermissions": "Users & Permissions",
       "shortcuts": "Shortcuts"
     },
     "sections": {
@@ -74,7 +77,9 @@
       "dailyNotes": "Daily Notes",
       "templates": "Templates",
       "attachments": "Attachments",
-      "thisDevice": "This device"
+      "thisDevice": "This device",
+      "profile": "Profile",
+      "credentials": "Credentials"
     },
     "appearance": {
       "displayName": "Display name",
@@ -407,6 +412,9 @@
     "vaultAccessNone": "Hidden",
     "vaultAccessRead": "Read only",
     "vaultAccessWrite": "Read & write",
+    "localSession": "Local session",
+    "localSessionHint": "Sign-in is turned off. Changes are saved to the active vault.",
+    "signedInHint": "Signed in as {{username}}",
     "localVaultPlaceholder": "Local Vault",
     "editUserAria": "Edit {{username}}",
     "removeUserAria": "Remove {{username}}",

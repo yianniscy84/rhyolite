@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Download, Upload } from 'lucide-react';
+import { Download, Upload } from 'lucide-react';
 import { api } from '../../api';
 import type { ImportZipResult } from '../../types';
 import { Button } from '../ui/button';
 import { SwitchRow } from '../ui/field';
 import { Input } from '../ui/input';
 import { Select } from '../ui/select';
+import { SettingsNotice } from './SettingsNotice';
+import { SettingsSection } from './SettingsSection';
 
 interface BackupTabProps {
   readOnly: boolean;
@@ -52,67 +54,61 @@ export function BackupTab({ readOnly, onReindex }: BackupTabProps) {
 
   return (
     <div className="space-y-4">
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3.5"
-        style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-      >
-        <div>
-          <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+      <SettingsSection
+        title={t('settings.vault.exportZip')}
+        description={t('settings.vault.backupHint')}
+        Icon={Download}
+        action={
+          <a
+            href="/api/vaults/export"
+            download
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+          >
+            <Download size={12} />
             {t('settings.vault.exportZip')}
-          </div>
-          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            {t('settings.vault.backupHint')}
-          </div>
-        </div>
-        <a
-          href="/api/vaults/export"
-          download
-          className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
-          style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-        >
-          <Download size={12} />
-          {t('settings.vault.exportZip')}
-        </a>
-      </div>
+          </a>
+        }
+      />
 
       {!readOnly && (
-        <div
-          className="space-y-3 rounded-lg border p-3.5"
-          style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
+        <SettingsSection
+          title={t('settings.vault.importZip')}
+          description={t('settings.vault.importHint')}
+          Icon={Upload}
+          action={
+            <>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".zip,application/zip"
+                aria-label={t('settings.vault.importZipAria')}
+                className="hidden"
+                onChange={(e) => {
+                  const selected = e.target.files?.[0];
+                  if (selected) void handleImportFile(selected);
+                }}
+              />
+              <Button
+                variant="primary"
+                disabled={importBusy}
+                onClick={() => importInputRef.current?.click()}
+              >
+                <Upload size={12} />
+                {importBusy ? t('settings.vault.importing') : t('settings.vault.importZip')}
+              </Button>
+            </>
+          }
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                {t('settings.vault.importZip')}
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {t('settings.vault.importHint')}
-              </div>
-            </div>
-            <input
-              ref={importInputRef}
-              type="file"
-              accept=".zip,application/zip"
-              aria-label={t('settings.vault.importZipAria')}
-              className="hidden"
-              onChange={(e) => {
-                const selected = e.target.files?.[0];
-                if (selected) void handleImportFile(selected);
-              }}
-            />
-            <Button
-              variant="primary"
-              disabled={importBusy}
-              onClick={() => importInputRef.current?.click()}
-            >
-              <Upload size={12} />
-              {importBusy ? t('settings.vault.importing') : t('settings.vault.importZip')}
-            </Button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2.5 border-t pt-3 sm:grid-cols-2" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div
+            className="grid grid-cols-1 gap-2.5 border-t pt-3 sm:grid-cols-2"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
             <label className="space-y-1">
-              <span className="block text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+              <span
+                className="block text-[11px] font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
                 {t('settings.vault.importDestination')}
               </span>
               <Select
@@ -127,14 +123,19 @@ export function BackupTab({ readOnly, onReindex }: BackupTabProps) {
             </label>
 
             <label className="space-y-1">
-              <span className="block text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+              <span
+                className="block text-[11px] font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
                 {t('settings.vault.fileConflicts')}
               </span>
               <Select
                 surface="sidebar"
                 aria-label={t('settings.vault.fileConflicts')}
                 value={importConflict}
-                onChange={(e) => setImportConflict(e.target.value as 'overwrite' | 'skip' | 'rename')}
+                onChange={(e) =>
+                  setImportConflict(e.target.value as 'overwrite' | 'skip' | 'rename')
+                }
               >
                 <option value="overwrite">{t('settings.vault.conflictOverwrite')}</option>
                 <option value="skip">{t('settings.vault.conflictSkip')}</option>
@@ -145,7 +146,10 @@ export function BackupTab({ readOnly, onReindex }: BackupTabProps) {
 
           {importTarget === 'new' && (
             <label className="block space-y-1">
-              <span className="block text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+              <span
+                className="block text-[11px] font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
                 {t('settings.vault.newVaultName')}
               </span>
               <Input
@@ -167,55 +171,44 @@ export function BackupTab({ readOnly, onReindex }: BackupTabProps) {
           />
 
           {importTarget === 'active' && importConflict === 'overwrite' && (
-            <div
-              className="flex items-start gap-2 rounded-lg border px-2.5 py-2 text-[11px]"
-              style={{
-                borderColor: 'var(--warning)',
-                background: 'color-mix(in srgb, var(--warning) 10%, transparent)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <AlertTriangle size={13} className="mt-0.5 shrink-0" style={{ color: 'var(--warning)' }} />
-              <span>{t('settings.vault.overwriteWarning')}</span>
-            </div>
+            <SettingsNotice variant="warning">
+              {t('settings.vault.overwriteWarning')}
+            </SettingsNotice>
           )}
 
-          {importError && (
-            <div className="text-[11px]" style={{ color: 'var(--danger)' }}>
-              {importError}
-            </div>
-          )}
+          {importError && <SettingsNotice variant="error">{importError}</SettingsNotice>}
 
           {importResult && (
-            <div
-              className="space-y-1 rounded-lg border px-2.5 py-2 text-[11px]"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-sidebar)', color: 'var(--text-secondary)' }}
-            >
-              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                {t(
-                  importResult.created_vault
-                    ? 'settings.vault.importResultNew'
-                    : 'settings.vault.importResultActive',
-                  {
-                    vault: importResult.vault,
-                    imported: importResult.imported,
-                    overwritten: importResult.overwritten,
-                    skipped: importResult.skipped,
-                    rejectedPart:
-                      importResult.rejected > 0
-                        ? t('settings.vault.importResultRejected', { count: importResult.rejected })
-                        : '',
-                  },
-                )}
-              </div>
-              {importResult.warnings.map((w) => (
-                <div key={w} style={{ color: 'var(--warning)' }}>
-                  {w}
+            <SettingsNotice variant="success">
+              <div className="space-y-1">
+                <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                  {t(
+                    importResult.created_vault
+                      ? 'settings.vault.importResultNew'
+                      : 'settings.vault.importResultActive',
+                    {
+                      vault: importResult.vault,
+                      imported: importResult.imported,
+                      overwritten: importResult.overwritten,
+                      skipped: importResult.skipped,
+                      rejectedPart:
+                        importResult.rejected > 0
+                          ? t('settings.vault.importResultRejected', {
+                              count: importResult.rejected,
+                            })
+                          : '',
+                    },
+                  )}
                 </div>
-              ))}
-            </div>
+                {importResult.warnings.map((w) => (
+                  <div key={w} style={{ color: 'var(--warning)' }}>
+                    {w}
+                  </div>
+                ))}
+              </div>
+            </SettingsNotice>
           )}
-        </div>
+        </SettingsSection>
       )}
     </div>
   );

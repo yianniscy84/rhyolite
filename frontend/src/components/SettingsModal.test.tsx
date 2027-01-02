@@ -159,7 +159,7 @@ describe('SettingsModal', () => {
     expect(props.onReset).toHaveBeenCalledWith('vault');
   });
 
-  it('manages registration toggle, disabling login, and user management in Account & Security tab', async () => {
+  it('manages account, authentication, and users/permissions in split Access tabs', async () => {
     const onAuthChange = vi.fn();
     vi.mocked(api.updateAuthSettings).mockResolvedValue({
       enabled: true,
@@ -183,17 +183,16 @@ describe('SettingsModal', () => {
 
     const { props } = renderSettings({ onAuthChange });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Account & Security' }));
-
-    // Reset button hidden on non-resettable tabs
+    // Account tab
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
     expect(screen.queryByRole('button', { name: /Reset/i })).not.toBeInTheDocument();
-
+    expect(screen.getByText('Signed in as admin')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Yiannis' } });
     expect(props.onUpdate).toHaveBeenCalledWith({ displayName: 'Yiannis' });
 
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Remove admin' })).toBeInTheDocument();
-    });
+    // Authentication tab (admin)
+    fireEvent.click(screen.getByRole('button', { name: 'Authentication' }));
+    expect(screen.queryByRole('button', { name: /Reset/i })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Turn off login' }));
     expect(screen.getByText('Enter your current password to turn authentication off.')).toBeInTheDocument();
@@ -202,6 +201,14 @@ describe('SettingsModal', () => {
     await waitFor(() => {
       expect(api.updateAuthSettings).toHaveBeenCalledWith({ allow_registration: true });
       expect(onAuthChange).toHaveBeenCalled();
+    });
+
+    // Users & Permissions tab (admin)
+    fireEvent.click(screen.getByRole('button', { name: 'Users & Permissions' }));
+    expect(screen.queryByRole('button', { name: /Reset/i })).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Remove admin' })).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit admin' }));
@@ -227,6 +234,20 @@ describe('SettingsModal', () => {
     await waitFor(() => {
       expect(api.deleteUser).toHaveBeenCalledWith('admin');
     });
+  });
+
+  it('hides admin Access tabs for non-admin members', () => {
+    renderSettings({ authRole: 'member', authUser: 'bob', authEnabled: true });
+    expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Authentication' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Users & Permissions' })).not.toBeInTheDocument();
+  });
+
+  it('keeps admin Access tabs visible when authentication is disabled', () => {
+    renderSettings({ authEnabled: false, authUser: null, authRole: null });
+    expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Authentication' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Users & Permissions' })).toBeInTheDocument();
   });
 
   it('restores items from dedicated Trash tab and exports/imports in Backup tab', async () => {
