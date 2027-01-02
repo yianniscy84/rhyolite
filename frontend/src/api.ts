@@ -234,6 +234,48 @@ export const api = {
     return (await res.json()) as { path: string; filename: string; size: number };
   },
   tags: () => request<{ tags: TagItem[] }>('/api/tags'),
+  renameTag: (body: {
+    old_tag: string;
+    new_tag: string;
+    include_subtags?: boolean;
+    dry_run?: boolean;
+  }) =>
+    request<{
+      old_tag: string;
+      new_tag: string;
+      affected: Array<{ path: string; title: string; matches: number; subtag_matches: number }>;
+      total_notes: number;
+      total_matches: number;
+      total_subtag_matches: number;
+      applied: boolean;
+    }>('/api/tags/rename', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  searchReplace: (body: {
+    query: string;
+    replacement: string;
+    case_sensitive?: boolean;
+    whole_word?: boolean;
+    paths?: string[];
+    dry_run?: boolean;
+  }) =>
+    request<{
+      query: string;
+      replacement: string;
+      affected: Array<{
+        path: string;
+        title: string;
+        count: number;
+        previews: Array<{ line: number; before: string; after: string }>;
+      }>;
+      total_notes: number;
+      total_matches: number;
+      applied: boolean;
+    }>('/api/search/replace', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   search: (q: string, options?: { caseSensitive?: boolean; wholeWord?: boolean }) => {
     const params = new URLSearchParams({ q });
     if (options?.caseSensitive) params.set('case_sensitive', 'true');

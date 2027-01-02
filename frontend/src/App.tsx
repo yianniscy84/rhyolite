@@ -54,6 +54,8 @@ import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { MoveToModal } from './components/MoveToModal';
 import { TemplatePickerModal } from './components/TemplatePickerModal';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
+import { TagRenameModal } from './components/TagRenameModal';
+import { GlobalReplaceModal } from './components/GlobalReplaceModal';
 import { OpenFolderModal } from './components/OpenFolderModal';
 import { TreeContextMenu, type ContextMenuItem } from './components/TreeContextMenu';
 import { VaultSwitcher } from './components/VaultSwitcher';
@@ -225,6 +227,8 @@ export default function App() {
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [renameTagTarget, setRenameTagTarget] = useState<string | null>(null);
+  const [globalReplaceOpen, setGlobalReplaceOpen] = useState(false);
   const [editorInsertRequest, setEditorInsertRequest] = useState<{ text: string; seq: number } | null>(null);
   const [tasksList, setTasksList] = useState<TaskItem[]>([]);
   const [showCompletedTasks, setShowCompletedTasks] = useState(false);
@@ -2732,6 +2736,7 @@ export default function App() {
                   setSearchWholeWord(Boolean(item.wholeWord));
                   setSearchActiveIdx(0);
                 }}
+                onOpenReplace={() => setGlobalReplaceOpen(true)}
                 onClear={() => {
                   setSearchQuery('');
                   setSearchResults([]);
@@ -2760,7 +2765,9 @@ export default function App() {
                 tags={tags}
                 selectedTag={selectedTag}
                 activeTagObj={activeTagObj ?? null}
+                readOnly={readOnly}
                 onSelectTag={setSelectedTag}
+                onRenameTag={(tag) => setRenameTagTarget(tag)}
                 onSelectNote={(p) => void openNote(p)}
               />
             )}
@@ -3887,6 +3894,37 @@ export default function App() {
           />
         );
       })()}
+      <TagRenameModal
+        open={renameTagTarget !== null}
+        initialTag={renameTagTarget ?? ''}
+        onClose={() => setRenameTagTarget(null)}
+        onRenamed={async (_oldTag, newTag) => {
+          setSelectedTag(newTag);
+          await refreshVaultData();
+          if (activeNote) {
+            const refreshed = await api.getNote(activeNote.path);
+            setActiveNote(refreshed);
+            setDraft(refreshed.content);
+            latestMtimeRef.current = refreshed.mtime;
+          }
+        }}
+      />
+
+      <GlobalReplaceModal
+        open={globalReplaceOpen}
+        initialQuery={searchQuery}
+        onClose={() => setGlobalReplaceOpen(false)}
+        onApplied={async () => {
+          await refreshVaultData();
+          if (activeNote) {
+            const refreshed = await api.getNote(activeNote.path);
+            setActiveNote(refreshed);
+            setDraft(refreshed.content);
+            latestMtimeRef.current = refreshed.mtime;
+          }
+        }}
+      />
+
       <QuickCaptureModal
         open={quickCaptureOpen}
         targetPath={(() => {

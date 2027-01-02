@@ -32,6 +32,7 @@ from app.indexer import (
     normalize_rel,
 )
 from app.routers.auth import router as auth_router
+from app.routers.bulk_tools import router as bulk_tools_router
 from app.routers.maintenance import router as maintenance_router
 from app.routers.trash import move_to_trash, router as trash_router
 from app.routers.vault_import import router as vault_import_router
@@ -790,6 +791,7 @@ def _ensure_md_path(rel_path: str) -> str:
 
 app.include_router(auth_router)
 app.include_router(maintenance_router)
+app.include_router(bulk_tools_router)
 app.include_router(trash_router)
 app.include_router(vault_import_router)
 
