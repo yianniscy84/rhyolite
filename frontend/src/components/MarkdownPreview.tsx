@@ -301,6 +301,35 @@ export function MarkdownPreview({
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
 
+    const calloutToggle = target.closest('.callout-toggle') as HTMLButtonElement | null;
+    if (calloutToggle) {
+      e.preventDefault();
+      const callout = calloutToggle.closest('.callout-collapsible') as HTMLElement | null;
+      if (callout) {
+        const nextCollapsed = callout.getAttribute('data-callout-collapsed') !== 'true';
+        callout.setAttribute('data-callout-collapsed', nextCollapsed ? 'true' : 'false');
+        calloutToggle.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
+      }
+      return;
+    }
+
+    const footnoteLink = target.closest(
+      'a[data-footnote-ref], a[data-footnote-backref]',
+    ) as HTMLAnchorElement | null;
+    if (footnoteLink) {
+      const targetId = footnoteLink.dataset.footnoteRef || footnoteLink.dataset.footnoteBackref;
+      if (targetId && bodyRef.current) {
+        e.preventDefault();
+        const escaped =
+          typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+            ? CSS.escape(targetId)
+            : targetId.replace(/["\\]/g, '\\$&');
+        const dest = bodyRef.current.querySelector(`#${escaped}`) as HTMLElement | null;
+        dest?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+    }
+
     const th = target.closest('th[data-col-index]') as HTMLElement | null;
     const tableEl = th?.closest('table[data-table-index]') as HTMLElement | null;
     if (th && tableEl && onSortTable && !readOnly) {
@@ -336,7 +365,7 @@ export function MarkdownPreview({
     }
 
     const link = target.closest('a[data-wikilink]') as HTMLAnchorElement | null;
-    if (link?.dataset.wikilink) {
+    if (link?.dataset.wikilink !== undefined) {
       e.preventDefault();
       onOpenWikilink(
         link.dataset.wikilink,
@@ -344,6 +373,28 @@ export function MarkdownPreview({
         link.dataset.heading || undefined,
       );
       return;
+    }
+
+    const anchorLink = target.closest('a[href^="#"]') as HTMLAnchorElement | null;
+    if (anchorLink && bodyRef.current) {
+      const rawHash = anchorLink.getAttribute('href')?.slice(1) ?? '';
+      if (rawHash) {
+        e.preventDefault();
+        const decoded = decodeURIComponent(rawHash).trim().toLowerCase();
+        const slug = (s: string) =>
+          s
+            .trim()
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}\s-]/gu, '')
+            .replace(/\s+/g, '-');
+        const headings = Array.from(bodyRef.current.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+        const match = headings.find((h) => {
+          const text = (h.textContent ?? '').trim().toLowerCase();
+          return h.id.toLowerCase() === decoded || text === decoded || slug(text) === decoded;
+        });
+        match?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
     }
 
     const diagramEl = target.closest('[data-mermaid-id]') as HTMLElement | null;

@@ -128,6 +128,8 @@
       "livePreviewHint": "Απόκρυψη σύνταξης Markdown στις ανενεργές γραμμές",
       "tableAutoFormat": "Αυτόματη μορφοποίηση πινάκων στην αποθήκευση",
       "tableAutoFormatHint": "Στοίχιση κελιών πίνακα ώστε οι στήλες να ευθυγραμμίζονται στο αρχείο Markdown",
+      "outlineReorder": "Αναδιάταξη διαγράμματος με μεταφορά",
+      "outlineReorderHint": "Επιτρέπει τη μεταφορά επικεφαλίδων στο Διάγραμμα για αναδιάταξη ενοτήτων",
       "spellcheck": "Ορθογραφικός έλεγχος",
       "spellcheckHint": "Ενεργοποίηση ορθογραφικού ελέγχου του browser στον επεξεργαστή",
       "fontFamily": "Γραμματοσειρά επεξεργαστή",
@@ -495,6 +497,19 @@
     "insertBlock": "Εισαγωγή μπλοκ",
     "table": "Πίνακας",
     "callout": "Πλαίσιο επισήμανσης",
+    "calloutFoldNone": "Σταθερό",
+    "calloutFoldOpen": "Ανοιχτό (+)",
+    "calloutFoldClosed": "Κλειστό (-)",
+    "calloutTypes": {
+      "note": "Σημείωση",
+      "info": "Πληροφορία",
+      "tip": "Συμβουλή",
+      "success": "Επιτυχία",
+      "warning": "Προειδοποίηση",
+      "caution": "Προσοχή",
+      "important": "Σημαντικό",
+      "danger": "Κίνδυνος"
+    },
     "mermaidDiagram": "Διάγραμμα Mermaid",
     "mathBlock": "Μαθηματικό μπλοκ",
     "divider": "Διαχωριστικό",
@@ -505,6 +520,9 @@
     "toggleLivePreviewTitle": "Εναλλαγή Ζωντανής Προεπισκόπησης (απόκρυψη σύνταξης Markdown στις ανενεργές γραμμές)",
     "live": "Ζωντανή",
     "source": "Κώδικας"
+  },
+  "preview": {
+    "backToReference": "Επιστροφή στην αναφορά"
   },
   "tableEditor": {
     "label": "Πίνακας",
@@ -676,6 +694,8 @@
     "deleteSomeFailed_other": "Δεν ήταν δυνατή η μετακίνηση {{count}} στοιχείων στον κάδο."
   },
   "notices": {
+    "markdownFormatted": "Το Markdown μορφοποιήθηκε.",
+    "markdownAlreadyClean": "Το Markdown είναι ήδη μορφοποιημένο.",
     "ignoredFolder": "Ο φάκελος \"{{folder}}\" αγνοήθηκε (διαχείριση σε Ρυθμίσεις > Vault)",
     "renamedUpdatedLinks_one": "Μετονομάστηκε και ενημερώθηκε σύνδεσμος σε {{count}} σημείωση.",
     "renamedUpdatedLinks_other": "Μετονομάστηκε και ενημερώθηκαν σύνδεσμοι σε {{count}} σημειώσεις.",
@@ -762,6 +782,8 @@
     "switchTheme": "Εναλλαγή θέματος ({{theme}})",
     "enableLivePreview": "Ενεργοποίηση Ζωντανής Προεπισκόπησης",
     "disableLivePreview": "Απενεργοποίηση Ζωντανής Προεπισκόπησης",
+    "formatMarkdown": "Μορφοποίηση Markdown",
+    "formatMarkdownDetail": "Διόρθωση κενών και τελικών διαστημάτων",
     "openSettings": "Άνοιγμα Ρυθμίσεων",
     "reindexVault": "Επαναευρετηρίαση Vault",
     "newNote": "Νέα σημείωση",

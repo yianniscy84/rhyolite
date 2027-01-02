@@ -75,6 +75,8 @@ import {
   type SortDirection,
 } from './utils/markdownTable';
 import { parseFrontmatter, setFrontmatterProperty } from './utils/frontmatter';
+import { lintAndFormatMarkdown } from './utils/markdownFormat';
+import { reorderOutlineSection } from './utils/outline';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { setAppLanguage } from './i18n';
 import { IconToggle } from './components/ui/icon-toggle';
@@ -1698,6 +1700,19 @@ export default function App() {
 
   const handleOpenWikilink = useCallback(
     async (target: string, resolvedPath?: string, heading?: string) => {
+      // Same-note heading link: [[#Heading]]
+      if (!target.trim() && heading) {
+        const preview = document.querySelector('.markdown-preview');
+        if (preview) {
+          const headings = Array.from(preview.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+          const match = headings.find(
+            (h) => (h.textContent ?? '').trim().toLowerCase() === heading.toLowerCase(),
+          );
+          match?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        return;
+      }
+
       // Check for duplicate titles across folders when target has no folder path
       const cleaned = target.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
       const hasSlash = cleaned.includes('/');
@@ -2223,6 +2238,28 @@ export default function App() {
     return { words, chars: stripped.length, mins: Math.max(1, Math.ceil(words / 220)) };
   }, [draft]);
 
+  const handleFormatMarkdown = useCallback(() => {
+    if (readOnly || !activeNote) return;
+    const formatted = lintAndFormatMarkdown(draft);
+    if (formatted === draft) {
+      notify(t('notices.markdownAlreadyClean'));
+      return;
+    }
+    handleDraftChange(formatted);
+    notify(t('notices.markdownFormatted'));
+  }, [activeNote, draft, handleDraftChange, notify, readOnly, t]);
+
+  const handleReorderOutline = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      if (readOnly || !activeNote) return;
+      const next = reorderOutlineSection(draft, fromIndex, toIndex);
+      if (next !== draft) {
+        handleDraftChange(next);
+      }
+    },
+    [activeNote, draft, handleDraftChange, readOnly],
+  );
+
   const paletteActions = useMemo<PaletteAction[]>(() => {
     const list: PaletteAction[] = [
       { id: 'daily', label: t('palette.openDailyNote'), detail: settings.dailyFolder, icon: 'daily', run: () => void handleOpenDailyNote() },
@@ -2235,6 +2272,15 @@ export default function App() {
       { id: 'settings', label: t('palette.openSettings'), detail: 'Ctrl+,', icon: 'settings', run: () => setSettingsOpen(true) },
       { id: 'reindex', label: t('palette.reindexVault'), icon: 'reindex', run: () => void handleReindex() },
     ];
+    if (activeNote && !readOnly) {
+      list.splice(5, 0, {
+        id: 'format-markdown',
+        label: t('palette.formatMarkdown'),
+        detail: t('palette.formatMarkdownDetail'),
+        icon: 'format',
+        run: handleFormatMarkdown,
+      });
+    }
     if (!readOnly) {
       list.unshift({ id: 'new', label: t('palette.newNote'), icon: 'new', run: () => handleCreateNote() });
       if (multiVault) {
@@ -2243,12 +2289,16 @@ export default function App() {
     }
     return list;
   }, [
+    activeNote,
     handleCreateNote,
     handleCreateVault,
+    handleFormatMarkdown,
     handleOpenDailyNote,
     handleReindex,
+    leftOpen,
     multiVault,
     readOnly,
+    rightOpen,
     settings.dailyFolder,
     settings.livePreview,
     settings.theme,
@@ -3449,11 +3499,13 @@ export default function App() {
               note={activeNote}
               draft={draft}
               readOnly={readOnly}
+              outlineReorderEnabled={settings.outlineReorderEnabled}
               onSelectNote={(p) => void openNote(p)}
               onOpenWikilink={(t, r) => void handleOpenWikilink(t, r)}
               onSelectTag={handleSelectTag}
               onLinkMention={(src, title) => void handleLinkMention(src, title)}
               onJumpToHeading={handleJumpToHeading}
+              onReorderOutline={handleReorderOutline}
               onSetProperty={handleSetProperty}
             />
           </div>

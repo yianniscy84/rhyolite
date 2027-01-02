@@ -115,4 +115,23 @@ describe('renderMarkdown', () => {
     expect(html).toContain('<a href="https://preview.redd.it/example.png"');
     expect(html).toContain('>r/homeassistant - Caption</a>');
   });
+
+  it('renders collapsible callouts with toggle button and fold state', () => {
+    const html = renderMarkdown('> [!warning]- Watch out\n> Hidden body\n', NOTES);
+    expect(html).toContain('callout-collapsible');
+    expect(html).toContain('data-callout-collapsed="true"');
+    expect(html).toContain('class="callout-title callout-toggle"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('Watch out');
+  });
+
+  it('renders footnotes with numbered references and back-links', () => {
+    const md = 'Some fact[^1] here.\n\n[^1]: Source note.\n';
+    const html = renderMarkdown(md, NOTES);
+    expect(html).toContain('data-footnote-ref="fn-1"');
+    expect(html).toContain('id="fnref-1"');
+    expect(html).toContain('id="fn-1"');
+    expect(html).toContain('Source note.');
+    expect(html).toContain('data-footnote-backref="fnref-1"');
+  });
 });
