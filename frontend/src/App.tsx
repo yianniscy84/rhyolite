@@ -900,23 +900,48 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, authenticated]);
 
-  // Keep URL ?view=calendar|graph in sync when switching between Note, Calendar, and Graph
+  // Keep URL ?view=calendar|graph, ?canvas=..., and ?pdf=... in sync
   const isPopStateRef = useRef(false);
   useEffect(() => {
     if (!authenticated) return;
     const params = new URLSearchParams(window.location.search);
-    const desired = showGraph ? 'graph' : showCalendar ? 'calendar' : null;
-    const current = params.get('view');
-    if (current === desired) {
+    const desiredView = showGraph ? 'graph' : showCalendar ? 'calendar' : null;
+    const desiredCanvas = !desiredView ? activeCanvasPath : null;
+    const desiredPdf = !desiredView && !desiredCanvas ? activePdfPath : null;
+
+    const currentView = params.get('view');
+    const currentCanvas = params.get('canvas');
+    const currentPdf = params.get('pdf');
+    if (
+      currentView === desiredView &&
+      currentCanvas === desiredCanvas &&
+      currentPdf === desiredPdf
+    ) {
       isPopStateRef.current = false;
       return;
     }
-    if (desired) {
+
+    if (desiredView) {
       params.delete('note');
-      params.set('view', desired);
+      params.delete('canvas');
+      params.delete('pdf');
+      params.set('view', desiredView);
+    } else if (desiredCanvas) {
+      params.delete('view');
+      params.delete('note');
+      params.delete('pdf');
+      params.set('canvas', desiredCanvas);
+    } else if (desiredPdf) {
+      params.delete('view');
+      params.delete('note');
+      params.delete('canvas');
+      params.set('pdf', desiredPdf);
     } else {
       params.delete('view');
+      params.delete('canvas');
+      params.delete('pdf');
     }
+
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     if (isPopStateRef.current) {
@@ -924,7 +949,7 @@ export default function App() {
       return;
     }
     window.history.replaceState(null, '', nextUrl);
-  }, [authenticated, showCalendar, showGraph]);
+  }, [activeCanvasPath, activePdfPath, authenticated, showCalendar, showGraph]);
 
   // Browser Back/Forward support
   useEffect(() => {
@@ -932,17 +957,35 @@ export default function App() {
     const onPopState = () => {
       const params = new URLSearchParams(window.location.search);
       const viewParam = params.get('view');
+      const canvasParam = params.get('canvas');
+      const pdfParam = params.get('pdf');
       const noteParam = params.get('note');
       isPopStateRef.current = true;
       if (viewParam === 'graph') {
+        setActiveCanvasPath(null);
+        setActivePdfPath(null);
         setShowGraph(true);
         setShowCalendar(false);
       } else if (viewParam === 'calendar') {
+        setActiveCanvasPath(null);
+        setActivePdfPath(null);
         setShowCalendar(true);
         setShowGraph(false);
+      } else if (canvasParam) {
+        setShowGraph(false);
+        setShowCalendar(false);
+        setActivePdfPath(null);
+        setActiveCanvasPath(canvasParam);
+      } else if (pdfParam) {
+        setShowGraph(false);
+        setShowCalendar(false);
+        setActiveCanvasPath(null);
+        setActivePdfPath(pdfParam);
       } else {
         setShowGraph(false);
         setShowCalendar(false);
+        setActiveCanvasPath(null);
+        setActivePdfPath(null);
         if (noteParam && noteParam !== latestPathRef.current) {
           void openNote(noteParam, false);
         }

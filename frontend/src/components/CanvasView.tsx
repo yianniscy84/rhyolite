@@ -678,13 +678,23 @@ export function CanvasView({
           <defs>
             <marker
               id="canvas-arrow"
-              markerWidth="10"
-              markerHeight="7"
-              refX="9"
-              refY="3.5"
+              markerWidth="7"
+              markerHeight="5"
+              refX="6.5"
+              refY="2.5"
               orient="auto"
             >
-              <polygon points="0 0, 10 3.5, 0 7" fill="currentColor" />
+              <polygon points="0 0, 7 2.5, 0 5" fill="var(--text-muted)" />
+            </marker>
+            <marker
+              id="canvas-arrow-selected"
+              markerWidth="7"
+              markerHeight="5"
+              refX="6.5"
+              refY="2.5"
+              orient="auto"
+            >
+              <polygon points="0 0, 7 2.5, 0 5" fill="var(--accent)" />
             </marker>
           </defs>
           {canvas.edges.map((edge) => {
@@ -714,7 +724,13 @@ export function CanvasView({
                   fill="none"
                   stroke={stroke}
                   strokeWidth={isSelected ? 2.5 : 1.75}
-                  markerEnd={edge.toEnd === 'none' ? undefined : 'url(#canvas-arrow)'}
+                  markerEnd={
+                    edge.toEnd === 'none'
+                      ? undefined
+                      : isSelected
+                        ? 'url(#canvas-arrow-selected)'
+                        : 'url(#canvas-arrow)'
+                  }
                 />
                 {edge.label && (
                   <foreignObject x={midX - 60} y={midY - 12} width={120} height={24}>
@@ -801,7 +817,7 @@ export function CanvasView({
                     style={{ color: 'var(--text-primary)' }}
                   />
                 ) : (
-                  <div className="h-full w-full overflow-auto p-3 text-xs leading-relaxed">
+                  <div className="canvas-card-md h-full w-full overflow-y-auto rounded-xl p-3 text-xs leading-relaxed">
                     {node.text?.trim() ? (
                       <MarkdownPreview
                         content={node.text}
@@ -824,10 +840,10 @@ export function CanvasView({
                 ))}
 
               {node.type === 'file' && (
-                <div className="flex h-full flex-col justify-between p-3">
+                <div className="flex h-full min-h-0 flex-col justify-between gap-2 overflow-hidden p-3">
                   <div className="flex min-w-0 items-start gap-2">
-                    <FileText size={15} className="mt-0.5 shrink-0" style={{ color: 'var(--accent)' }} />
-                    <div className="min-w-0">
+                    <FileText size={14} className="mt-0.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                    <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-semibold">
                         {(node.file ?? '').split('/').pop()?.replace(/\.md$/i, '') || t('canvasView.noteCard')}
                       </div>
@@ -848,7 +864,7 @@ export function CanvasView({
                           onOpenNote(target);
                         }
                       }}
-                      className="inline-flex w-fit items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                      className="inline-flex w-fit shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
                       style={{ borderColor: 'var(--border)', color: 'var(--accent)' }}
                     >
                       <FolderOpen size={11} />
