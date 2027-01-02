@@ -841,6 +841,14 @@ export function SettingsModal({
                       />
 
                       <SwitchRow
+                        label={t('settings.editor.typewriterMode')}
+                        description={t('settings.editor.typewriterModeHint')}
+                        checked={settings.typewriterMode}
+                        disabled={readOnly}
+                        onCheckedChange={(checked) => onUpdate({ typewriterMode: checked })}
+                      />
+
+                      <SwitchRow
                         label={t('settings.editor.lineNumbers')}
                         description={t('settings.editor.lineNumbersHint')}
                         checked={settings.lineNumbers}

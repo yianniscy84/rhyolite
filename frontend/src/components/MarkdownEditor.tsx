@@ -15,7 +15,7 @@ import {
   undoDepth,
 } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { HighlightStyle, codeFolding, foldGutter, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { openSearchPanel, searchKeymap } from '@codemirror/search';
 import { Annotation, EditorState, Transaction } from '@codemirror/state';
@@ -23,6 +23,7 @@ import { EditorView, drawSelection, keymap, lineNumbers as cmLineNumbers } from 
 import { tags as t } from '@lezer/highlight';
 import type { NoteSummary } from '../types';
 import { TREE_DRAG_TYPE, treeDropLink } from '../utils/dropLink';
+import { hasRichHtml, htmlToMarkdown } from '../utils/htmlToMarkdown';
 import { computeTextChanges } from '../utils/textChanges';
 import { buildWikilinkCompletions } from '../utils/noteAliases';
 import {
@@ -65,6 +66,7 @@ interface MarkdownEditorProps {
   livePreview: boolean;
   spellcheck?: boolean;
   lineNumbers?: boolean;
+  typewriterMode?: boolean;
   tabSize?: 2 | 4;
   availableImages?: string[];
   onToggleLivePreview: () => void;
@@ -87,6 +89,7 @@ export function MarkdownEditor({
   livePreview,
   spellcheck = false,
   lineNumbers = false,
+  typewriterMode = false,
   tabSize = 2,
   availableImages = [],
   onToggleLivePreview,
@@ -536,6 +539,25 @@ export function MarkdownEditor({
               return true;
             }
           }
+          const html = event.clipboardData?.getData('text/html') ?? '';
+          if (html && hasRichHtml(html)) {
+            const filesInClip = Array.from(event.clipboardData?.items ?? []).some(
+              (item) => item.kind === 'file',
+            );
+            if (!filesInClip) {
+              const md = htmlToMarkdown(html);
+              if (md) {
+                event.preventDefault();
+                const { from, to } = view.state.selection.main;
+                view.dispatch({
+                  changes: { from, to, insert: md },
+                  selection: { anchor: from + md.length },
+                });
+                view.focus();
+                return true;
+              }
+            }
+          }
           if (!onUploadRef.current) return false;
           const items = Array.from(event.clipboardData?.items ?? []);
           const files = items
@@ -590,6 +612,14 @@ export function MarkdownEditor({
           const line = update.state.doc.lineAt(head);
           onCursorRef.current(line.number, head - line.from + 1);
         }
+        if (typewriterMode && (update.selectionSet || update.docChanged)) {
+          const head = update.state.selection.main.head;
+          window.requestAnimationFrame(() => {
+            update.view.dispatch({
+              effects: EditorView.scrollIntoView(head, { y: 'center' }),
+            });
+          });
+        }
         if (update.docChanged) {
           const isExternalSync = update.transactions.some((tr) =>
             tr.annotation(externalSync),
@@ -603,6 +633,16 @@ export function MarkdownEditor({
 
     if (lineNumbers) {
       extensions.push(cmLineNumbers());
+    }
+    extensions.push(codeFolding(), foldGutter());
+    if (typewriterMode) {
+      extensions.push(
+        EditorView.theme({
+          '.cm-content': {
+            paddingBottom: '45vh',
+          },
+        }),
+      );
     }
     if (livePreview) {
       const noteFolder = notePath?.includes('/')
@@ -645,7 +685,7 @@ export function MarkdownEditor({
     };
     // Recreate editor cleanly when switching notes or core editor options
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notePath, readOnly, livePreview, spellcheck, lineNumbers, tabSize]);
+  }, [notePath, readOnly, livePreview, spellcheck, lineNumbers, typewriterMode, tabSize]);
 
   // Keep external updates (like checkbox toggling in preview) synced into the editor
   useEffect(() => {

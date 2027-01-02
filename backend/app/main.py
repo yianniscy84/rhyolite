@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import mimetypes
@@ -133,6 +134,8 @@ SETTINGS_ALLOWED_KEYS = {
     "vaultNickname",
     "savedSearches",
     "quickCaptureTarget",
+    "typewriterMode",
+    "compressPastedImages",
 }
 SETTINGS_MAX_BYTES = 64 * 1024
 UPLOAD_MAX_BYTES = 25 * 1024 * 1024
@@ -1082,6 +1085,7 @@ async def upload_attachment(
         target = idx.safe_path(rel_path)
 
     total = 0
+    digest = hashlib.sha256()
     fd, tmp_name = tempfile.mkstemp(prefix=".rhyolite-upload-", suffix=".tmp", dir=str(target.parent))
     try:
         with os.fdopen(fd, "wb") as out:
@@ -1092,7 +1096,36 @@ async def upload_attachment(
                 total += len(chunk)
                 if total > UPLOAD_MAX_BYTES:
                     raise HTTPException(status_code=413, detail="File exceeds 25 MB limit")
+                digest.update(chunk)
                 out.write(chunk)
+        upload_hash = digest.hexdigest()
+        # Deduplicate against existing vault attachments of identical size & SHA-256
+        existing_match: str | None = None
+        for existing_rel in list(idx.attachments):
+            try:
+                existing_full = idx.safe_path(existing_rel)
+                if not existing_full.is_file():
+                    continue
+                if existing_full.stat().st_size != total:
+                    continue
+                eh = hashlib.sha256()
+                with existing_full.open("rb") as fh:
+                    for block in iter(lambda: fh.read(UPLOAD_CHUNK_BYTES), b""):
+                        eh.update(block)
+                if eh.hexdigest() == upload_hash:
+                    existing_match = existing_rel
+                    break
+            except (OSError, ValueError):
+                continue
+        if existing_match is not None:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+            return {
+                "path": existing_match,
+                "filename": Path(existing_match).name,
+                "size": total,
+                "deduped": True,
+            }
         os.replace(tmp_name, target)
     except HTTPException:
         if os.path.exists(tmp_name):
@@ -1107,6 +1140,7 @@ async def upload_attachment(
         "path": rel_path,
         "filename": clean_name,
         "size": total,
+        "deduped": False,
     }
 
 
