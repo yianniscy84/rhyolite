@@ -353,7 +353,16 @@
     "noTasks": "No tasks found.",
     "noOpenTasks": "No open tasks found.",
     "noTags": "No tags indexed yet.",
-    "notesWithTag": "Notes with #{{tag}}"
+    "notesWithTag": "Notes with #{{tag}}",
+    "matchCase": "Match case",
+    "wholeWord": "Whole word",
+    "saveSearch": "Save search",
+    "savedSearches": "Saved searches",
+    "savedSearchNamePlaceholder": "Name for this search",
+    "deleteSavedSearch": "Delete saved search",
+    "openReplace": "Global search and replace",
+    "replaceShort": "Replace",
+    "renameTag": "Rename or merge tag"
   },
   "security": {
     "requireSignIn": "Require sign-in",

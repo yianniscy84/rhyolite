@@ -234,10 +234,14 @@ export const api = {
     return (await res.json()) as { path: string; filename: string; size: number };
   },
   tags: () => request<{ tags: TagItem[] }>('/api/tags'),
-  search: (q: string) =>
-    request<{ query: string; results: SearchResult[] }>(
-      `/api/search?q=${encodeURIComponent(q)}`,
-    ),
+  search: (q: string, options?: { caseSensitive?: boolean; wholeWord?: boolean }) => {
+    const params = new URLSearchParams({ q });
+    if (options?.caseSensitive) params.set('case_sensitive', 'true');
+    if (options?.wholeWord) params.set('whole_word', 'true');
+    return request<{ query: string; results: SearchResult[] }>(
+      `/api/search?${params.toString()}`,
+    );
+  },
   graph: (center?: string, depth = 1) => {
     const params = new URLSearchParams();
     if (center) {

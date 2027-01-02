@@ -60,6 +60,15 @@ export interface RhyoliteSettings {
   folderNotesAutoCreate: boolean;
   ignoredFolders: string[];
   vaultNickname: string;
+  savedSearches: SavedSearchItem[];
+}
+
+export interface SavedSearchItem {
+  id: string;
+  name: string;
+  query: string;
+  caseSensitive?: boolean;
+  wholeWord?: boolean;
 }
 
 export const DEVICE_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
@@ -96,6 +105,7 @@ export const VAULT_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
   'folderNotesAutoCreate',
   'ignoredFolders',
   'vaultNickname',
+  'savedSearches',
 ];
 
 export const SETTINGS_CACHE_KEY = 'rhyolite_settings';
@@ -131,6 +141,7 @@ export const DEFAULT_SETTINGS: RhyoliteSettings = {
   folderNotesAutoCreate: false,
   ignoredFolders: [],
   vaultNickname: '',
+  savedSearches: [],
 };
 
 export function splitSettings(settings: RhyoliteSettings): {
@@ -290,7 +301,32 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
       typeof raw.vaultNickname === 'string'
         ? raw.vaultNickname.slice(0, 48)
         : DEFAULT_SETTINGS.vaultNickname,
+    savedSearches: normalizeSavedSearches(raw.savedSearches),
   };
+}
+
+export function normalizeSavedSearches(raw: unknown): SavedSearchItem[] {
+  if (!Array.isArray(raw)) return [];
+  const result: SavedSearchItem[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const id = typeof obj.id === 'string' ? obj.id.trim().slice(0, 64) : '';
+    const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 80) : '';
+    const query = typeof obj.query === 'string' ? obj.query.trim().slice(0, 300) : '';
+    if (!id || !name || !query || seen.has(id)) continue;
+    seen.add(id);
+    result.push({
+      id,
+      name,
+      query,
+      ...(obj.caseSensitive === true ? { caseSensitive: true } : {}),
+      ...(obj.wholeWord === true ? { wholeWord: true } : {}),
+    });
+    if (result.length >= 50) break;
+  }
+  return result;
 }
 
 /** Merge incoming vault-synced settings while keeping device-local keys untouched. */

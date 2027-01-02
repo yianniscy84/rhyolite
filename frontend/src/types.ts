@@ -21,6 +21,8 @@ export interface BacklinkItem {
   source: string;
   title: string;
   snippet: string;
+  context?: string;
+  line?: number;
 }
 
 export interface OutgoingLinkItem {
@@ -71,6 +73,16 @@ export interface SearchResult {
   tags: string[];
   snippet: string;
   score: number;
+  line?: number;
+  match_query?: string;
+}
+
+export interface SavedSearch {
+  id: string;
+  name: string;
+  query: string;
+  caseSensitive?: boolean;
+  wholeWord?: boolean;
 }
 
 export interface GraphNode {

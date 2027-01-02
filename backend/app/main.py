@@ -130,6 +130,7 @@ SETTINGS_ALLOWED_KEYS = {
     "folderNotesAutoCreate",
     "ignoredFolders",
     "vaultNickname",
+    "savedSearches",
 }
 SETTINGS_MAX_BYTES = 64 * 1024
 UPLOAD_MAX_BYTES = 25 * 1024 * 1024
@@ -1118,8 +1119,20 @@ def get_tags(request: Request) -> dict[str, Any]:
 
 
 @app.get("/api/search")
-def search(request: Request, q: str = Query("", min_length=0)) -> dict[str, Any]:
-    return {"query": q, "results": _get_index(request).search(q)}
+def search(
+    request: Request,
+    q: str = Query("", min_length=0),
+    case_sensitive: bool = Query(False),
+    whole_word: bool = Query(False),
+) -> dict[str, Any]:
+    return {
+        "query": q,
+        "results": _get_index(request).search(
+            q,
+            case_sensitive=case_sensitive,
+            whole_word=whole_word,
+        ),
+    }
 
 
 @app.get("/api/graph")

@@ -164,6 +164,7 @@ class NoteRecord:
     raw_links: list[str] = field(default_factory=list)
     resolved_links: list[str] = field(default_factory=list)
     link_snippets: dict[str, str] = field(default_factory=dict)
+    link_contexts: dict[str, dict[str, Any]] = field(default_factory=dict)
     content_low: str = ""
     clean_text: str = ""
     has_task: bool = False
@@ -301,7 +302,8 @@ class VaultIndex:
                 raw_links.append(target)
 
         lines = content.splitlines() if raw_links else []
-        link_snippets = {t: self._find_snippet(lines, t) for t in raw_links}
+        link_contexts = {t: self._find_snippet_detail(lines, t) for t in raw_links}
+        link_snippets = {t: ctx["snippet"] for t, ctx in link_contexts.items()}
         content_low = content.lower()
         clean_text = WIKILINK_RE.sub(" ", strip_code(content))
         has_task = bool(TASK_ANY_RE.search(clean_body))
@@ -318,6 +320,7 @@ class VaultIndex:
             aliases=aliases,
             raw_links=raw_links,
             link_snippets=link_snippets,
+            link_contexts=link_contexts,
             content_low=content_low,
             clean_text=clean_text,
             has_task=has_task,
@@ -364,14 +367,17 @@ class VaultIndex:
                     if dst in resolved:
                         continue
                     resolved.append(dst)
-                    snippet = rec.link_snippets.get(target, "")
-                    backlinks.setdefault(dst, []).append(
-                        {
-                            "source": src_path,
-                            "title": rec.title,
-                            "snippet": snippet,
-                        }
-                    )
+                    ctx = rec.link_contexts.get(target)
+                    entry: dict[str, Any] = {
+                        "source": src_path,
+                        "title": rec.title,
+                        "snippet": ctx["snippet"] if ctx else rec.link_snippets.get(target, ""),
+                    }
+                    if ctx and ctx.get("line"):
+                        entry["line"] = ctx["line"]
+                    if ctx and ctx.get("context"):
+                        entry["context"] = ctx["context"]
+                    backlinks.setdefault(dst, []).append(entry)
             rec.resolved_links = resolved
 
         self.backlinks = backlinks
@@ -428,14 +434,17 @@ class VaultIndex:
                 if dst in resolved:
                     continue
                 resolved.append(dst)
-                snippet = rec.link_snippets.get(target, "")
-                self.backlinks.setdefault(dst, []).append(
-                    {
-                        "source": rec.path,
-                        "title": rec.title,
-                        "snippet": snippet,
-                    }
-                )
+                ctx = rec.link_contexts.get(target)
+                entry: dict[str, Any] = {
+                    "source": rec.path,
+                    "title": rec.title,
+                    "snippet": ctx["snippet"] if ctx else rec.link_snippets.get(target, ""),
+                }
+                if ctx and ctx.get("line"):
+                    entry["line"] = ctx["line"]
+                if ctx and ctx.get("context"):
+                    entry["context"] = ctx["context"]
+                self.backlinks.setdefault(dst, []).append(entry)
         rec.resolved_links = resolved
 
     def _refresh_unresolved_links(self) -> None:
@@ -455,14 +464,17 @@ class VaultIndex:
                 if dst not in resolved:
                     resolved.append(dst)
                     changed = True
-                    snippet = rec.link_snippets.get(target, "")
-                    self.backlinks.setdefault(dst, []).append(
-                        {
-                            "source": src_path,
-                            "title": rec.title,
-                            "snippet": snippet,
-                        }
-                    )
+                    ctx = rec.link_contexts.get(target)
+                    entry: dict[str, Any] = {
+                        "source": src_path,
+                        "title": rec.title,
+                        "snippet": ctx["snippet"] if ctx else rec.link_snippets.get(target, ""),
+                    }
+                    if ctx and ctx.get("line"):
+                        entry["line"] = ctx["line"]
+                    if ctx and ctx.get("context"):
+                        entry["context"] = ctx["context"]
+                    self.backlinks.setdefault(dst, []).append(entry)
             if changed:
                 rec.resolved_links = resolved
 
@@ -785,14 +797,30 @@ class VaultIndex:
             raise
 
     def _find_snippet(self, lines: list[str], target: str) -> str:
+        return str(self._find_snippet_detail(lines, target)["snippet"])
+
+    def _find_snippet_detail(self, lines: list[str], target: str) -> dict[str, Any]:
         t_low = target.lower()
-        for line in lines:
+        for idx, line in enumerate(lines):
             if f"[[{t_low}" in line.lower() or t_low in line.lower():
                 stripped = line.strip()
-                if len(stripped) > 180:
-                    return stripped[:177] + "..."
-                return stripped
-        return ""
+                snippet = stripped[:177] + "..." if len(stripped) > 180 else stripped
+                ctx_lines: list[str] = []
+                if idx > 0:
+                    prev_s = lines[idx - 1].strip()
+                    if prev_s:
+                        ctx_lines.append(prev_s[:160])
+                ctx_lines.append(stripped[:200])
+                if idx + 1 < len(lines):
+                    next_s = lines[idx + 1].strip()
+                    if next_s:
+                        ctx_lines.append(next_s[:160])
+                return {
+                    "snippet": snippet,
+                    "context": "\n".join(ctx_lines),
+                    "line": idx + 1,
+                }
+        return {"snippet": "", "context": "", "line": 0}
 
     def resolve_link(self, target: str) -> str | None:
         cleaned = normalize_rel(target)
@@ -1020,31 +1048,57 @@ class VaultIndex:
             self.upsert_note(rel_path)
             return True
 
-    def search(self, query: str) -> list[dict[str, Any]]:
+    def search(
+        self,
+        query: str,
+        case_sensitive: bool = False,
+        whole_word: bool = False,
+    ) -> list[dict[str, Any]]:
         raw = query.strip()
         if not raw:
             return []
 
         tag_filters: list[str] = []
         path_filters: list[str] = []
+        before_date = ""
+        after_date = ""
         require_task = False
         free_tokens: list[str] = []
 
+        date_re = re.compile(r"^\d{4}-\d{2}-\d{2}$")
         for token in raw.split():
             low_tok = token.lower()
             if low_tok.startswith("tag:") and len(token) > 4:
                 tag_filters.append(token[4:].lstrip("#").lower())
             elif low_tok.startswith("path:") and len(token) > 5:
                 path_filters.append(token[5:].replace("\\", "/").lower())
+            elif low_tok.startswith("before:") and date_re.match(token[7:]):
+                before_date = token[7:]
+            elif low_tok.startswith("after:") and date_re.match(token[6:]):
+                after_date = token[6:]
             elif low_tok == "has:task":
                 require_task = True
             else:
                 free_tokens.append(token)
 
-        q = " ".join(free_tokens).strip().lower()
-        has_filters = bool(tag_filters or path_filters or require_task)
-        if not q and not has_filters:
+        q_raw = " ".join(free_tokens).strip()
+        has_filters = bool(tag_filters or path_filters or before_date or after_date or require_task)
+        if not q_raw and not has_filters:
             return []
+
+        q_flags = 0 if case_sensitive else re.IGNORECASE
+        q_pat: re.Pattern[str] | None = None
+        if q_raw:
+            escaped = re.escape(q_raw)
+            q_pat = re.compile(rf"\b{escaped}\b" if whole_word else escaped, q_flags)
+
+        def note_date_str(rec: NoteRecord) -> str:
+            fm_date = rec.frontmatter.get("date")
+            if fm_date is not None:
+                s = str(fm_date).strip()[:10]
+                if date_re.match(s):
+                    return s
+            return time.strftime("%Y-%m-%d", time.localtime(rec.mtime))
 
         with self._lock:
             results: list[dict[str, Any]] = []
@@ -1056,26 +1110,36 @@ class VaultIndex:
                     continue
                 if path_filters and not all(pf in rec.path.lower() for pf in path_filters):
                     continue
+                if before_date or after_date:
+                    nds = note_date_str(rec)
+                    if before_date and nds > before_date:
+                        continue
+                    if after_date and nds < after_date:
+                        continue
                 if require_task and not rec.has_task:
                     continue
 
-                score = 10 if has_filters and not q else 0
+                score = 10 if has_filters and not q_raw else 0
                 snippet = ""
-                if q:
-                    title_low = rec.title.lower()
-                    if q == title_low:
+                match_line: int | None = None
+                if q_pat is not None:
+                    title_cmp = rec.title if case_sensitive else rec.title.lower()
+                    q_cmp = q_raw if case_sensitive else q_raw.lower()
+                    if title_cmp == q_cmp:
                         score += 100
-                    elif q in title_low:
+                    elif q_pat.search(rec.title):
                         score += 40
-                    if q in rec.path.lower():
+                    if q_pat.search(rec.path):
                         score += 15
-                    if any(q in rt for rt in rec_tags_low):
+                    if any(q_pat.search(rt) for rt in rec.tags):
                         score += 20
-                    idx = rec.content_low.find(q)
-                    if idx != -1:
-                        score += 10 + min(rec.content_low.count(q), 10)
-                        start = max(0, idx - 50)
-                        end = min(len(rec.content), idx + len(q) + 90)
+                    matches = list(q_pat.finditer(rec.content))
+                    if matches:
+                        first_m = matches[0]
+                        score += 10 + min(len(matches), 10)
+                        match_line = rec.content.count("\n", 0, first_m.start()) + 1
+                        start = max(0, first_m.start() - 50)
+                        end = min(len(rec.content), first_m.end() + 90)
                         snippet = rec.content[start:end].replace("\n", " ").strip()
                         if start > 0:
                             snippet = "..." + snippet
@@ -1092,16 +1156,19 @@ class VaultIndex:
                         snippet = joined[:137] + "..." if len(joined) > 140 else joined
 
                 if score > 0:
-                    results.append(
-                        {
-                            "path": rec.path,
-                            "title": rec.title,
-                            "folder": rec.folder,
-                            "tags": rec.tags,
-                            "snippet": snippet,
-                            "score": score,
-                        }
-                    )
+                    item: dict[str, Any] = {
+                        "path": rec.path,
+                        "title": rec.title,
+                        "folder": rec.folder,
+                        "tags": rec.tags,
+                        "snippet": snippet,
+                        "score": score,
+                    }
+                    if match_line is not None:
+                        item["line"] = match_line
+                    if q_raw:
+                        item["match_query"] = q_raw
+                    results.append(item)
             results.sort(key=lambda r: (-r["score"], r["title"].lower()))
             return results[:50]
 
