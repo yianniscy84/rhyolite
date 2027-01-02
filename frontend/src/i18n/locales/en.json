@@ -580,7 +580,8 @@
     "statusDone": "Done",
     "statusArchived": "Archived",
     "statusPaused": "Paused",
-    "selectPlaceholder": "Select..."
+    "selectPlaceholder": "Select...",
+    "openLink": "Open link"
   },
   "fileTree": {
     "empty": "No notes yet. Create your first note to get started.",

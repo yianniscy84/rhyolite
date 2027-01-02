@@ -3346,6 +3346,7 @@ export default function App() {
               onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
               onOpenDiagram={setLightboxDiagram}
               onSortTable={readOnly ? undefined : handleSortTable}
+              onSetProperty={handleSetProperty}
             />
           ) : (
             <div className="grid h-full grid-cols-1 lg:grid-cols-2">
@@ -3389,6 +3390,7 @@ export default function App() {
                   onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
                   onOpenDiagram={setLightboxDiagram}
                   onSortTable={readOnly ? undefined : handleSortTable}
+                  onSetProperty={handleSetProperty}
                 />
               </div>
             </div>
