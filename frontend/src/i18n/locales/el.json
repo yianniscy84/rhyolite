@@ -643,6 +643,7 @@
       "createFolderNote": "Δημιουργία σημείωσης φακέλου",
       "toggleFolder": "Εναλλαγή φακέλου",
       "rename": "Μετονομασία",
+      "duplicate": "Δημιουργία αντιγράφου",
       "moveTo": "Μετακίνηση σε...",
       "moveMany": "Μετακίνηση {{count}} στοιχείων σε...",
       "copyPath": "Αντιγραφή διαδρομής",
@@ -709,6 +710,7 @@
     "breadcrumb": "Διαδρομή σημείωσης"
   },
   "errors": {
+    "duplicateNote": "Αποτυχία δημιουργίας αντιγράφου σημείωσης.",
     "openNote": "Αποτυχία ανοίγματος σημείωσης",
     "saveNote": "Αποτυχία αποθήκευσης σημείωσης",
     "loadVault": "Αποτυχία φόρτωσης vault",
@@ -739,6 +741,7 @@
     "deleteSomeFailed_other": "Δεν ήταν δυνατή η μετακίνηση {{count}} στοιχείων στον κάδο."
   },
   "notices": {
+    "duplicatedNote": "Δημιουργήθηκε αντίγραφο: {{path}}.",
     "markdownFormatted": "Το Markdown μορφοποιήθηκε.",
     "markdownAlreadyClean": "Το Markdown είναι ήδη μορφοποιημένο.",
     "ignoredFolder": "Ο φάκελος \"{{folder}}\" αγνοήθηκε (διαχείριση σε Ρυθμίσεις > Vault)",
