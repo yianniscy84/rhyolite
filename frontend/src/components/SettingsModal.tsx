@@ -3,63 +3,46 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useTranslation } from 'react-i18next';
 import {
   Archive,
-  Check,
   ChevronDown,
   ChevronRight,
   Files,
   FolderCog,
   FolderTree,
-  Globe,
   HardDrive,
   ImageDown,
   Keyboard,
   LayoutTemplate,
   Lock,
-  Monitor,
-  Moon,
   Palette,
   PenLine,
   RotateCcw,
-  Save,
   Search,
   SearchCheck,
   ShieldCheck,
-  SlidersHorizontal,
   Sparkles,
-  Sun,
   Trash2,
-  Type,
   User,
   Users,
   X,
 } from 'lucide-react';
 import { api } from '../api';
-import { SUPPORTED_LANGUAGES } from '../i18n';
 import type { AuthRole, AuthStatus, TemplateItem, VaultItem } from '../types';
-import {
-  THEME_PALETTES,
-  THEME_SURFACES,
-  resolveTheme,
-  type EditorFontFamily,
-  type EditorLineHeight,
-  type RhyoliteSettings,
-  type ThemePreference,
-} from '../utils/settings';
-import { SHORTCUT_GROUPS, formatShortcutKey } from '../utils/shortcuts';
+import type { RhyoliteSettings } from '../utils/settings';
 import { AccountTab } from './settings/AccountTab';
+import { AppearanceTab } from './settings/AppearanceTab';
 import { AuthTab } from './settings/AuthTab';
 import { BackupTab } from './settings/BackupTab';
+import { EditorTab } from './settings/EditorTab';
 import { FileTreeTab } from './settings/FileTreeTab';
+import { LayoutTab } from './settings/LayoutTab';
 import { MaintenanceTab } from './settings/MaintenanceTab';
 import { NotesFilesTab } from './settings/NotesFilesTab';
-import { SettingsSection } from './settings/SettingsSection';
 import { SettingsTabHeader } from './settings/SettingsTabHeader';
+import { ShortcutsTab } from './settings/ShortcutsTab';
 import { TrashTab } from './settings/TrashTab';
 import { UsersPermissionsTab } from './settings/UsersPermissionsTab';
 import { VaultTab } from './settings/VaultTab';
 import { Button } from './ui/button';
-import { Field, SwitchRow } from './ui/field';
-import { Select } from './ui/select';
 
 type SettingsTab =
   | 'appearance'
@@ -143,7 +126,6 @@ export function SettingsModal({
   const { t } = useTranslation();
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'appearance');
   const [confirmReset, setConfirmReset] = useState(false);
-  const [shortcutFilter, setShortcutFilter] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
     try {
       const raw = localStorage.getItem('rhyolite_settings_collapsed_groups');
@@ -384,12 +366,6 @@ export function SettingsModal({
   }, [filteredGroups, normalizedQuery, tab]);
 
   if (!open) return null;
-
-  const themeOptions: Array<{ value: ThemePreference; label: string; Icon: typeof Sun }> = [
-    { value: 'dark', label: t('settings.appearance.themeDark'), Icon: Moon },
-    { value: 'light', label: t('settings.appearance.themeLight'), Icon: Sun },
-    { value: 'system', label: t('settings.appearance.themeSystem'), Icon: Monitor },
-  ];
 
   const isDeviceTab = DEVICE_TABS.has(tab);
   const resetScope: 'device' | 'vault' | null =
@@ -650,411 +626,16 @@ export function SettingsModal({
                   />
                 );
               })()}
-              {tab === 'appearance' && (() => {
-                const isDark = resolveTheme(settings.theme) === 'dark';
-                const activePalette =
-                  THEME_PALETTES.find((p) => p.id === settings.palette) ?? THEME_PALETTES[0];
-                const currentAccent = isDark ? activePalette.darkSwatch : activePalette.lightSwatch;
-                return (
-                  <div className="min-w-0 space-y-4">
-                    <SettingsSection title={t('settings.appearance.theme')} Icon={Palette}>
-                      <div
-                        className="inline-flex rounded-lg border p-1"
-                        style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
-                      >
-                        {themeOptions.map(({ value, label, Icon }) => {
-                          const active = settings.theme === value;
-                          return (
-                            <button
-                              key={value}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => onUpdate({ theme: value })}
-                              className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-                              style={{
-                                background: active ? 'var(--bg-base)' : undefined,
-                                color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                                boxShadow: active ? '0 1px 2px rgba(0,0,0,0.12)' : undefined,
-                              }}
-                            >
-                              <Icon size={13} />
-                              <span>{label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div className="pt-1 text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                        {t('settings.appearance.surface')}
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                        {THEME_SURFACES.map((s) => {
-                          const active = settings.surface === s.id;
-                          const colors = isDark ? s.dark : s.light;
-                          const surfaceLabel = t(`settings.appearance.surfaces.${s.id}`, s.label);
-                          return (
-                            <button
-                              key={s.id}
-                              type="button"
-                              aria-label={surfaceLabel}
-                              aria-pressed={active}
-                              onClick={() => onUpdate({ surface: s.id })}
-                              className="group flex flex-col gap-2 rounded-lg border p-2.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                              style={{
-                                background: 'var(--bg-sidebar)',
-                                borderColor: active ? currentAccent : 'var(--border)',
-                                boxShadow: active ? `0 0 0 1px ${currentAccent}` : undefined,
-                              }}
-                            >
-                              <div
-                                className="flex h-16 w-full gap-1.5 overflow-hidden rounded-lg border p-1.5"
-                                style={{ background: colors.base, borderColor: colors.border }}
-                              >
-                                <div
-                                  className="h-full w-4 shrink-0 rounded-md"
-                                  style={{ background: colors.sidebar, border: `1px solid ${colors.border}` }}
-                                />
-                                <div
-                                  className="flex flex-1 flex-col justify-between rounded-md p-1.5"
-                                  style={{ background: colors.sidebar, border: `1px solid ${colors.border}` }}
-                                >
-                                  <div className="space-y-1">
-                                    <div className="h-1.5 w-3/4 rounded-full" style={{ background: colors.line }} />
-                                    <div className="h-1 w-1/2 rounded-full opacity-70" style={{ background: colors.muted }} />
-                                  </div>
-                                  <div className="h-2 w-7 rounded-full" style={{ background: currentAccent }} />
-                                </div>
-                              </div>
-                              <div className="flex items-center justify-between px-0.5">
-                                <span
-                                  className="text-xs font-medium"
-                                  style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)' }}
-                                >
-                                  {surfaceLabel}
-                                </span>
-                                {active && <Check size={13} style={{ color: currentAccent }} />}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </SettingsSection>
-
-                    <SettingsSection title={t('settings.appearance.accentColor')} Icon={Palette}>
-                      <div className="flex flex-wrap gap-2">
-                        {THEME_PALETTES.map((p) => {
-                          const active = settings.palette === p.id;
-                          const accent = isDark ? p.darkSwatch : p.lightSwatch;
-                          const paletteLabel = t(`settings.appearance.palettes.${p.id}`, p.label);
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              aria-label={paletteLabel}
-                              aria-pressed={active}
-                              onClick={() => onUpdate({ palette: p.id })}
-                              className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-all"
-                              style={{
-                                background: active ? 'var(--bg-elevated)' : 'var(--bg-sidebar)',
-                                borderColor: active ? accent : 'var(--border)',
-                                color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                              }}
-                            >
-                              <span className="h-3 w-3 rounded-full" style={{ background: accent }} />
-                              <span>{paletteLabel}</span>
-                              {active && <Check size={12} style={{ color: accent }} />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </SettingsSection>
-                  </div>
-                );
-              })()}
+              {tab === 'appearance' && (
+                <AppearanceTab settings={settings} onUpdate={onUpdate} />
+              )}
 
               {tab === 'layout' && (
-                <div className="min-w-0 space-y-4">
-                  <SettingsSection title={t('settings.sections.language')} Icon={Globe}>
-                    <Field
-                      htmlFor="settings-language"
-                      label={t('settings.appearance.language')}
-                      hint={t('settings.appearance.languageHint')}
-                    >
-                      <Select
-                        id="settings-language"
-                        value={settings.language}
-                        onChange={(e) => onUpdate({ language: e.target.value })}
-                        style={{ background: 'var(--bg-sidebar)' }}
-                      >
-                        <option value="system">{t('settings.appearance.languageSystem')}</option>
-                        {SUPPORTED_LANGUAGES.map((lang) => (
-                          <option key={lang.code} value={lang.code}>
-                            {lang.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                  </SettingsSection>
-
-                  <SettingsSection title={t('settings.sections.layoutReading')} Icon={LayoutTemplate}>
-                    <div>
-                      <div className="mb-2 font-medium" style={{ color: 'var(--text-primary)' }}>
-                        {t('settings.editor.fontSize')}
-                      </div>
-                      <div className="grid grid-cols-4 gap-2">
-                        {[
-                          [13.5, t('settings.appearance.fontSizeCompact')],
-                          [14.5, t('settings.appearance.fontSizeDefault')],
-                          [16, t('settings.appearance.fontSizeLarge')],
-                          [17.5, t('settings.appearance.fontSizeXL')],
-                        ].map(([size, label]) => {
-                          const active = settings.editorFontSize === size;
-                          return (
-                            <button
-                              key={String(size)}
-                              type="button"
-                              onClick={() => onUpdate({ editorFontSize: Number(size) })}
-                              className="rounded-lg border py-2 text-center transition-colors"
-                              style={{
-                                background: active ? 'var(--accent-surface)' : 'var(--bg-sidebar)',
-                                borderColor: active ? 'var(--accent)' : 'var(--border)',
-                                color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                              }}
-                            >
-                              <div className="font-medium">{label}</div>
-                              <div className="text-[10px] opacity-70">{size}px</div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="mb-2 font-medium" style={{ color: 'var(--text-primary)' }}>
-                        {t('settings.appearance.columnWidth')}
-                      </div>
-                      <div className="grid grid-cols-3 gap-2">
-                        {[
-                          ['780px', t('settings.appearance.widthReadable')],
-                          ['1020px', t('settings.appearance.widthWide')],
-                          ['100%', t('settings.appearance.widthFull')],
-                        ].map(([w, label]) => {
-                          const active = settings.contentMaxWidth === w;
-                          return (
-                            <button
-                              key={w}
-                              type="button"
-                              onClick={() => onUpdate({ contentMaxWidth: w })}
-                              className="rounded-lg border py-2 text-xs font-medium transition-colors"
-                              style={{
-                                background: active ? 'var(--accent-surface)' : 'var(--bg-sidebar)',
-                                borderColor: active ? 'var(--accent)' : 'var(--border)',
-                                color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                              }}
-                            >
-                              {label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-4">
-                      <div>
-                        <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                          {t('settings.editor.defaultViewMode')}
-                        </div>
-                        <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                          {t('settings.editor.defaultViewModeHint')}
-                        </div>
-                      </div>
-                      <Select
-                        aria-label={t('settings.editor.defaultViewMode')}
-                        className="w-auto"
-                        value={settings.defaultViewMode}
-                        onChange={(e) =>
-                          onUpdate({
-                            defaultViewMode: e.target.value as RhyoliteSettings['defaultViewMode'],
-                          })
-                        }
-                        style={{ background: 'var(--bg-sidebar)' }}
-                      >
-                        <option value="edit">{t('header.edit')}</option>
-                        <option value="split">{t('header.split')}</option>
-                        <option value="preview">{t('header.preview')}</option>
-                      </Select>
-                    </div>
-
-                    <SwitchRow
-                      label={t('settings.appearance.showStatusBar')}
-                      description={t('settings.appearance.showStatusBarHint')}
-                      checked={settings.showStatusBar}
-                      onCheckedChange={(checked) => onUpdate({ showStatusBar: checked })}
-                    />
-                  </SettingsSection>
-                </div>
+                <LayoutTab settings={settings} onUpdate={onUpdate} />
               )}
 
               {tab === 'editor' && (
-                <div className="min-w-0 space-y-4">
-                  <SettingsSection title={t('settings.sections.viewSaving')} Icon={Save}>
-                    <fieldset disabled={readOnly} className="min-w-0 space-y-3 disabled:opacity-60">
-                      <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                            {t('settings.editor.autoSave')}
-                          </div>
-                          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                            {t('settings.editor.autoSaveHint')}
-                          </div>
-                        </div>
-                        <Select
-                          aria-label={t('settings.editor.autoSave')}
-                          className="w-auto"
-                          value={settings.autoSaveMs}
-                          onChange={(e) => onUpdate({ autoSaveMs: Number(e.target.value) })}
-                          style={{ background: 'var(--bg-sidebar)' }}
-                        >
-                          <option value={0}>{t('settings.editor.autoSaveManual')}</option>
-                          <option value={400}>{t('settings.editor.autoSaveFast')}</option>
-                          <option value={650}>{t('settings.editor.autoSaveNormal')}</option>
-                          <option value={1500}>{t('settings.editor.autoSaveSlow')}</option>
-                        </Select>
-                      </div>
-
-                      <SwitchRow
-                        label={t('settings.editor.livePreview')}
-                        description={t('settings.editor.livePreviewHint')}
-                        checked={settings.livePreview}
-                        disabled={readOnly}
-                        onCheckedChange={(checked) => onUpdate({ livePreview: checked })}
-                      />
-                    </fieldset>
-                  </SettingsSection>
-
-                  <fieldset disabled={readOnly} className="min-w-0 space-y-4 disabled:opacity-60">
-                    <SettingsSection title={t('settings.sections.typography')} Icon={Type}>
-                      <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                            {t('settings.editor.fontFamily')}
-                          </div>
-                          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                            {t('settings.editor.fontFamilyHint')}
-                          </div>
-                        </div>
-                        <Select
-                          aria-label={t('settings.editor.fontFamily')}
-                          className="w-auto"
-                          value={settings.editorFontFamily}
-                          onChange={(e) =>
-                            onUpdate({ editorFontFamily: e.target.value as EditorFontFamily })
-                          }
-                          style={{ background: 'var(--bg-sidebar)' }}
-                        >
-                          <option value="sans">{t('settings.editor.fontSans')}</option>
-                          <option value="serif">{t('settings.editor.fontSerif')}</option>
-                          <option value="mono">{t('settings.editor.fontMono')}</option>
-                        </Select>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                            {t('settings.editor.lineHeight')}
-                          </div>
-                          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                            {t('settings.editor.lineHeightHint')}
-                          </div>
-                        </div>
-                        <Select
-                          aria-label={t('settings.editor.lineHeight')}
-                          className="w-auto"
-                          value={settings.lineHeight}
-                          onChange={(e) =>
-                            onUpdate({ lineHeight: e.target.value as EditorLineHeight })
-                          }
-                          style={{ background: 'var(--bg-sidebar)' }}
-                        >
-                          <option value="compact">{t('settings.editor.lineCompact')}</option>
-                          <option value="normal">{t('settings.editor.lineNormal')}</option>
-                          <option value="relaxed">{t('settings.editor.lineRelaxed')}</option>
-                        </Select>
-                      </div>
-                    </SettingsSection>
-
-                    <SettingsSection
-                      title={t('settings.sections.formattingInput')}
-                      Icon={SlidersHorizontal}
-                    >
-                      <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                            {t('settings.editor.tabSize')}
-                          </div>
-                          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                            {t('settings.editor.tabSizeHint')}
-                          </div>
-                        </div>
-                        <Select
-                          aria-label={t('settings.editor.tabSize')}
-                          className="w-auto"
-                          value={settings.tabSize}
-                          onChange={(e) =>
-                            onUpdate({ tabSize: Number(e.target.value) === 4 ? 4 : 2 })
-                          }
-                          style={{ background: 'var(--bg-sidebar)' }}
-                        >
-                          <option value={2}>{t('settings.editor.spaces', { count: 2 })}</option>
-                          <option value={4}>{t('settings.editor.spaces', { count: 4 })}</option>
-                        </Select>
-                      </div>
-
-                      <SwitchRow
-                        label={t('settings.editor.tableAutoFormat')}
-                        description={t('settings.editor.tableAutoFormatHint')}
-                        checked={settings.tableAutoFormat}
-                        disabled={readOnly}
-                        onCheckedChange={(checked) => onUpdate({ tableAutoFormat: checked })}
-                      />
-
-                      <SwitchRow
-                        label={t('settings.editor.outlineReorder')}
-                        description={t('settings.editor.outlineReorderHint')}
-                        checked={settings.outlineReorderEnabled}
-                        disabled={readOnly}
-                        onCheckedChange={(checked) =>
-                          onUpdate({ outlineReorderEnabled: checked })
-                        }
-                      />
-
-                      <SwitchRow
-                        label={t('settings.editor.typewriterMode')}
-                        description={t('settings.editor.typewriterModeHint')}
-                        checked={settings.typewriterMode}
-                        disabled={readOnly}
-                        onCheckedChange={(checked) => onUpdate({ typewriterMode: checked })}
-                      />
-
-                      <SwitchRow
-                        label={t('settings.editor.lineNumbers')}
-                        description={t('settings.editor.lineNumbersHint')}
-                        checked={settings.lineNumbers}
-                        disabled={readOnly}
-                        onCheckedChange={(checked) => onUpdate({ lineNumbers: checked })}
-                      />
-
-                      <SwitchRow
-                        label={t('settings.editor.spellcheck')}
-                        description={t('settings.editor.spellcheckHint')}
-                        checked={settings.spellcheck}
-                        disabled={readOnly}
-                        onCheckedChange={(checked) => onUpdate({ spellcheck: checked })}
-                      />
-                    </SettingsSection>
-                  </fieldset>
-                </div>
+                <EditorTab settings={settings} readOnly={readOnly} onUpdate={onUpdate} />
               )}
 
               {tab === 'vault' && (
@@ -1158,93 +739,7 @@ export function SettingsModal({
                 <UsersPermissionsTab authEnabled={authEnabled} readOnly={readOnly} />
               )}
 
-              {tab === 'shortcuts' && (() => {
-                const sf = shortcutFilter.trim().toLowerCase();
-                const groupsToShow = SHORTCUT_GROUPS.map((g) => ({
-                  ...g,
-                  items: g.items.filter((item) => {
-                    if (!sf) return true;
-                    const desc = t(item.descKey).toLowerCase();
-                    const keys = item.keys.map(formatShortcutKey).join('+').toLowerCase();
-                    return desc.includes(sf) || keys.includes(sf);
-                  }),
-                })).filter((g) => g.items.length > 0);
-                return (
-                  <div className="space-y-4">
-                    <div
-                      className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 focus-within:border-[var(--accent)]"
-                      style={{ background: 'var(--bg-base)', borderColor: 'var(--border)' }}
-                    >
-                      <Search size={13} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
-                      <input
-                        type="text"
-                        value={shortcutFilter}
-                        onChange={(e) => setShortcutFilter(e.target.value)}
-                        placeholder={t('settings.shortcuts.filterPlaceholder')}
-                        className="min-w-0 flex-1 bg-transparent text-xs outline-none"
-                        style={{ color: 'var(--text-primary)' }}
-                      />
-                      {shortcutFilter && (
-                        <button
-                          type="button"
-                          onClick={() => setShortcutFilter('')}
-                          aria-label={t('common.close')}
-                          className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          <X size={12} />
-                        </button>
-                      )}
-                    </div>
-
-                    {groupsToShow.length === 0 ? (
-                      <p className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                        {t('settings.shortcuts.noMatches')}
-                      </p>
-                    ) : (
-                      groupsToShow.map((group) => (
-                        <SettingsSection
-                          key={group.id}
-                          title={t(group.titleKey)}
-                          Icon={Keyboard}
-                          badge={group.items.length}
-                        >
-                          <div
-                            className="divide-y divide-[var(--border-subtle)]"
-                            style={{ borderColor: 'var(--border-subtle)' }}
-                          >
-                            {group.items.map((item) => (
-                              <div
-                                key={item.descKey}
-                                className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
-                              >
-                                <span style={{ color: 'var(--text-secondary)' }}>
-                                  {t(item.descKey)}
-                                </span>
-                                <span className="flex shrink-0 items-center gap-1">
-                                  {item.keys.map((key, idx) => (
-                                    <kbd
-                                      key={`${key}-${idx}`}
-                                      className="rounded border px-1.5 py-0.5 text-[10.5px] font-medium"
-                                      style={{
-                                        background: 'var(--bg-sidebar)',
-                                        borderColor: 'var(--border)',
-                                        color: 'var(--text-primary)',
-                                      }}
-                                    >
-                                      {formatShortcutKey(key)}
-                                    </kbd>
-                                  ))}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </SettingsSection>
-                      ))
-                    )}
-                  </div>
-                );
-              })()}
+              {tab === 'shortcuts' && <ShortcutsTab />}
             </div>
           </div>
         </div>
