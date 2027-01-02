@@ -612,6 +612,15 @@
     "selectPlaceholder": "Select...",
     "openLink": "Open link"
   },
+  "templatePicker": {
+    "title": "Insert template",
+    "searchPlaceholder": "Search templates...",
+    "empty": "No templates found.",
+    "fillVariables": "Fill in template variables before inserting.",
+    "back": "Back",
+    "insert": "Insert",
+    "fieldsShort": "fields"
+  },
   "fileTree": {
     "empty": "No notes yet. Create your first note to get started.",
     "selectedCount_one": "{{count}} selected",

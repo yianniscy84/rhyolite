@@ -51,6 +51,7 @@ import { SearchPanel, TagsPanel, TasksPanel } from './components/SidebarPanels';
 import { SidebarCreateTiles } from './components/SidebarCreateTiles';
 import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { MoveToModal } from './components/MoveToModal';
+import { TemplatePickerModal } from './components/TemplatePickerModal';
 import { OpenFolderModal } from './components/OpenFolderModal';
 import { TreeContextMenu, type ContextMenuItem } from './components/TreeContextMenu';
 import { VaultSwitcher } from './components/VaultSwitcher';
@@ -220,6 +221,8 @@ export default function App() {
   const [searchCaseSensitive, setSearchCaseSensitive] = useState(false);
   const [searchWholeWord, setSearchWholeWord] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
+  const [editorInsertRequest, setEditorInsertRequest] = useState<{ text: string; seq: number } | null>(null);
   const [tasksList, setTasksList] = useState<TaskItem[]>([]);
   const [showCompletedTasks, setShowCompletedTasks] = useState(false);
   const [taskFilter, setTaskFilter] = useState('');
@@ -3461,6 +3464,8 @@ export default function App() {
               onUploadFile={handleUploadFile}
               onOpenWikilink={(t) => void handleOpenWikilink(t)}
               onCursorChange={(line, col) => setCursorPos({ line, col })}
+              onOpenTemplatePicker={() => setTemplatePickerOpen(true)}
+              insertRequest={editorInsertRequest}
             />
           ) : viewMode === 'preview' ? (
             <MarkdownPreview
@@ -3502,6 +3507,8 @@ export default function App() {
                   scrollContainerRef={editorScrollRef}
                   onScrollRatio={handleEditorScrollRatio}
                   onCursorChange={(line, col) => setCursorPos({ line, col })}
+                  onOpenTemplatePicker={() => setTemplatePickerOpen(true)}
+                  insertRequest={editorInsertRequest}
                 />
               </div>
               <div className="min-h-0">
@@ -3860,6 +3867,17 @@ export default function App() {
           />
         );
       })()}
+      <TemplatePickerModal
+        open={templatePickerOpen}
+        templates={templates}
+        noteTitle={activeNote?.title ?? ''}
+        noteFolder={activeNote?.folder ?? ''}
+        onClose={() => setTemplatePickerOpen(false)}
+        onInsert={(rendered) => {
+          setEditorInsertRequest({ text: rendered, seq: Date.now() });
+        }}
+      />
+
       <MoveToModal
         open={movePicker !== null}
         sources={movePicker?.sources ?? []}
