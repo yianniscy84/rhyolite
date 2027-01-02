@@ -1,10 +1,7 @@
 {
   "common": {
     "done": "Τέλος",
-    "resetDefaults": "Επαναφορά προεπιλογών",
-    "save": "Αποθήκευση",
     "cancel": "Ακύρωση",
-    "close": "Κλείσιμο",
     "restore": "Επαναφορά",
     "loading": "Φόρτωση..."
   },
@@ -13,8 +10,6 @@
     "toggleInspector": "Εναλλαγή επιθεωρητή",
     "graphView": "Προβολή Γράφου",
     "calendar": "Ημερολόγιο",
-    "noNoteSelected": "Δεν έχει επιλεγεί σημείωση",
-    "readOnly": "Μόνο ανάγνωση",
     "saved": "Αποθηκεύτηκε",
     "unsaved": "Μη αποθηκευμένο",
     "saving": "Αποθήκευση...",
@@ -61,7 +56,6 @@
       "trash": "Κάδος",
       "backup": "Αντίγραφα",
       "maintenance": "Συντήρηση",
-      "security": "Λογαριασμός & Ασφάλεια",
       "account": "Λογαριασμός",
       "auth": "Έλεγχος ταυτότητας",
       "usersPermissions": "Χρήστες & Δικαιώματα",
@@ -77,7 +71,6 @@
       "dailyNotes": "Ημερήσιες σημειώσεις",
       "templates": "Πρότυπα",
       "attachments": "Συνημμένα",
-      "thisDevice": "Αυτή η συσκευή",
       "profile": "Προφίλ",
       "credentials": "Διαπιστευτήρια"
     },
@@ -108,14 +101,11 @@
       "widthReadable": "Ευανάγνωστο",
       "widthWide": "Πλατύ",
       "widthFull": "Πλήρες",
-      "leftWidth": "Πλάτος αριστερής στήλης",
-      "rightWidth": "Πλάτος δεξιού επιθεωρητή",
       "showStatusBar": "Εμφάνιση γραμμής κατάστασης",
       "showStatusBarHint": "Εμφάνιση αριθμού λέξεων, θέσης κέρσορα και ώρας αποθήκευσης στο κάτω μέρος"
     },
     "editor": {
       "fontSize": "Μέγεθος γραμματοσειράς",
-      "contentWidth": "Μέγιστο πλάτος κειμένου",
       "defaultViewMode": "Προεπιλεγμένη προβολή",
       "defaultViewModeHint": "Λειτουργία ανοίγματος κατά την εκκίνηση του Rhyolite",
       "autoSave": "Καθυστέρηση αυτόματης αποθήκευσης",
@@ -188,9 +178,7 @@
       "ignoredFoldersAdd": "Προσθήκη",
       "ignoredFoldersEmpty": "Δεν έχουν οριστεί αγνοημένοι φάκελοι.",
       "removeIgnoredFolder": "Αφαίρεση αγνοημένου φακέλου {{folder}}",
-      "vaultIndex": "Ευρετήριο vault",
       "notesIndexed": "{{count}} σημειώσεις ευρετηριασμένες",
-      "signedInAs": "Συνδεδεμένος ως {{username}}",
       "readOnlyTag": "Μόνο ανάγνωση",
       "readOnlyMode": "Λειτουργία μόνο ανάγνωσης",
       "clickToRenameNote": "Κάντε κλικ για μετονομασία",
@@ -201,7 +189,6 @@
       "creatingSample": "Δημιουργία...",
       "sampleCreated": "Δημιουργήθηκε το δείγμα vault \"{{name}}\".",
       "sampleCreateFailed": "Αποτυχία δημιουργίας δείγματος vault.",
-      "backupAndImport": "Αντίγραφο ασφαλείας & Εισαγωγή",
       "backupHint": "Κατεβάστε όλες τις σημειώσεις και τα συνημμένα αυτού του vault ως αρχείο .zip.",
       "importHint": "Επαναφέρετε ή μεταφέρετε σημειώσεις από ένα αρχείο .zip στο ενεργό ή σε νέο vault.",
       "exportZip": "Εξαγωγή .zip",
@@ -246,7 +233,6 @@
       "infoTitle": "Πληροφορίες Vault",
       "location": "Τοποθεσία",
       "content": "Περιεχόμενο",
-      "contentSummary": "{{notes}} σημειώσεις, {{attachments}} συνημμένα",
       "oldestFile": "Παλαιότερο αρχείο",
       "size": "Μέγεθος",
       "trashSizeHint": "περιλαμβάνει {{size}} στον κάδο",
@@ -274,7 +260,6 @@
       "optRemoveEmptyFolders": "Αφαίρεση κενών φακέλων",
       "optReindex": "Ανανέωση ευρετηρίου αναζήτησης και συνδέσμων",
       "cleanupDone": "Αφαιρέθηκαν {{trash}} στοιχεία κάδου ({{freed}}) και {{folders}} κενοί φάκελοι.",
-      "sectionTitle": "Συντήρηση",
       "consistencyTitle": "Εύρεση και διόρθωση θεμάτων συνέπειας",
       "consistencyDesc": "Σάρωση για σπασμένα wikilinks, χαμένα embeds, άκυρο frontmatter, διπλούς τίτλους, ορφανές σημειώσεις, κενούς φακέλους και απόκλιση ευρετηρίου.",
       "scanButton": "Σάρωση",
@@ -294,7 +279,6 @@
       "confirm": "Επιβεβαίωση",
       "movedAttachmentToTrash": "Το \"{{name}}\" μετακινήθηκε στον κάδο.",
       "createNote": "Δημιουργία σημείωσης",
-      "creatingNote": "Δημιουργία...",
       "createNoteAria": "Δημιουργία σημείωσης {{target}}",
       "createdNote": "Δημιουργήθηκε το \"{{path}}\".",
       "noteExists": "Υπάρχει ήδη σημείωση στο {{path}}.",
@@ -316,13 +300,7 @@
     }
   },
   "calendar": {
-    "today": "Σήμερα",
-    "openNote": "Άνοιγμα ημερήσιας σημείωσης",
-    "createNote": "Δημιουργία ημερήσιας σημείωσης",
-    "emptyNote": "Κενή σημείωση.",
-    "streak": "Σερί {{count}} ημερών",
-    "notesThisMonth": "{{count}} σημειώσεις αυτόν τον μήνα",
-    "modifiedOnDay": "Τροποποιήθηκαν αυτή την ημέρα"
+    "today": "Σήμερα"
   },
   "auth": {
     "signInTitle": "Σύνδεση",
@@ -371,7 +349,6 @@
     "filterTasksPlaceholder": "Φιλτράρισμα εργασιών ή σημειώσεων...",
     "clearTaskFilter": "Εκκαθάριση φίλτρου εργασιών",
     "tasksCount": "{{count}} εργασία",
-    "tasksCount_plural": "{{count}} εργασίες",
     "done": "Ολοκληρωμένες",
     "noTasks": "Δεν βρέθηκαν εργασίες.",
     "noOpenTasks": "Δεν βρέθηκαν ανοιχτές εργασίες.",
@@ -462,7 +439,6 @@
     "closeModal": "Κλείσιμο ενεργού παραθύρου ή μενού",
     "focusModeDistraction": "Γραφή χωρίς περισπασμούς: απόκρυψη ή εμφάνιση πλαϊνής στήλης και επιθεωρητή",
     "reopenClosedTab": "Επαναφορά τελευταίας κλειστής καρτέλας",
-    "moveCursorInTable": "Μετακίνηση μεταξύ κελιών πίνακα στη Ζωντανή προεπισκόπηση",
     "moveTo": "Μετακίνηση των επιλεγμένων ή της ανοιχτής σημείωσης σε φάκελο"
   },
   "toolbar": {
@@ -727,7 +703,6 @@
     "createVault": "Αποτυχία δημιουργίας vault",
     "renameVault": "Αποτυχία μετονομασίας vault",
     "closeVault": "Αποτυχία κλεισίματος vault",
-    "reopenVault": "Αποτυχία επανανοίγματος vault",
     "deleteVault": "Αποτυχία διαγραφής vault",
     "linkMention": "Αποτυχία σύνδεσης αναφοράς",
     "toggleTask": "Αποτυχία εναλλαγής εργασίας",
@@ -754,7 +729,6 @@
     "createdVault": "Δημιουργήθηκε το vault \"{{name}}\"",
     "renamedVault": "Το vault \"{{oldName}}\" μετονομάστηκε σε \"{{newName}}\"",
     "closedVault": "Το vault \"{{name}}\" έκλεισε (τα αρχεία μένουν στον δίσκο)",
-    "reopenedVault": "Το vault \"{{name}}\" άνοιξε ξανά",
     "deletedVault": "Το vault \"{{name}}\" διαγράφηκε",
     "linkedMention": "Συνδέθηκε η αναφορά στη σημείωση \"{{title}}\"",
     "copiedContents": "Το περιεχόμενο της σημείωσης αντιγράφηκε.",
@@ -849,10 +823,6 @@
   },
   "externalImport": {
     "title": "Εισαγωγή αρχείων",
-    "uploading": "Μεταφόρτωση...",
-    "done": "Προστέθηκε",
-    "skipped": "Παραλείφθηκε: μη υποστηριζόμενος τύπος αρχείου",
-    "failed": "Αποτυχία",
     "dismiss": "Κλείσιμο αποτελεσμάτων εισαγωγής"
   },
   "openFolder": {
