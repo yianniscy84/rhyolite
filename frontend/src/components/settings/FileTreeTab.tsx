@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { EyeOff, FolderTree, X } from 'lucide-react';
+import { EyeOff, FolderOpen, FolderTree, X } from 'lucide-react';
 import { normalizeIgnoredFolders, type RhyoliteSettings } from '../../utils/settings';
 import { Button } from '../ui/button';
 import { SwitchRow } from '../ui/field';
 import { Input } from '../ui/input';
 import { SettingsSection } from './SettingsSection';
+import { VaultFolderPickerModal } from './VaultFolderPickerModal';
 
 interface FileTreeTabProps {
   settings: RhyoliteSettings;
@@ -16,15 +17,20 @@ interface FileTreeTabProps {
 export function FileTreeTab({ settings, readOnly, onUpdate }: FileTreeTabProps) {
   const { t } = useTranslation();
   const [ignoreDraft, setIgnoreDraft] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
 
-  const handleAddIgnoredFolder = () => {
-    const candidate = normalizeIgnoredFolders([ignoreDraft]);
+  const addIgnoredPath = (rawPath: string) => {
+    const candidate = normalizeIgnoredFolders([rawPath]);
     if (candidate.length === 0) return;
     const next = normalizeIgnoredFolders([...settings.ignoredFolders, ...candidate]);
-    setIgnoreDraft('');
     if (next.length !== settings.ignoredFolders.length) {
       onUpdate({ ignoredFolders: next });
     }
+  };
+
+  const handleAddIgnoredFolder = () => {
+    addIgnoredPath(ignoreDraft);
+    setIgnoreDraft('');
   };
 
   const handleRemoveIgnoredFolder = (target: string) => {
@@ -86,6 +92,16 @@ export function FileTreeTab({ settings, readOnly, onUpdate }: FileTreeTabProps) 
             aria-label={t('settings.vault.ignoredFolders')}
             style={{ background: 'var(--bg-sidebar)' }}
           />
+          <Button
+            type="button"
+            disabled={readOnly}
+            onClick={() => setPickerOpen(true)}
+            title={t('settings.vault.browseFolder')}
+            aria-label={`${t('settings.vault.browseFolder')}: ${t('settings.vault.ignoredFolders')}`}
+          >
+            <FolderOpen size={13} />
+            <span className="hidden sm:inline">{t('settings.vault.browseFolder')}</span>
+          </Button>
           <Button type="submit" disabled={readOnly || !ignoreDraft.trim()}>
             {t('settings.vault.ignoredFoldersAdd')}
           </Button>
@@ -123,6 +139,14 @@ export function FileTreeTab({ settings, readOnly, onUpdate }: FileTreeTabProps) 
           </div>
         )}
       </SettingsSection>
+
+      <VaultFolderPickerModal
+        open={pickerOpen}
+        title={t('settings.vault.ignoredFolders')}
+        currentPath=""
+        onClose={() => setPickerOpen(false)}
+        onSelect={addIgnoredPath}
+      />
     </div>
   );
 }

@@ -13,7 +13,7 @@ import { Select } from '../ui/select';
 import { SettingsSection } from './SettingsSection';
 import { VaultFolderPickerModal } from './VaultFolderPickerModal';
 
-type FolderTarget = 'dailyFolder' | 'templatesFolder' | 'attachmentsFolder';
+type FolderTarget = 'dailyFolder' | 'templatesFolder' | 'attachmentsFolder' | 'quickCaptureTarget';
 
 interface NotesFilesTabProps {
   settings: RhyoliteSettings;
@@ -38,7 +38,9 @@ export function NotesFilesTab({
         ? t('settings.vault.templatesFolder')
         : pickerTarget === 'attachmentsFolder'
           ? t('settings.vault.attachmentsFolder')
-          : '';
+          : pickerTarget === 'quickCaptureTarget'
+            ? t('settings.vault.quickCaptureTarget')
+            : '';
 
   const renderBrowseButton = (target: FolderTarget, label: string) => (
     <button
@@ -159,25 +161,46 @@ export function NotesFilesTab({
           onCheckedChange={(checked) => onUpdate({ compressPastedImages: checked })}
         />
         <Field htmlFor="settings-quick-capture-target" label={t('settings.vault.quickCaptureTarget')}>
-          <Input
-            id="settings-quick-capture-target"
-            type="text"
-            disabled={readOnly}
-            value={settings.quickCaptureTarget}
-            onChange={(e) => onUpdate({ quickCaptureTarget: e.target.value })}
-            placeholder={t('settings.vault.quickCaptureTargetPlaceholder')}
-            style={{ background: 'var(--bg-sidebar)' }}
-          />
+          <div className="flex items-center gap-2">
+            <Input
+              id="settings-quick-capture-target"
+              type="text"
+              disabled={readOnly}
+              value={settings.quickCaptureTarget}
+              onChange={(e) => onUpdate({ quickCaptureTarget: e.target.value })}
+              placeholder={t('settings.vault.quickCaptureTargetPlaceholder')}
+              style={{ background: 'var(--bg-sidebar)' }}
+            />
+            {renderBrowseButton('quickCaptureTarget', t('settings.vault.quickCaptureTarget'))}
+          </div>
         </Field>
       </SettingsSection>
 
       <VaultFolderPickerModal
         open={pickerTarget !== null}
         title={pickerTitle}
-        currentPath={pickerTarget ? settings[pickerTarget] : ''}
+        allowRoot={pickerTarget === 'quickCaptureTarget'}
+        currentPath={
+          pickerTarget === 'quickCaptureTarget'
+            ? settings.quickCaptureTarget.includes('/')
+              ? settings.quickCaptureTarget.slice(0, settings.quickCaptureTarget.lastIndexOf('/'))
+              : ''
+            : pickerTarget
+              ? settings[pickerTarget]
+              : ''
+        }
         onClose={() => setPickerTarget(null)}
         onSelect={(folder) => {
-          if (pickerTarget) onUpdate({ [pickerTarget]: folder });
+          if (!pickerTarget) return;
+          if (pickerTarget === 'quickCaptureTarget') {
+            const existing = settings.quickCaptureTarget.trim();
+            const filename = existing.includes('/')
+              ? existing.slice(existing.lastIndexOf('/') + 1)
+              : existing || 'Inbox.md';
+            onUpdate({ quickCaptureTarget: folder ? `${folder}/${filename}` : filename });
+            return;
+          }
+          onUpdate({ [pickerTarget]: folder });
         }}
       />
     </div>
