@@ -953,6 +953,10 @@
     "saveError": "Save failed",
     "searchNotes": "Search notes..."
   },
+  "pdfView": {
+    "open": "Open",
+    "download": "Download"
+  },
   "modals": {
     "newNoteTitle": "New note",
     "insideFolder": "Inside {{folder}}/",

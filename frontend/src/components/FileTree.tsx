@@ -680,6 +680,8 @@ export function FileTree({
           >
             {node.path.toLowerCase().endsWith('.canvas') ? (
               <LayoutDashboard size={14} className="shrink-0 opacity-85" />
+            ) : node.path.toLowerCase().endsWith('.pdf') ? (
+              <FileText size={14} className="shrink-0 opacity-85" />
             ) : isImg ? (
               <ImageIcon size={14} className="shrink-0 opacity-80" />
             ) : (

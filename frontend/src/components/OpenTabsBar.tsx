@@ -1,13 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, LayoutDashboard, Network, X } from 'lucide-react';
+import { CalendarDays, FileText, LayoutDashboard, Network, X } from 'lucide-react';
 import { isCanvasPath } from '../utils/canvas';
-import { isCalendarTab, isGraphTab } from '../utils/specialTabs';
+import { isCalendarTab, isGraphTab, isPdfPath } from '../utils/specialTabs';
 import { TAB_DRAG_TYPE, reorderTabs } from '../utils/tabOrder';
 
 interface OpenTabsBarProps {
   openTabs: string[];
   activeNotePath: string | null;
   activeCanvasPath?: string | null;
+  activePdfPath?: string | null;
   showGraph: boolean;
   showCalendar: boolean;
   saveState: 'saved' | 'dirty' | 'saving' | 'error';
@@ -21,6 +22,7 @@ export function OpenTabsBar({
   openTabs,
   activeNotePath,
   activeCanvasPath = null,
+  activePdfPath = null,
   showGraph,
   showCalendar,
   saveState,
@@ -45,24 +47,34 @@ export function OpenTabsBar({
         const graphTab = isGraphTab(tabPath);
         const calendarTab = isCalendarTab(tabPath);
         const canvasTab = isCanvasPath(tabPath);
+        const pdfTab = isPdfPath(tabPath);
         const title = graphTab
           ? t('header.graphView')
           : calendarTab
             ? t('header.calendar')
             : canvasTab
               ? (tabPath.split('/').pop()?.replace(/\.canvas$/i, '') ?? tabPath)
-              : (tabPath.split('/').pop()?.replace(/\.md$/i, '') ?? tabPath);
+              : pdfTab
+                ? (tabPath.split('/').pop() ?? tabPath)
+                : (tabPath.split('/').pop()?.replace(/\.md$/i, '') ?? tabPath);
         const isActive = graphTab
           ? showGraph
           : calendarTab
             ? showCalendar
             : canvasTab
               ? !showGraph && !showCalendar && activeCanvasPath === tabPath
-              : !showGraph && !showCalendar && !activeCanvasPath && activeNotePath === tabPath;
+              : pdfTab
+                ? !showGraph && !showCalendar && !activeCanvasPath && activePdfPath === tabPath
+                : !showGraph &&
+                  !showCalendar &&
+                  !activeCanvasPath &&
+                  !activePdfPath &&
+                  activeNotePath === tabPath;
         const isUnsaved =
           !graphTab &&
           !calendarTab &&
           !canvasTab &&
+          !pdfTab &&
           isActive &&
           (saveState === 'dirty' || saveState === 'saving');
 
@@ -124,6 +136,13 @@ export function OpenTabsBar({
             )}
             {canvasTab && (
               <LayoutDashboard
+                size={11}
+                className="shrink-0"
+                style={{ color: isActive ? 'var(--accent)' : undefined }}
+              />
+            )}
+            {pdfTab && (
+              <FileText
                 size={11}
                 className="shrink-0"
                 style={{ color: isActive ? 'var(--accent)' : undefined }}

@@ -16,3 +16,7 @@ export function isSpecialTab(tabId: string | null | undefined): boolean {
 export function isNoteTab(tabId: string): boolean {
   return !isSpecialTab(tabId);
 }
+
+export function isPdfPath(path: string | null | undefined): boolean {
+  return Boolean(path && path.toLowerCase().endsWith('.pdf'));
+}

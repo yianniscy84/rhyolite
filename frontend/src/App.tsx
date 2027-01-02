@@ -127,7 +127,9 @@ import { OpenTabsBar } from './components/OpenTabsBar';
 import { StatusBar } from './components/StatusBar';
 import { TabContextMenu } from './components/TabContextMenu';
 import { UserMenuFooter } from './components/UserMenuFooter';
+import { PdfTabView } from './components/PdfTabView';
 import { isCanvasPath } from './utils/canvas';
+import { isPdfPath } from './utils/specialTabs';
 
 export default function App() {
   const { t } = useTranslation();
@@ -139,6 +141,7 @@ export default function App() {
   const [showGraph, setShowGraph] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const [activeCanvasPath, setActiveCanvasPath] = useState<string | null>(null);
+  const [activePdfPath, setActivePdfPath] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null);
   const [lightboxDiagram, setLightboxDiagram] = useState<DiagramLightboxData | null>(null);
   const [leftOpen, setLeftOpen] = useState(() => window.innerWidth > 900);
@@ -613,6 +616,7 @@ export default function App() {
         setShowGraph(false);
         setShowCalendar(false);
         setActiveCanvasPath(null);
+        setActivePdfPath(null);
         setSettingsOpen(false);
         setEditingTitle(false);
         setOpenTabs((prev) => (prev.includes(detail.path) ? prev : [...prev.slice(-7), detail.path]));
@@ -2157,6 +2161,7 @@ export default function App() {
     setOpenTabs((prev) => (prev.includes(GRAPH_TAB_ID) ? prev : [...prev, GRAPH_TAB_ID]));
     setShowCalendar(false);
     setActiveCanvasPath(null);
+    setActivePdfPath(null);
     setShowGraph(true);
     syncViewUrl('graph');
   }, [syncViewUrl]);
@@ -2165,6 +2170,7 @@ export default function App() {
     setOpenTabs((prev) => (prev.includes(CALENDAR_TAB_ID) ? prev : [...prev, CALENDAR_TAB_ID]));
     setShowGraph(false);
     setActiveCanvasPath(null);
+    setActivePdfPath(null);
     setShowCalendar(true);
     syncViewUrl('calendar');
   }, [syncViewUrl]);
@@ -2173,7 +2179,16 @@ export default function App() {
     setOpenTabs((prev) => (prev.includes(canvasPath) ? prev : [...prev, canvasPath]));
     setShowGraph(false);
     setShowCalendar(false);
+    setActivePdfPath(null);
     setActiveCanvasPath(canvasPath);
+  }, []);
+
+  const openPdfTab = useCallback((pdfPath: string) => {
+    setOpenTabs((prev) => (prev.includes(pdfPath) ? prev : [...prev, pdfPath]));
+    setShowGraph(false);
+    setShowCalendar(false);
+    setActiveCanvasPath(null);
+    setActivePdfPath(pdfPath);
   }, []);
 
   const handleCreateCanvas = useCallback(
@@ -2219,12 +2234,15 @@ export default function App() {
         openCalendarTab();
       } else if (isCanvasPath(tabPath)) {
         openCanvasTab(tabPath);
+      } else if (isPdfPath(tabPath)) {
+        openPdfTab(tabPath);
       } else {
         setActiveCanvasPath(null);
+        setActivePdfPath(null);
         void openNote(tabPath);
       }
     },
-    [openCalendarTab, openCanvasTab, openGraphTab, openNote],
+    [openCalendarTab, openCanvasTab, openGraphTab, openNote, openPdfTab],
   );
 
   const handleCloseTab = useCallback(
@@ -2738,6 +2756,10 @@ export default function App() {
                       openCanvasTab(node.path);
                       return;
                     }
+                    if (isPdfPath(node.path)) {
+                      openPdfTab(node.path);
+                      return;
+                    }
                     const url = `/api/attachment?path=${encodeURIComponent(node.path)}`;
                     if (node.is_image) {
                       setLightboxImage({ src: url, alt: node.path });
@@ -2925,6 +2947,8 @@ export default function App() {
                 <span className="font-medium">
                   {activeCanvasPath.split('/').pop()?.replace(/\.canvas$/i, '') ?? activeCanvasPath}
                 </span>
+              ) : activePdfPath ? (
+                <span className="font-medium">{activePdfPath.split('/').pop() ?? activePdfPath}</span>
               ) : activeNote ? (
                 <>
                   {activeNote.folder && (
@@ -3281,6 +3305,7 @@ export default function App() {
           openTabs={openTabs}
           activeNotePath={activeNote?.path ?? null}
           activeCanvasPath={activeCanvasPath}
+          activePdfPath={activePdfPath}
           showGraph={showGraph}
           showCalendar={showCalendar}
           saveState={saveState}
@@ -3335,6 +3360,8 @@ export default function App() {
                 onOpenImage={(src, alt) => setLightboxImage({ src, alt })}
               />
             </Suspense>
+          ) : activePdfPath ? (
+            <PdfTabView path={activePdfPath} />
           ) : showCalendar ? (
             <Suspense
               fallback={
@@ -3465,7 +3492,7 @@ export default function App() {
         </div>
 
         {/* Quiet status bar */}
-        {settings.showStatusBar && !settingsOpen && !showGraph && !showCalendar && !activeCanvasPath && activeNote && (
+        {settings.showStatusBar && !settingsOpen && !showGraph && !showCalendar && !activeCanvasPath && !activePdfPath && activeNote && (
           <StatusBar
             words={wordStats.words}
             chars={wordStats.chars}

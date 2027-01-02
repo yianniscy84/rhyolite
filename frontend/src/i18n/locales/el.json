@@ -953,6 +953,10 @@
     "saveError": "Αποτυχία αποθήκευσης",
     "searchNotes": "Αναζήτηση σημειώσεων..."
   },
+  "pdfView": {
+    "open": "Άνοιγμα",
+    "download": "Λήψη"
+  },
   "modals": {
     "newNoteTitle": "Νέα σημείωση",
     "insideFolder": "Μέσα στο {{folder}}/",
