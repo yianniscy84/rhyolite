@@ -2797,7 +2797,11 @@ export default function App() {
 
                 <FileTree
                   nodes={visibleTree}
-                  activePath={activeNote?.path ?? null}
+                  activePath={
+                    showGraph || showCalendar
+                      ? null
+                      : activeCanvasPath ?? activePdfPath ?? activeNote?.path ?? null
+                  }
                   readOnly={readOnly}
                   expandSignal={expandSignal}
                   revealFolder={revealFolder}
