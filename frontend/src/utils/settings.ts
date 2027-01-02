@@ -62,6 +62,8 @@ export interface RhyoliteSettings {
   vaultNickname: string;
   savedSearches: SavedSearchItem[];
   quickCaptureTarget: string;
+  typewriterMode: boolean;
+  compressPastedImages: boolean;
 }
 
 export interface SavedSearchItem {
@@ -108,6 +110,8 @@ export const VAULT_SETTING_KEYS: ReadonlyArray<keyof RhyoliteSettings> = [
   'vaultNickname',
   'savedSearches',
   'quickCaptureTarget',
+  'typewriterMode',
+  'compressPastedImages',
 ];
 
 export const SETTINGS_CACHE_KEY = 'rhyolite_settings';
@@ -145,6 +149,8 @@ export const DEFAULT_SETTINGS: RhyoliteSettings = {
   vaultNickname: '',
   savedSearches: [],
   quickCaptureTarget: '',
+  typewriterMode: false,
+  compressPastedImages: false,
 };
 
 export function splitSettings(settings: RhyoliteSettings): {
@@ -309,6 +315,12 @@ export function mergeSettings(raw: Partial<Record<string, unknown>> | null | und
       typeof raw.quickCaptureTarget === 'string'
         ? raw.quickCaptureTarget.trim().replace(/\\/g, '/').replace(/^\/+/, '').slice(0, 200)
         : DEFAULT_SETTINGS.quickCaptureTarget,
+    typewriterMode:
+      typeof raw.typewriterMode === 'boolean' ? raw.typewriterMode : DEFAULT_SETTINGS.typewriterMode,
+    compressPastedImages:
+      typeof raw.compressPastedImages === 'boolean'
+        ? raw.compressPastedImages
+        : DEFAULT_SETTINGS.compressPastedImages,
   };
 }
 

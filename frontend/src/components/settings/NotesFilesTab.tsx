@@ -109,6 +109,24 @@ export function NotesFilesTab({
           disabled={readOnly}
           onCheckedChange={(checked) => onUpdate({ hideAttachmentsFolder: checked })}
         />
+        <SwitchRow
+          label={t('settings.vault.compressPastedImages')}
+          description={t('settings.vault.compressPastedImagesHint')}
+          checked={settings.compressPastedImages}
+          disabled={readOnly}
+          onCheckedChange={(checked) => onUpdate({ compressPastedImages: checked })}
+        />
+        <Field htmlFor="settings-quick-capture-target" label={t('settings.vault.quickCaptureTarget')}>
+          <Input
+            id="settings-quick-capture-target"
+            type="text"
+            disabled={readOnly}
+            value={settings.quickCaptureTarget}
+            onChange={(e) => onUpdate({ quickCaptureTarget: e.target.value })}
+            placeholder={t('settings.vault.quickCaptureTargetPlaceholder')}
+            style={{ background: 'var(--bg-sidebar)' }}
+          />
+        </Field>
       </SettingsSection>
     </div>
   );

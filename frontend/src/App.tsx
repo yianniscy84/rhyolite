@@ -53,6 +53,7 @@ import { SidebarCreateTiles } from './components/SidebarCreateTiles';
 import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { MoveToModal } from './components/MoveToModal';
 import { TemplatePickerModal } from './components/TemplatePickerModal';
+import { maybeCompressImage } from './utils/imageCompress';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { TagRenameModal } from './components/TagRenameModal';
 import { GlobalReplaceModal } from './components/GlobalReplaceModal';
@@ -1564,7 +1565,8 @@ export default function App() {
   const handleUploadFile = useCallback(
     async (file: File): Promise<string | null> => {
       try {
-        const res = await api.uploadAttachment(file, settings.attachmentsFolder);
+        const prepared = await maybeCompressImage(file, settings.compressPastedImages);
+        const res = await api.uploadAttachment(prepared, settings.attachmentsFolder);
         notify(t('notices.uploaded', { filename: res.filename }));
         return res.path;
       } catch (err) {
@@ -1572,7 +1574,7 @@ export default function App() {
         return null;
       }
     },
-    [notify, settings.attachmentsFolder, t],
+    [notify, settings.attachmentsFolder, settings.compressPastedImages, t],
   );
 
   const handleDelete = useCallback(
@@ -3483,6 +3485,7 @@ export default function App() {
               livePreview={settings.livePreview}
               spellcheck={settings.spellcheck}
               lineNumbers={settings.lineNumbers}
+              typewriterMode={settings.typewriterMode}
               tabSize={settings.tabSize}
               availableImages={availableImages}
               onToggleLivePreview={() => updateSettings({ livePreview: !settings.livePreview })}
@@ -3524,6 +3527,7 @@ export default function App() {
                   livePreview={settings.livePreview}
                   spellcheck={settings.spellcheck}
                   lineNumbers={settings.lineNumbers}
+                  typewriterMode={settings.typewriterMode}
                   tabSize={settings.tabSize}
                   availableImages={availableImages}
                   onToggleLivePreview={() => updateSettings({ livePreview: !settings.livePreview })}
