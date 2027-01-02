@@ -634,6 +634,27 @@
     "buttonTitle": "Quick capture (Ctrl+Shift+C)",
     "savedToast": "Captured to {{path}}"
   },
+  "tagRename": {
+    "title": "Rename or merge tag",
+    "fromLabel": "Current tag",
+    "newTagLabel": "New tag name",
+    "includeSubtags": "Also update nested #{{tag}}/... subtags",
+    "preview": "Preview",
+    "apply": "Apply rename",
+    "previewSummary": "{{matches}} match(es) across {{notes}} note(s)",
+    "subtagsCount": "{{count}} subtag(s)",
+    "error": "Could not rename tag."
+  },
+  "globalReplace": {
+    "title": "Global search and replace",
+    "findLabel": "Find",
+    "replaceLabel": "Replace with",
+    "preview": "Preview",
+    "replaceSelected": "Replace in {{count}} note(s)",
+    "noMatches": "No matches found.",
+    "previewSummary": "{{matches}} match(es) across {{notes}} note(s)",
+    "error": "Could not perform search and replace."
+  },
   "fileTree": {
     "empty": "No notes yet. Create your first note to get started.",
     "selectedCount_one": "{{count}} selected",

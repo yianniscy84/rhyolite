@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bookmark, BookmarkPlus, Replace, Search, Trash2, X } from 'lucide-react';
+import { Bookmark, BookmarkPlus, Pencil, Replace, Search, Trash2, X } from 'lucide-react';
 import type { SavedSearch, SearchResult, TagItem, TaskItem } from '../types';
 
 function highlightText(
@@ -509,7 +509,9 @@ interface TagsPanelProps {
   tags: TagItem[];
   selectedTag: string | null;
   activeTagObj: TagItem | null;
+  readOnly?: boolean;
   onSelectTag: (tag: string | null) => void;
+  onRenameTag?: (tag: string) => void;
   onSelectNote: (path: string) => void;
 }
 
@@ -517,7 +519,9 @@ export function TagsPanel({
   tags,
   selectedTag,
   activeTagObj,
+  readOnly = false,
   onSelectTag,
+  onRenameTag,
   onSelectNote,
 }: TagsPanelProps) {
   const { t } = useTranslation();
@@ -555,10 +559,21 @@ export function TagsPanel({
               style={{ borderColor: 'var(--border-subtle)' }}
             >
               <div
-                className="px-1 text-[10px] font-semibold uppercase tracking-wider"
+                className="flex items-center justify-between gap-2 px-1 text-[10px] font-semibold uppercase tracking-wider"
                 style={{ color: 'var(--text-muted)' }}
               >
-                {t('sidebarPanels.notesWithTag', { tag: activeTagObj.tag })}
+                <span className="truncate">{t('sidebarPanels.notesWithTag', { tag: activeTagObj.tag })}</span>
+                {!readOnly && onRenameTag && (
+                  <button
+                    type="button"
+                    onClick={() => onRenameTag(activeTagObj.tag)}
+                    title={t('sidebarPanels.renameTag')}
+                    aria-label={t('sidebarPanels.renameTag')}
+                    className="shrink-0 rounded p-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  >
+                    <Pencil size={11} />
+                  </button>
+                )}
               </div>
               {activeTagObj.notes.map((p) => {
                 const title = p.split('/').pop()?.replace(/\.md$/i, '') ?? p;
