@@ -7,6 +7,7 @@ vi.mock('../api', () => ({
   api: {
     getCanvas: vi.fn(),
     saveCanvas: vi.fn(),
+    getNote: vi.fn(),
   },
 }));
 
@@ -16,6 +17,18 @@ describe('CanvasView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockedApi.saveCanvas.mockResolvedValue({ path: 'Test.canvas', mtime: 2 });
+    mockedApi.getNote.mockResolvedValue({
+      path: 'Notes/Plan.md',
+      title: 'Plan',
+      folder: 'Notes',
+      content: '---\nstatus: draft\ntags:\n  - work\n---\n\n# Plan Heading\n\nBody paragraph here.',
+      mtime: 1,
+      size: 72,
+      frontmatter: { status: 'draft', tags: ['work'] },
+      tags: ['work'],
+      outgoing: [],
+      backlinks: [],
+    });
   });
 
   it('loads nodes, opens a note card, and adds a new text card', async () => {
@@ -41,10 +54,16 @@ describe('CanvasView', () => {
     );
 
     await waitFor(() => expect(screen.getByText('Hello board')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Plan Heading')).toBeInTheDocument());
+    expect(screen.queryByText('draft')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Properties \(2\)/i }));
+    expect(screen.getByText('draft')).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /Open note/i }));
     expect(onOpenNote).toHaveBeenCalledWith('Notes/Plan.md');
 
-    fireEvent.click(screen.getByRole('button', { name: /Add card/i }));
+    fireEvent.contextMenu(screen.getByTestId('canvas-surface'), { clientX: 120, clientY: 120 });
+    fireEvent.click(screen.getByRole('menuitem', { name: /Add card/i }));
     await waitFor(() => expect(mockedApi.saveCanvas).toHaveBeenCalled(), { timeout: 2000 });
   });
 

@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next';
 import {
   ExternalLink,
   FileText,
-  FolderOpen,
+  Grid3x3,
   Link2,
   Lock,
+  Magnet,
   Maximize2,
   Minus,
   Plus,
@@ -17,8 +18,6 @@ import {
   Trash2,
   Undo2,
   X,
-  Grid3x3,
-  Magnet,
   Check,
 } from 'lucide-react';
 import { api } from '../api';
@@ -39,6 +38,7 @@ import {
   type CanvasSide,
 } from '../utils/canvas';
 import { MarkdownPreview } from './MarkdownPreview';
+import { CanvasNoteCard } from './canvas/CanvasNoteCard';
 
 interface CanvasViewProps {
   path: string;
@@ -118,6 +118,13 @@ export function CanvasView({
   const [noteQuery, setNoteQuery] = useState('');
   const [linkPromptOpen, setLinkPromptOpen] = useState(false);
   const [linkUrlDraft, setLinkUrlDraft] = useState('https://');
+  const [contextMenu, setContextMenu] = useState<{
+    screenX: number;
+    screenY: number;
+    worldX: number;
+    worldY: number;
+  } | null>(null);
+  const [spawnPoint, setSpawnPoint] = useState<{ x: number; y: number } | null>(null);
   const [connectPreview, setConnectPreview] = useState<{
     from: { x: number; y: number };
     to: { x: number; y: number };
@@ -131,6 +138,7 @@ export function CanvasView({
   const saveTimerRef = useRef<number | null>(null);
   const loadedPathRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
+  const pendingFitRef = useRef(false);
 
   useEffect(() => {
     canvasRef.current = canvas;
@@ -233,9 +241,7 @@ export function CanvasView({
         const parsed = parseCanvas({ nodes: res.nodes, edges: res.edges });
         setCanvas(parsed);
         loadedPathRef.current = path;
-        window.setTimeout(() => {
-          if (!cancelled) fitToView(parsed.nodes);
-        }, 0);
+        pendingFitRef.current = true;
       })
       .catch((err) => {
         if (cancelled) return;
@@ -247,7 +253,15 @@ export function CanvasView({
     return () => {
       cancelled = true;
     };
-  }, [path, fitToView, t]);
+  }, [path, t]);
+
+  useEffect(() => {
+    if (loading || loadError || !pendingFitRef.current) return;
+    const el = containerRef.current;
+    if (!el) return;
+    pendingFitRef.current = false;
+    fitToView(canvasRef.current.nodes);
+  }, [loading, loadError, canvas, fitToView]);
 
   const commit = useCallback(
     (updater: (prev: CanvasFile) => CanvasFile, recordHistory = true) => {
@@ -340,10 +354,10 @@ export function CanvasView({
   }, [pan, zoom]);
 
   const addNode = useCallback(
-    (partial: Omit<CanvasNode, 'id' | 'x' | 'y'>) => {
-      if (readOnly) return;
-      const c = centerWorld();
-      const offset = (canvasRef.current.nodes.length % 5) * 18;
+    (partial: Omit<CanvasNode, 'id' | 'x' | 'y'>, atWorld?: { x: number; y: number }) => {
+      if (effectiveReadOnly) return;
+      const c = atWorld ?? centerWorld();
+      const offset = atWorld ? 0 : (canvasRef.current.nodes.length % 5) * 18;
       const node: CanvasNode = {
         ...partial,
         id: generateCanvasId(),
@@ -354,7 +368,7 @@ export function CanvasView({
       setSelection({ kind: 'node', id: node.id });
       if (node.type === 'text') setEditingNodeId(node.id);
     },
-    [centerWorld, commit, readOnly],
+    [centerWorld, commit, effectiveReadOnly],
   );
 
   const handleWheel = useCallback(
@@ -388,6 +402,13 @@ export function CanvasView({
       if ((e.key === 'Delete' || e.key === 'Backspace') && selection && !inInput) {
         e.preventDefault();
         deleteSelection();
+        return;
+      }
+      if (e.key === 'Escape') {
+        setContextMenu(null);
+        setNotePickerOpen(false);
+        setLinkPromptOpen(false);
+        setSettingsOpen(false);
         return;
       }
       if (e.key === '0' && !inInput && !e.ctrlKey && !e.metaKey) {
@@ -644,6 +665,22 @@ export function CanvasView({
       ref={containerRef}
       data-testid="canvas-surface"
       onWheel={handleWheel}
+      onContextMenu={(e) => {
+        if (effectiveReadOnly) return;
+        const el = containerRef.current;
+        if (!el) return;
+        e.preventDefault();
+        const rect = el.getBoundingClientRect();
+        const menuW = 192;
+        const menuH = 160;
+        const screenX = Math.max(8, Math.min(e.clientX - rect.left, el.clientWidth - menuW - 8));
+        const screenY = Math.max(8, Math.min(e.clientY - rect.top, el.clientHeight - menuH - 8));
+        const world = clientToWorld(e.clientX, e.clientY);
+        setContextMenu({ screenX, screenY, worldX: world.x, worldY: world.y });
+        setNotePickerOpen(false);
+        setLinkPromptOpen(false);
+        setSettingsOpen(false);
+      }}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         setSelection(null);
@@ -651,6 +688,7 @@ export function CanvasView({
         setNotePickerOpen(false);
         setLinkPromptOpen(false);
         setSettingsOpen(false);
+        setContextMenu(null);
         dragRef.current = {
           kind: 'pan',
           startClientX: e.clientX,
@@ -912,39 +950,15 @@ export function CanvasView({
                   </div>
                 ))}
 
-              {node.type === 'file' && (
-                <div className="flex h-full min-h-0 flex-col justify-between gap-2 overflow-hidden p-3">
-                  <div className="flex min-w-0 items-start gap-2">
-                    <FileText size={14} className="mt-0.5 shrink-0" style={{ color: 'var(--accent)' }} />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-semibold">
-                        {(node.file ?? '').split('/').pop()?.replace(/\.md$/i, '') || t('canvasView.noteCard')}
-                      </div>
-                      <div className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                        {node.file}
-                      </div>
-                    </div>
-                  </div>
-                  {node.file && (
-                    <button
-                      type="button"
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={() => {
-                        const target = node.file!;
-                        if (/\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(target) && onOpenImage) {
-                          onOpenImage(`/api/attachment?path=${encodeURIComponent(target)}`, target);
-                        } else {
-                          onOpenNote(target);
-                        }
-                      }}
-                      className="inline-flex w-fit shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
-                      style={{ borderColor: 'var(--border)', color: 'var(--accent)' }}
-                    >
-                      <FolderOpen size={11} />
-                      <span>{t('canvasView.openNote')}</span>
-                    </button>
-                  )}
-                </div>
+              {node.type === 'file' && node.file && (
+                <CanvasNoteCard
+                  filePath={node.file}
+                  notes={notes}
+                  theme={theme}
+                  readOnly={effectiveReadOnly}
+                  onOpenNote={onOpenNote}
+                  onOpenImage={onOpenImage}
+                />
               )}
 
               {node.type === 'link' && (
@@ -1201,68 +1215,93 @@ export function CanvasView({
         )}
       </div>
 
-      {/* Bottom-center creation dock */}
-      {!effectiveReadOnly && (
+      {/* Right-click context menu */}
+      {contextMenu && !effectiveReadOnly && (
         <div
+          role="menu"
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-xl border p-1 shadow-md"
-          style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
+          onContextMenu={(e) => e.preventDefault()}
+          className="absolute z-50 w-48 overflow-hidden rounded-xl border p-1 text-xs shadow-2xl"
+          style={{
+            left: contextMenu.screenX,
+            top: contextMenu.screenY,
+            background: 'var(--bg-sidebar)',
+            borderColor: 'var(--border)',
+          }}
         >
           <button
             type="button"
-            onClick={() => addNode({ type: 'text', width: 260, height: 130, text: '' })}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+            role="menuitem"
+            onClick={() => {
+              addNode(
+                { type: 'text', width: 260, height: 130, text: '' },
+                { x: contextMenu.worldX, y: contextMenu.worldY },
+              );
+              setContextMenu(null);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--bg-hover)]"
           >
-            <StickyNote size={13} />
+            <StickyNote size={13} style={{ color: 'var(--text-muted)' }} />
             <span>{t('canvasView.addCard')}</span>
           </button>
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
-              setNotePickerOpen((v) => !v);
+              setSpawnPoint({ x: contextMenu.worldX, y: contextMenu.worldY });
+              setContextMenu(null);
+              setNotePickerOpen(true);
               setLinkPromptOpen(false);
               setNoteQuery('');
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--bg-hover)]"
           >
-            <FileText size={13} />
+            <FileText size={13} style={{ color: 'var(--text-muted)' }} />
             <span>{t('canvasView.addNote')}</span>
           </button>
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
-              setLinkPromptOpen((v) => !v);
+              setSpawnPoint({ x: contextMenu.worldX, y: contextMenu.worldY });
+              setContextMenu(null);
+              setLinkPromptOpen(true);
               setNotePickerOpen(false);
               setLinkUrlDraft('https://');
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--bg-hover)]"
           >
-            <Link2 size={13} />
+            <Link2 size={13} style={{ color: 'var(--text-muted)' }} />
             <span>{t('canvasView.addLink')}</span>
           </button>
           <button
             type="button"
-            onClick={() =>
-              addNode({
-                type: 'group',
-                width: 420,
-                height: 280,
-                label: t('canvasView.groupLabel'),
-              })
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+            role="menuitem"
+            onClick={() => {
+              addNode(
+                {
+                  type: 'group',
+                  width: 420,
+                  height: 280,
+                  label: t('canvasView.groupLabel'),
+                },
+                { x: contextMenu.worldX, y: contextMenu.worldY },
+              );
+              setContextMenu(null);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--bg-hover)]"
           >
-            <Square size={13} />
+            <Square size={13} style={{ color: 'var(--text-muted)' }} />
             <span>{t('canvasView.addGroup')}</span>
           </button>
         </div>
       )}
 
       {/* Note picker popover */}
-      {notePickerOpen && !readOnly && (
+      {notePickerOpen && !effectiveReadOnly && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute bottom-16 left-1/2 z-40 w-72 -translate-x-1/2 overflow-hidden rounded-xl border shadow-2xl"
+          className="absolute left-1/2 top-1/2 z-40 w-72 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border shadow-2xl"
           style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
         >
           <div className="border-b p-2" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -1286,8 +1325,12 @@ export function CanvasView({
                 key={n.path}
                 type="button"
                 onClick={() => {
-                  addNode({ type: 'file', width: 260, height: 110, file: n.path });
+                  addNode(
+                    { type: 'file', width: 320, height: 260, file: n.path },
+                    spawnPoint ?? undefined,
+                  );
                   setNotePickerOpen(false);
+                  setSpawnPoint(null);
                 }}
                 className="flex w-full flex-col rounded-lg px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)]"
               >
@@ -1302,16 +1345,20 @@ export function CanvasView({
       )}
 
       {/* Link URL popover */}
-      {linkPromptOpen && !readOnly && (
+      {linkPromptOpen && !effectiveReadOnly && (
         <form
           onPointerDown={(e) => e.stopPropagation()}
           onSubmit={(e) => {
             e.preventDefault();
             if (!isSafeHttpUrl(linkUrlDraft.trim())) return;
-            addNode({ type: 'link', width: 280, height: 100, url: linkUrlDraft.trim() });
+            addNode(
+              { type: 'link', width: 280, height: 100, url: linkUrlDraft.trim() },
+              spawnPoint ?? undefined,
+            );
             setLinkPromptOpen(false);
+            setSpawnPoint(null);
           }}
-          className="absolute bottom-16 left-1/2 z-40 flex w-80 -translate-x-1/2 items-center gap-2 rounded-xl border p-2 shadow-2xl"
+          className="absolute left-1/2 top-1/2 z-40 flex w-80 -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-xl border p-2 shadow-2xl"
           style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
         >
           <input
