@@ -929,7 +929,7 @@
     "createError": "Could not create canvas.",
     "newCanvasTitle": "New canvas",
     "newCanvasPlaceholder": "Canvas name (without .canvas)",
-    "empty": "Empty canvas. Use the toolbar below to add cards, notes, links, or groups.",
+    "empty": "Empty canvas. Right-click anywhere to add cards, notes, links, or groups.",
     "addCard": "Add card",
     "addNote": "Add note",
     "addLink": "Add link",
@@ -956,7 +956,13 @@
     "snapToGrid": "Snap to grid",
     "snapToObjects": "Snap to objects",
     "readOnly": "Read-only",
-    "resetZoom": "Reset zoom"
+    "resetZoom": "Reset zoom",
+    "resetOptions": "Reset options",
+    "behavior": "Behavior",
+    "summary": "Summary",
+    "nodes": "Cards",
+    "edges": "Connections",
+    "zoom": "Zoom"
   },
   "pdfView": {
     "open": "Open",

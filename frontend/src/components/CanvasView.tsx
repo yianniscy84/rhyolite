@@ -3,10 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ExternalLink,
   FileText,
-  Grid3x3,
   Link2,
-  Lock,
-  Magnet,
   Maximize2,
   Minus,
   Plus,
@@ -18,7 +15,6 @@ import {
   Trash2,
   Undo2,
   X,
-  Check,
 } from 'lucide-react';
 import { api } from '../api';
 import type { NoteSummary } from '../types';
@@ -39,6 +35,7 @@ import {
 } from '../utils/canvas';
 import { MarkdownPreview } from './MarkdownPreview';
 import { CanvasNoteCard } from './canvas/CanvasNoteCard';
+import { CanvasSettingsDrawer } from './canvas/CanvasSettingsDrawer';
 
 interface CanvasViewProps {
   path: string;
@@ -1078,44 +1075,25 @@ export function CanvasView({
           </button>
 
           {settingsOpen && (
-            <div
-              className="absolute right-10 top-0 z-40 w-48 overflow-hidden rounded-xl border p-1 text-xs shadow-2xl"
-              style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}
-            >
-              <button
-                type="button"
-                onClick={() => setSnapToGrid((v) => !v)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--bg-hover)]"
-              >
-                <span className="flex items-center gap-2">
-                  <Grid3x3 size={13} style={{ color: 'var(--text-muted)' }} />
-                  <span>{t('canvasView.snapToGrid')}</span>
-                </span>
-                {snapToGrid && <Check size={13} style={{ color: 'var(--accent)' }} />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSnapToObjects((v) => !v)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--bg-hover)]"
-              >
-                <span className="flex items-center gap-2">
-                  <Magnet size={13} style={{ color: 'var(--text-muted)' }} />
-                  <span>{t('canvasView.snapToObjects')}</span>
-                </span>
-                {snapToObjects && <Check size={13} style={{ color: 'var(--accent)' }} />}
-              </button>
-              <button
-                type="button"
-                disabled={readOnly}
-                onClick={() => setCanvasLocked((v) => !v)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--bg-hover)] disabled:opacity-60"
-              >
-                <span className="flex items-center gap-2">
-                  <Lock size={13} style={{ color: 'var(--text-muted)' }} />
-                  <span>{t('canvasView.readOnly')}</span>
-                </span>
-                {effectiveReadOnly && <Check size={13} style={{ color: 'var(--accent)' }} />}
-              </button>
+            <div className="absolute right-10 top-0 z-40">
+              <CanvasSettingsDrawer
+                snapToGrid={snapToGrid}
+                setSnapToGrid={setSnapToGrid}
+                snapToObjects={snapToObjects}
+                setSnapToObjects={setSnapToObjects}
+                canvasLocked={canvasLocked}
+                setCanvasLocked={setCanvasLocked}
+                vaultReadOnly={readOnly}
+                nodeCount={canvas.nodes.length}
+                edgeCount={canvas.edges.length}
+                zoom={zoom}
+                onResetOptions={() => {
+                  setSnapToGrid(true);
+                  setSnapToObjects(true);
+                  if (!readOnly) setCanvasLocked(false);
+                }}
+                onClose={() => setSettingsOpen(false)}
+              />
             </div>
           )}
         </div>
