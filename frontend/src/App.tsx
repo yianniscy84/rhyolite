@@ -4,15 +4,11 @@ import {
   CheckSquare,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Columns2,
   Eye,
   FolderOpen,
   Hash,
   Copy,
-  LogOut,
-  Monitor,
-  Moon,
   MoreHorizontal,
   Network,
   PanelLeft,
@@ -20,11 +16,7 @@ import {
   PenLine,
   Pin,
   PinOff,
-  RefreshCw,
   Search,
-  Settings,
-  Sun,
-  X,
   Zap,
 } from 'lucide-react';
 import { ConflictError, api, setUnauthorizedHandler } from './api';
@@ -57,18 +49,14 @@ import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { TagRenameModal } from './components/TagRenameModal';
 import { GlobalReplaceModal } from './components/GlobalReplaceModal';
 import { OpenFolderModal } from './components/OpenFolderModal';
-import { VaultSwitcher } from './components/VaultSwitcher';
 import { useTranslation } from 'react-i18next';
-import { formatClockTime } from './utils/time';
 import { renameDefaultName, resolveRenamePath } from './utils/renamePath';
 import { clearRecentNotes, loadRecentNotes, recordRecentNote } from './utils/recentNotes';
 import {
-  TAB_DRAG_TYPE,
   closeOtherTabs,
   closeTabsToRight,
   pushClosedTab,
   pushClosedTabs,
-  reorderTabs,
 } from './utils/tabOrder';
 import { importKind } from './utils/externalImport';
 import {
@@ -132,7 +120,10 @@ import {
   type SaveState,
 } from './utils/appStorage';
 import { ImportProgressToast } from './components/ImportProgressToast';
+import { OpenTabsBar } from './components/OpenTabsBar';
+import { StatusBar } from './components/StatusBar';
 import { TabContextMenu } from './components/TabContextMenu';
+import { UserMenuFooter } from './components/UserMenuFooter';
 
 export default function App() {
   const { t } = useTranslation();
@@ -2817,168 +2808,31 @@ export default function App() {
           </div>
 
           {/* Vault switcher + Securo-style upward user menu */}
-          <div
-            ref={userMenuRef}
-            className="relative shrink-0 border-t"
-            style={{ borderColor: 'var(--border)' }}
-          >
-            <VaultSwitcher
-              activeVault={activeVault}
-              vaults={vaults}
-              multiVault={multiVault}
-              readOnly={readOnly}
-              onSelect={(name) => void handleSelectVault(name)}
-              onCreate={handleCreateVault}
-              onRename={handleRenameVault}
-              onClose={handleCloseVault}
-              onOpenFolder={() => setOpenFolderModal(true)}
-              onDelete={handleDeleteVault}
-              dropUp
-            />
-
-            {userMenuOpen && (
-              <div
-                className="absolute bottom-[56px] left-2.5 right-2.5 z-50 overflow-hidden rounded-xl border p-1.5 text-xs"
-                style={{
-                  background: 'var(--bg-sidebar)',
-                  borderColor: 'var(--border)',
-                  boxShadow: 'var(--shadow-modal)',
-                }}
-              >
-                <div
-                  className="mb-1 border-b px-2.5 py-2"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                >
-                  <div className="truncate font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {settings.displayName.trim() || authUser || t('app.localVault')}
-                  </div>
-                  <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    {readOnly
-                      ? t('settings.vault.readOnlyMode')
-                      : t('settings.vault.notesIndexed', { count: notes.length })}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    setSettingsOpen(true);
-                  }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <span className="flex items-center gap-2">
-                    <Settings size={14} style={{ color: 'var(--text-muted)' }} />
-                    {t('app.settings')}
-                  </span>
-                  <kbd
-                    className="rounded border px-1 py-0.5 text-[10px]"
-                    style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-                  >
-                    Ctrl+,
-                  </kbd>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => updateSettings({ theme: nextThemePref(settings.theme) })}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <span className="flex items-center gap-2">
-                    {settings.theme === 'dark' ? (
-                      <Moon size={14} style={{ color: 'var(--text-muted)' }} />
-                    ) : settings.theme === 'light' ? (
-                      <Sun size={14} style={{ color: 'var(--text-muted)' }} />
-                    ) : (
-                      <Monitor size={14} style={{ color: 'var(--text-muted)' }} />
-                    )}
-                    {t('app.theme')}
-                  </span>
-                  <span className="text-[11px] capitalize" style={{ color: 'var(--text-muted)' }}>
-                    {settings.theme}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    void handleReindex();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <RefreshCw
-                    size={14}
-                    className={reindexing ? 'animate-spin' : ''}
-                    style={{ color: 'var(--text-muted)' }}
-                  />
-                  {t('app.reindexVault')}
-                </button>
-
-                {authEnabled && (
-                  <>
-                    <div
-                      className="my-1 border-t"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserMenuOpen(false);
-                        void handleLogout();
-                      }}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                      style={{ color: 'var(--danger)' }}
-                    >
-                      <LogOut size={14} />
-                      {t('app.signOut')}
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setUserMenuOpen((v) => !v)}
-              className="flex w-full items-center justify-between gap-2 border-t px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ borderColor: 'var(--border-subtle)' }}
-              aria-expanded={userMenuOpen}
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <div
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
-                  style={{
-                    background: 'var(--accent-surface)',
-                    color: 'var(--accent-fg)',
-                  }}
-                >
-                  {(settings.displayName.trim() || authUser || 'R').charAt(0).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <div
-                    className="truncate text-xs font-medium"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    {settings.displayName.trim() || authUser || t('app.localVault')}
-                  </div>
-                  <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    {readOnly
-                      ? t('app.readOnly')
-                      : t('app.notesCount', { count: notes.length })}
-                  </div>
-                </div>
-              </div>
-              <ChevronUp
-                size={14}
-                className={`shrink-0 transition-transform ${userMenuOpen ? 'rotate-180' : ''}`}
-                style={{ color: 'var(--text-muted)' }}
-              />
-            </button>
-          </div>
+          <UserMenuFooter
+            userMenuRef={userMenuRef}
+            userMenuOpen={userMenuOpen}
+            setUserMenuOpen={setUserMenuOpen}
+            activeVault={activeVault}
+            vaults={vaults}
+            multiVault={multiVault}
+            readOnly={readOnly}
+            displayName={settings.displayName}
+            authUser={authUser}
+            authEnabled={authEnabled}
+            noteCount={notes.length}
+            theme={settings.theme}
+            reindexing={reindexing}
+            onSelectVault={(name) => void handleSelectVault(name)}
+            onCreateVault={handleCreateVault}
+            onRenameVault={handleRenameVault}
+            onCloseVault={handleCloseVault}
+            onOpenFolder={() => setOpenFolderModal(true)}
+            onDeleteVault={handleDeleteVault}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onCycleTheme={() => updateSettings({ theme: nextThemePref(settings.theme) })}
+            onReindex={() => void handleReindex()}
+            onLogout={() => void handleLogout()}
+          />
           </aside>
         </>
       )}
@@ -3361,99 +3215,17 @@ export default function App() {
         )}
 
         {/* Open Tabs (Notes, Graph View, Calendar) */}
-        {openTabs.length > 0 && (
-          <div
-            className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-2 py-1"
-            style={{
-              background: 'var(--bg-base)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            {openTabs.map((tabPath) => {
-              const graphTab = isGraphTab(tabPath);
-              const calendarTab = isCalendarTab(tabPath);
-              const title = graphTab
-                ? t('header.graphView')
-                : calendarTab
-                  ? t('header.calendar')
-                  : (tabPath.split('/').pop()?.replace(/\.md$/i, '') ?? tabPath);
-              const isActive = graphTab
-                ? showGraph
-                : calendarTab
-                  ? showCalendar
-                  : !showGraph && !showCalendar && activeNote?.path === tabPath;
-              const isUnsaved =
-                !graphTab && !calendarTab && isActive && (saveState === 'dirty' || saveState === 'saving');
-              return (
-                <div
-                  key={tabPath}
-                  draggable
-                  title={t('app.tabDragHint')}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData(TAB_DRAG_TYPE, tabPath);
-                    e.dataTransfer.effectAllowed = 'move';
-                  }}
-                  onDragOver={(e) => {
-                    if (Array.from(e.dataTransfer.types ?? []).includes(TAB_DRAG_TYPE)) {
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = 'move';
-                    }
-                  }}
-                  onDrop={(e) => {
-                    const dragged = e.dataTransfer.getData(TAB_DRAG_TYPE);
-                    if (!dragged) return;
-                    e.preventDefault();
-                    setOpenTabs((prev) => reorderTabs(prev, dragged, tabPath));
-                  }}
-                  data-tab-path={tabPath}
-                  data-unsaved={isUnsaved ? 'true' : undefined}
-                  onMouseDown={(e) => {
-                    if (e.button === 1) {
-                      e.preventDefault();
-                      handleCloseTab(tabPath);
-                    }
-                  }}
-                  onClick={() => activateTab(tabPath)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setTabMenu({ x: e.clientX, y: e.clientY, path: tabPath });
-                  }}
-                  className="group flex max-w-[180px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] transition-colors"
-                  style={{
-                    background: isActive ? 'var(--bg-sidebar)' : 'transparent',
-                    borderColor: isActive ? 'var(--border)' : 'transparent',
-                    color: isActive ? 'var(--text-primary)' : 'var(--text-muted)',
-                  }}
-                >
-                  {graphTab && <Network size={11} className="shrink-0" style={{ color: isActive ? 'var(--accent)' : undefined }} />}
-                  {calendarTab && <CalendarDays size={11} className="shrink-0" style={{ color: isActive ? 'var(--accent)' : undefined }} />}
-                  {isUnsaved && (
-                    <span
-                      data-testid="tab-unsaved-dot"
-                      title={t('header.unsaved')}
-                      aria-label={t('header.unsaved')}
-                      className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={{ background: 'var(--accent)' }}
-                    />
-                  )}
-                  <span className={`truncate ${isActive ? 'font-medium' : ''}`}>{title}</span>
-                  <button
-                    type="button"
-                    aria-label={t('app.closeTabAria', { title })}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleCloseTab(tabPath);
-                    }}
-                    className="rounded p-0.5 opacity-60 hover:bg-[var(--bg-hover)] hover:opacity-100"
-                  >
-                    <X size={11} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <OpenTabsBar
+          openTabs={openTabs}
+          activeNotePath={activeNote?.path ?? null}
+          showGraph={showGraph}
+          showCalendar={showCalendar}
+          saveState={saveState}
+          onReorderTabs={setOpenTabs}
+          onActivateTab={activateTab}
+          onCloseTab={handleCloseTab}
+          onContextMenu={setTabMenu}
+        />
 
         {/* Workspace content */}
         <div className="min-h-0 flex-1 overflow-hidden">
@@ -3610,39 +3382,14 @@ export default function App() {
 
         {/* Quiet status bar */}
         {settings.showStatusBar && !settingsOpen && !showGraph && !showCalendar && activeNote && (
-          <footer
-            className="flex h-7 shrink-0 items-center justify-between border-t px-4 text-[11px]"
-            style={{
-              background: 'var(--bg-sidebar)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-muted)',
-            }}
-          >
-            <div className="flex items-center gap-3">
-              <span>{t('app.words', { count: wordStats.words })}</span>
-              <span className="hidden sm:inline">
-                {t('app.chars', { count: wordStats.chars })}
-              </span>
-              {wordStats.mins > 0 && (
-                <span className="hidden sm:inline">
-                  {t('app.minRead', { count: wordStats.mins })}
-                </span>
-              )}
-              {lastSavedAt !== null && (
-                <span className="hidden sm:inline">
-                  {t('statusBar.savedAt', { time: formatClockTime(lastSavedAt) })}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-3">
-              {viewMode !== 'preview' && (
-                <span>
-                  {t('app.lineColumn', { line: cursorPos.line, col: cursorPos.col })}
-                </span>
-              )}
-              <span className="hidden md:inline">{t('app.focusHint')}</span>
-            </div>
-          </footer>
+          <StatusBar
+            words={wordStats.words}
+            chars={wordStats.chars}
+            mins={wordStats.mins}
+            lastSavedAt={lastSavedAt}
+            viewMode={viewMode}
+            cursorPos={cursorPos}
+          />
         )}
       </main>
 
