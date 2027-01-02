@@ -44,11 +44,20 @@ import {
 interface GraphViewProps {
   activePath: string | null;
   dailyFolder?: string;
+  initialScope?: 'global' | 'local';
+  scopeRequestKey?: number;
   onSelectNote: (path: string, inBackground?: boolean) => void;
   theme: 'dark' | 'light';
 }
 
-export function GraphView({ activePath, dailyFolder = 'Daily', onSelectNote, theme }: GraphViewProps) {
+export function GraphView({
+  activePath,
+  dailyFolder = 'Daily',
+  initialScope = 'global',
+  scopeRequestKey = 0,
+  onSelectNote,
+  theme,
+}: GraphViewProps) {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -65,7 +74,11 @@ export function GraphView({ activePath, dailyFolder = 'Daily', onSelectNote, the
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
 
-  const [scope, setScope] = useState<'global' | 'local'>('global');
+  const [scope, setScope] = useState<'global' | 'local'>(initialScope);
+
+  useEffect(() => {
+    setScope(initialScope);
+  }, [initialScope, scopeRequestKey]);
   const [depth, setDepth] = useState(1);
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);

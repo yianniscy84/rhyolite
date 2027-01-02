@@ -139,6 +139,10 @@ export default function App() {
   );
   const [viewMode, setViewMode] = useState<ViewMode>(() => loadCachedSettings().defaultViewMode);
   const [showGraph, setShowGraph] = useState(false);
+  const [graphScopeRequest, setGraphScopeRequest] = useState<{
+    scope: 'global' | 'local';
+    key: number;
+  }>({ scope: 'global', key: 0 });
   const [showCalendar, setShowCalendar] = useState(false);
   const [activeCanvasPath, setActiveCanvasPath] = useState<string | null>(null);
   const [activePdfPath, setActivePdfPath] = useState<string | null>(null);
@@ -2200,14 +2204,18 @@ export default function App() {
     window.history.pushState(null, '', nextUrl);
   }, []);
 
-  const openGraphTab = useCallback(() => {
-    setOpenTabs((prev) => (prev.includes(GRAPH_TAB_ID) ? prev : [...prev, GRAPH_TAB_ID]));
-    setShowCalendar(false);
-    setActiveCanvasPath(null);
-    setActivePdfPath(null);
-    setShowGraph(true);
-    syncViewUrl('graph');
-  }, [syncViewUrl]);
+  const openGraphTab = useCallback(
+    (scope: 'global' | 'local' = 'global') => {
+      setGraphScopeRequest((prev) => ({ scope, key: prev.key + 1 }));
+      setOpenTabs((prev) => (prev.includes(GRAPH_TAB_ID) ? prev : [...prev, GRAPH_TAB_ID]));
+      setShowCalendar(false);
+      setActiveCanvasPath(null);
+      setActivePdfPath(null);
+      setShowGraph(true);
+      syncViewUrl('graph');
+    },
+    [syncViewUrl],
+  );
 
   const openCalendarTab = useCallback(() => {
     setOpenTabs((prev) => (prev.includes(CALENDAR_TAB_ID) ? prev : [...prev, CALENDAR_TAB_ID]));
@@ -3372,6 +3380,8 @@ export default function App() {
                 key={activeVault}
                 activePath={activeNote?.path ?? null}
                 dailyFolder={settings.dailyFolder}
+                initialScope={graphScopeRequest.scope}
+                scopeRequestKey={graphScopeRequest.key}
                 onSelectNote={(p, inBackground) => {
                   if (inBackground) {
                     setOpenTabs((prev) => (prev.includes(p) ? prev : [...prev, p]));
@@ -3607,7 +3617,7 @@ export default function App() {
             refreshKey={activeNote?.mtime ?? 0}
             theme={resolvedTheme}
             onSelectNote={(p) => void openNote(p)}
-            onOpenFullGraph={openGraphTab}
+            onOpenFullGraph={() => openGraphTab('local')}
           />
         </aside>
       )}
